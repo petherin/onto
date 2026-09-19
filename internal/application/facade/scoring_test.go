@@ -13,7 +13,7 @@ import (
 // banners appear at the right moments and the snapshot reflects the win.
 func TestWin_ReachTargetThenReturnHome(t *testing.T) {
 	target := DefaultTarget(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithBudget(DefaultBudget), WithTarget(target))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(target))
 
 	assert.False(t, app.Snapshot().ReachedTarget)
 
@@ -35,7 +35,7 @@ func TestWin_ReachTargetThenReturnHome(t *testing.T) {
 // the win banner carries the rating line.
 func TestWin_StarRatingOptimalRun(t *testing.T) {
 	target := DefaultTarget(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithBudget(DefaultBudget), WithTarget(target))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(target))
 
 	// Par is known and shown before any win.
 	assert.Equal(t, 80.0, app.Snapshot().Par)
@@ -54,11 +54,11 @@ func TestWin_StarRatingOptimalRun(t *testing.T) {
 }
 
 // A wasteful win (extra detours that overspend par) earns fewer stars. A large
-// budget lets the detour complete so the rating, not the budget gate, is what is
+// energy lets the detour complete so the rating, not the energy gate, is what is
 // exercised.
 func TestWin_StarRatingDetourEarnsFewerStars(t *testing.T) {
 	target := DefaultTarget(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithBudget(10000), WithTarget(target))
+	app := newGameApp(t, WithEnergy(10000, 0), WithTarget(target))
 
 	app.Execute("shift")
 	app.Execute("shift") // at target Q2 (cost 40)
@@ -77,7 +77,7 @@ func TestWin_StarRatingDetourEarnsFewerStars(t *testing.T) {
 // The win banner must fire only once, on the transition into the won state.
 func TestWin_BannerFiresOnlyOnce(t *testing.T) {
 	target := DefaultTarget(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithBudget(DefaultBudget), WithTarget(target))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(target))
 
 	app.Execute("shift")
 	app.Execute("shift")
@@ -98,7 +98,7 @@ func TestObjectivePar_IncludesPhysicalTravel(t *testing.T) {
 	station := base
 	station.Location = "Station"
 
-	app := newGameApp(t, WithBudget(DefaultBudget), WithTarget(station))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(station))
 
 	assert.Equal(t, 2.0, app.Snapshot().Par)
 }
@@ -112,7 +112,7 @@ func TestObjectivePar_PhysicalAndRealityLegsSum(t *testing.T) {
 	target.Location = "Station"
 	target.Quantum = "Q1"
 
-	app := newGameApp(t, WithBudget(DefaultBudget), WithTarget(target))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(target))
 
 	assert.Equal(t, 2*(universe.QuantumShiftCost+1), app.Snapshot().Par)
 }

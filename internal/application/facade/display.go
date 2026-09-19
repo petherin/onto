@@ -26,16 +26,16 @@ func (a *App) Where() string {
 	)
 }
 
-// objectiveStatus formats the budget and objective lines for status displays,
-// each as its own labelled block. It returns an empty string when neither a
-// budget nor a target is in force, so non-game sessions are unaffected.
+// objectiveStatus formats the energy and objective lines for status displays,
+// each as its own labelled block. It returns an empty string when neither an
+// energy pool nor a target is in force, so non-game sessions are unaffected.
 func (a *App) objectiveStatus() string {
 	s := a.session
 	var b strings.Builder
-	if s.HasBudget() {
-		fmt.Fprintf(&b, "\n\nBudget remaining\n%.0f of %.0f", s.RemainingBudget(), s.Budget())
-		if s.RemainingBudget() <= 0 {
-			fmt.Fprintf(&b, " — %s", BudgetExhaustedMarker)
+	if s.HasEnergy() {
+		fmt.Fprintf(&b, "\n\nEnergy remaining\n%.0f of %.0f (+%.0f/move)", s.RemainingEnergy(), s.MaxEnergy(), s.RegenPerMove())
+		if s.RemainingEnergy() <= 0 {
+			fmt.Fprintf(&b, " — %s", EnergyExhaustedMarker)
 		}
 	}
 	if s.HasTarget() {

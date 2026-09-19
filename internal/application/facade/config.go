@@ -4,17 +4,24 @@ import (
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
-// DefaultBudget is the starting spending pool used by the standard game. It
-// comfortably covers reaching the default objective and returning home while
+// DefaultEnergyMax is the starting energy pool cap used by the standard game.
+// It comfortably covers reaching the default objective and returning home while
 // keeping the most expensive transitions (universe, mathematical structure)
-// out of reach, so the budget is felt.
-const DefaultBudget = 1000.0
+// out of immediate reach, so energy is felt. Regen (below) lets cheap moves
+// recover over time.
+const DefaultEnergyMax = 1000.0
 
-// BudgetExhaustedMarker labels a finite budget that has been spent down to
-// nothing. It distinguishes an exhausted budget (a limit is in force but no
-// money is left) from an unlimited one (no limit in force at all), which is
-// simply not shown.
-const BudgetExhaustedMarker = "exhausted"
+// DefaultRegenPerMove is the flat energy refund applied after each successful
+// move. At 5, walking (1-2), observer (2), drift (5) and simulation entry (10,
+// net -5) are sustainable, shift (20) needs a few cheap moves to recover, and
+// jump/universe/mathematical require real saving — the patient-routing payoff.
+const DefaultRegenPerMove = 5.0
+
+// EnergyExhaustedMarker labels a finite energy pool that has been spent down to
+// nothing. It distinguishes exhausted energy (a limit is in force but no energy
+// is left) from unlimited play (no limit in force at all), which is simply not
+// shown.
+const EnergyExhaustedMarker = "exhausted"
 
 // DefaultTarget derives the standard single-objective coordinate from the start
 // coordinate: the second quantum branch (Q2) of home. Reaching it requires two
@@ -29,7 +36,7 @@ func DefaultTarget(start universe.CoordinateVO) universe.CoordinateVO {
 // coordinate: first the second quantum branch (Q2), then one simulation layer
 // deep (sim:1) back on the prime branch. The two waypoints sit on different
 // reality axes, so completing the chain exercises more than one kind of
-// transition, and the optimal round trip stays within DefaultBudget.
+// transition, and the optimal round trip stays within DefaultEnergyMax.
 func DefaultQuestChain(start universe.CoordinateVO) []universe.CoordinateVO {
 	first := start
 	first.Quantum = "Q2"
@@ -39,13 +46,14 @@ func DefaultQuestChain(start universe.CoordinateVO) []universe.CoordinateVO {
 }
 
 // Option configures optional App behaviour (currently the game rules) at
-// construction. Options are applied before the session is built so budget and
+// construction. Options are applied before the session is built so energy and
 // objectives take effect immediately.
 type Option func(*App)
 
-// WithBudget installs a finite spending pool that blocks unaffordable moves.
-func WithBudget(budget float64) Option {
-	return func(a *App) { a.budget = budget }
+// WithEnergy installs a regenerating energy pool that blocks unaffordable
+// moves. Regen is the flat refund per successful move, capped at max.
+func WithEnergy(maxEnergy, regenPerMove float64) Option {
+	return func(a *App) { a.energyMax, a.energyRegen = maxEnergy, regenPerMove }
 }
 
 // WithTarget installs a single objective coordinate for the win condition. It is

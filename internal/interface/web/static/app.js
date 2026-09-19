@@ -48,7 +48,7 @@ const ctx = canvas.getContext("2d");
 const brandEl = document.getElementById("brand");
 const axesEl = document.getElementById("axes");
 const costEl = document.getElementById("cost-value");
-const budgetEl = document.getElementById("budget");
+const budgetEl = document.getElementById("budget"); // energy pool chip (id kept for CSS)
 const budgetValueEl = document.getElementById("budget-value");
 const objectiveEl = document.getElementById("objective");
 const logEl = document.getElementById("log");
@@ -402,26 +402,28 @@ function renderHUD(sess) {
   renderGame(sess);
 }
 
-// renderGame updates the budget chip and objective badge from the session's
-// game state. Both are hidden entirely when no budget/target is in force, so a
+// renderGame updates the energy chip and objective badge from the session's
+// game state. Both are hidden entirely when no energy/target is in force, so a
 // non-game session shows only the cost chip.
 function renderGame(sess) {
   // The 'new quest' button only re-rolls a quest in game mode; outside game mode
-  // there is no budget or objective pool to draw from, so disable it. HasBudget
-  // is the game-mode signal — game mode always installs a budget, non-game
+  // there is no energy pool or objective pool to draw from, so disable it. HasEnergy
+  // is the game-mode signal — game mode always installs energy, non-game
   // sessions never do.
-  if (questBtn) questBtn.disabled = !sess.HasBudget;
+  if (questBtn) questBtn.disabled = !sess.HasEnergy;
   if (budgetEl) {
-    // A budget of zero is not shown at all: no limit is in force (unlimited
-    // spending). A finite budget that has been spent down to nothing is shown as
+    // Zero max energy is not shown at all: no limit is in force (unlimited
+    // spending). Finite energy spent down to nothing is shown as
     // "exhausted" — a limit is in force but no money is left — so the two are
     // never confused.
-    if (sess.HasBudget) {
+    if (sess.HasEnergy) {
       budgetEl.style.display = "";
-      const exhausted = (sess.RemainingBudget || 0) <= 0;
-      budgetValueEl.textContent = exhausted ? "exhausted" : Math.round(sess.RemainingBudget || 0);
+      const remaining = sess.RemainingEnergy ?? sess.Energy ?? 0;
+      const exhausted = remaining <= 0;
+      const regen = sess.RegenPerMove ? " (+".concat(Math.round(sess.RegenPerMove), "/move)") : "";
+      budgetValueEl.textContent = (exhausted ? "exhausted" : Math.round(remaining)) + regen;
       budgetEl.classList.toggle("low", exhausted);
-      budgetEl.title = exhausted ? "Budget exhausted — no spending left" : "Budget remaining";
+      budgetEl.title = exhausted ? "Energy exhausted — no spending left" : "Energy remaining";
     } else {
       budgetEl.style.display = "none";
     }
@@ -1818,11 +1820,11 @@ canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   viewAnim = null; // manual zoom cancels any in-flight auto-framing
   const step = e.deltaY < 0 ? 1.1 : 0.9;
-  // clampScale keeps zoom sane; its floor is low so a big, sprawling map can be
-  // pulled right out to fit on screen. Then re-centre the pan on the pointer so
-  // the zoom homes in on whatever is under the cursor, not the canvas centre.
-  // `applied` is the real scale ratio after clamping, so panning doesn't drift
-  // once zoom is pinned at its min/max.
+  // clampScale caps zoom-in only — zoom-out is unlimited so a big, sprawling map
+  // can always be pulled right out to fit on screen. Then re-centre the pan on
+  // the pointer so the zoom homes in on whatever is under the cursor, not the
+  // canvas centre. `applied` is the real scale ratio after clamping, so panning
+  // doesn't drift once zoom hits the max.
   const newScale = clampScale(view.scale * step);
   const applied = newScale / view.scale;
   view.ox = zoomOffset(view.ox, e.offsetX, canvas.clientWidth / 2, applied);

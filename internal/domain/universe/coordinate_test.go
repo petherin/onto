@@ -1,6 +1,7 @@
 package universe
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -120,7 +121,8 @@ func TestOntoAddress_FullCoordinate(t *testing.T) {
 	addr := c.OntoAddress()
 
 	assert.True(t, len(addr) > 7 && addr[:7] == "onto://", "Onto Address should start with onto://")
-	assert.Contains(t, addr, "Origin.Classical")
+	assert.True(t, strings.HasPrefix(addr, "onto://Classical/"), "default Meta is omitted, mathematics leads")
+	assert.NotContains(t, addr, "Origin.Classical")
 	assert.Contains(t, addr, "/Origin/")    // Universe
 	assert.Contains(t, addr, "/Prime/")     // Timeline
 	assert.Contains(t, addr, "/Q0/")        // Quantum
@@ -136,9 +138,10 @@ func TestOntoAddress_EmptyFieldsRenderedAsUnderscore(t *testing.T) {
 	c := CoordinateVO{City: "Leeds", Location: "Home"}
 	addr := c.OntoAddress()
 
-	// Unset string fields become "_" in the full Onto Address.
-	assert.Contains(t, addr, "_._/") // meta.math
-	assert.Contains(t, addr, "@_")   // observer
+	// Unset string fields become "_" in the full Onto Address; the unset Meta is
+	// omitted entirely so the address leads with the "_" mathematics segment.
+	assert.True(t, strings.HasPrefix(addr, "onto://_/"))
+	assert.Contains(t, addr, "@_") // observer
 }
 
 func TestOntoAddress_SimulationDepthIncluded(t *testing.T) {
@@ -301,6 +304,29 @@ func TestParseOntoAddress_RoundTrip_FullAddress(t *testing.T) {
 	assert.Equal(t, original.Location, parsed.Location)
 	assert.Equal(t, original.Observer, parsed.Observer)
 	assert.Equal(t, original.Time.UTC(), parsed.Time.UTC())
+}
+
+func TestOntoAddress_NonDefaultMetaRenderedAsPair(t *testing.T) {
+	c := DefaultCoordinateVO()
+	c.Meta = "Elsewhere"
+	addr := c.OntoAddress()
+
+	assert.True(t, strings.HasPrefix(addr, "onto://Elsewhere.Classical/"))
+	parsed, err := ParseOntoAddress(addr)
+	require.NoError(t, err)
+	assert.Equal(t, "Elsewhere", parsed.Meta)
+	assert.Equal(t, "Classical", parsed.Mathematics)
+}
+
+func TestParseOntoAddress_LegacyOriginMetaPairStillParses(t *testing.T) {
+	legacy := "onto://Origin.Classical/Origin/Prime/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human"
+	parsed, err := ParseOntoAddress(legacy)
+
+	require.NoError(t, err)
+	assert.Equal(t, "Origin", parsed.Meta)
+	assert.Equal(t, "Classical", parsed.Mathematics)
+	assert.Equal(t, "Origin", parsed.Universe)
+	assert.Equal(t, DefaultCoordinateVO().OntoAddress(), parsed.OntoAddress(), "legacy form normalises to the new form")
 }
 
 func TestParseOntoAddress_SpacesDecodedFromUnderscore(t *testing.T) {

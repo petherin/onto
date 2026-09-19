@@ -382,15 +382,15 @@ exit                   Leave the CLI
 
 The explorer can run as a small game. When enabled (the default for both `cmd/cli` and `cmd/web`), two rules apply on top of ordinary navigation:
 
-- **Budget.** You start with a finite spending pool (`1000` by default). Every move spends its cost against the pool — physical travel costs the sum of its edges, and each contextual transition costs the amount shown in the [contextual transition reference](#contextual-transition-reference) (e.g. `shift` 20, `jump` 800). A move you cannot afford is **refused and spends nothing**, so the session is never left half-moved. The most expensive transitions (`universe`, `mathematical`) are out of reach on the starting budget, so the budget is felt.
+- **Energy.** You start with a regenerating energy pool (cap `1000`, regen `5/move` by default). Every move spends its cost against current energy — physical travel costs the sum of its edges, and each contextual transition costs the amount shown in the [contextual transition reference](#contextual-transition-reference) (e.g. `shift` 20, `jump` 800) — then refills the flat regen amount (capped at max). Cheap moves are sustainable while expensive ones require saving, rewarding patient routing. A move you cannot afford is **refused and spends nothing**, so the session is never left half-moved. The most expensive transitions (`universe`, `mathematical`) are out of immediate reach, so energy is felt.
 - **Objective.** You are given a **quest chain**: an ordered list of target coordinates, each completed as its own **round trip**. The default chain has two waypoints on different reality axes — first the second quantum branch of home (`Q2`), then one simulation layer deep (`sim:1`). You reach the current waypoint, then return home to complete that objective before the next begins. Reaching a waypoint announces the return-home step ("Objective reached — now return home to complete it."); returning home banks it and names the next ("Objective 1 of 2 complete — next: reach …"); the last return home, once every objective is done, announces "You win!". A single-objective quest is just a chain of length one.
 - **Rating.** Each quest has a **par** — the optimal cost, summed over every objective's round trip out and back (`140` for the default chain: two `shift`s out and two back for `Q2`, then `simulate` in and out for `sim:1`). On winning you earn a **1–3 star efficiency rating**: three stars for finishing at or under par, two within twice par, and one for any slower win. Par is shown from the start so you know the score to beat.
 
-`where` shows your **budget remaining**, the **objective checklist** (each objective ticked once completed, with the current one marked as reached while you head home), your progress and **par** (plus your rating once won) at every step, and the browser HUD shows a budget chip (red when depleted) and an objective badge (per-objective progress `N/M`: reach the current waypoint → return home to complete it → won, with par and your star rating on the win).
+`where` shows your **energy remaining** (with regen rate), the **objective checklist** (each objective ticked once completed, with the current one marked as reached while you head home), your progress and **par** (plus your rating once won) at every step, and the browser HUD shows an energy chip (red when depleted) and an objective badge (per-objective progress `N/M`: reach the current waypoint → return home to complete it → won, with par and your star rating on the win).
 
-Returning home is **always allowed**, even when the walk home costs more than the budget covers — an over-budget return completes rather than stranding you, and the remaining budget simply reports as empty (`0`) rather than going negative.
+Returning home is **always allowed**, even when the walk home costs more than energy covers — an over-energy return completes rather than stranding you, and remaining energy simply reports as empty (`0`) rather than going negative.
 
-Game mode is off when no budget is set (a budget of `0` means unlimited spending and no objective), which is how the delivery-layer tests exercise navigation without the game rules.
+Game mode is off when no energy pool is set (a cap of `0` means unlimited spending and no objective), which is how the delivery-layer tests exercise navigation without the game rules.
 
 ## Current status
 
@@ -404,7 +404,7 @@ The app is functional. It includes:
 - `travel` rejects routes that cross any reality boundary — physical and contextual travel are kept separate
 - `home` command: shows the full plan and estimated cost to unwind every contextual axis (restore observer, align consensus, exit simulation, and reverse temporal, timeline, quantum, universe, and mathematical shifts), then travel back to the start location before asking for confirmation
 - cumulative journey cost tracked across the session and shown in `where` output and after every move
-- an optional [game mode](#game-mode) (on by default): a finite budget that refuses unaffordable moves, an ordered multi-objective quest chain of round trips (reach each waypoint in order, returning home after each; the last return home wins), and a par-based 1–3 star efficiency rating on winning, surfaced in `where` and the browser HUD
+- an optional [game mode](#game-mode) (on by default): regenerating energy that refuses unaffordable moves, an ordered multi-objective quest chain of round trips (reach each waypoint in order, returning home after each; the last return home wins), and a par-based 1–3 star efficiency rating on winning, surfaced in `where` and the browser HUD
 - a full coordinate model covering mathematical structure, universe, timeline, quantum, simulation, consensus, physical location, observer, and time
 - location and edge data loaded from `data/locations.json`, with a built-in fallback map
 - `make validate-locations` checks saved location IDs, edge references, and physical reality boundaries before committing graph data
@@ -501,8 +501,9 @@ Environment variables can be set in `.env` (copy `.env.example` to get started) 
 | `ONTO_DATA_FILE` | `data/locations.json` | Path to the universe JSON file |
 | `ONTO_START_LOCATION` | `home` | Location ID the app starts at |
 | `ONTO_WEB_ADDR` | `:8090` | Listen address for the browser Reality Map (`make web`) |
-| `ONTO_GAME` | `1` (on) | [Game mode](#game-mode) toggle; set to `0`/`false`/`off` to disable the budget and objective |
-| `ONTO_BUDGET` | `1000` | Starting budget when game mode is on; a positive value overrides the default pool |
+| `ONTO_GAME` | `1` (on) | [Game mode](#game-mode) toggle; set to `0`/`false`/`off` to disable energy and objective |
+| `ONTO_ENERGY_MAX` | `1000` | Energy pool cap when game mode is on; a positive value overrides the default (`ONTO_BUDGET` is a legacy fallback) |
+| `ONTO_REGEN` | `5` | Flat energy refund per successful move when game mode is on |
 
 ```bash
 ONTO_START_LOCATION=station make docker-run

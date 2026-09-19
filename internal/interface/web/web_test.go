@@ -264,15 +264,15 @@ func TestState_JSONKeysMatchFrontend(t *testing.T) {
 	}
 }
 
-// TestState_GameFieldsSerialized covers the game HUD contract: with a budget and
+// TestState_GameFieldsSerialized covers the game HUD contract: with energy and
 // target in force, /api/state must expose every game field app.js reads
-// (renderGame), and those fields must track win progression — the budget draws
+// (renderGame), and those fields must track win progression — energy draws
 // down as moves are spent, the objective flips to reached at the target, and to
 // won once home again. A non-game server omits the game state, so only a
 // game-enabled server proves the fields.
 func TestState_GameFieldsSerialized(t *testing.T) {
 	s := newTestServer(t,
-		facade.WithBudget(facade.DefaultBudget),
+		facade.WithEnergy(facade.DefaultEnergyMax, facade.DefaultRegenPerMove),
 		facade.WithTarget(facade.DefaultTarget(universe.DefaultCoordinateVO())),
 	)
 	srv := httptest.NewServer(s.Handler())
@@ -287,15 +287,15 @@ func TestState_GameFieldsSerialized(t *testing.T) {
 	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&keyed))
 	_ = resp.Body.Close()
-	for _, key := range []string{"HasBudget", "Budget", "RemainingBudget", "HasTarget", "TargetAddress", "TargetShortAddress", "ReachedTarget", "Won", "ObjectiveCount", "ObjectivesDone", "Objectives", "Par", "Stars"} {
+	for _, key := range []string{"HasEnergy", "EnergyMax", "Energy", "RemainingEnergy", "RegenPerMove", "HasTarget", "TargetAddress", "TargetShortAddress", "ReachedTarget", "Won", "ObjectiveCount", "ObjectivesDone", "Objectives", "Par", "Stars"} {
 		assert.Containsf(t, keyed.Session, key, "session JSON must expose %q for the game HUD", key)
 	}
 
 	var initial stateDTO
 	getJSON(t, srv.URL+"/api/state", &initial)
-	assert.True(t, initial.Session.HasBudget)
-	assert.Equal(t, facade.DefaultBudget, initial.Session.Budget)
-	assert.Equal(t, facade.DefaultBudget, initial.Session.RemainingBudget)
+	assert.True(t, initial.Session.HasEnergy)
+	assert.Equal(t, facade.DefaultEnergyMax, initial.Session.EnergyMax)
+	assert.Equal(t, facade.DefaultEnergyMax, initial.Session.RemainingEnergy)
 	assert.True(t, initial.Session.HasTarget)
 	assert.False(t, initial.Session.ReachedTarget)
 	assert.False(t, initial.Session.Won)
@@ -314,7 +314,7 @@ func TestState_GameFieldsSerialized(t *testing.T) {
 	postJSON(t, srv.URL+"/api/execute", `{"command":"shift"}`, &reached)
 	assert.True(t, reached.Session.ReachedTarget, "arriving at the target marks it reached")
 	assert.False(t, reached.Session.Won, "reaching the target is not a win until home again")
-	assert.Less(t, reached.Session.RemainingBudget, facade.DefaultBudget, "shifts spend from the budget")
+	assert.Less(t, reached.Session.RemainingEnergy, facade.DefaultEnergyMax, "shifts spend energy")
 
 	// Shifting back to home after reaching wins.
 	postJSON(t, srv.URL+"/api/execute", `{"command":"shift back"}`, &stateDTO{})

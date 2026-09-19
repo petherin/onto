@@ -22,16 +22,20 @@ type Entity struct {
 	cumulativeCost    float64
 	contextStack      []ContextTransition
 
-	// Game state. budget is the spending pool: a value of 0 means unlimited
-	// (no budget in force). targets is the ordered quest chain of objective
-	// coordinates; an empty chain means no objective. Each objective is a round
-	// trip: it is only complete once its waypoint has been reached AND the
-	// traveller has since returned to the start location. objectiveIndex counts
-	// how many objectives have been completed that way, in order, and also indexes
-	// the current objective still to do. reachedCurrent records that the current
-	// objective's waypoint has been reached this trip and only the return home
-	// remains. won records that every objective has been completed.
-	budget         float64
+	// Game state. Energy is a regenerating pool: maxEnergy of 0 means unlimited
+	// (no energy limit in force). Every successful move spends its cost and then
+	// refills regenPerMove (capped at maxEnergy), rewarding patient routing.
+	// targets is the ordered quest chain of objective coordinates; an empty chain
+	// means no objective. Each objective is a round trip: it is only complete
+	// once its waypoint has been reached AND the traveller has since returned to
+	// the start location. objectiveIndex counts how many objectives have been
+	// completed that way, in order, and also indexes the current objective still
+	// to do. reachedCurrent records that the current objective's waypoint has
+	// been reached this trip and only the return home remains. won records that
+	// every objective has been completed.
+	maxEnergy      float64
+	energy         float64
+	regenPerMove   float64
 	targets        []universe.CoordinateVO
 	objectiveIndex int
 	reachedCurrent bool
@@ -49,8 +53,8 @@ type ContextTransition struct {
 
 // NewEntity creates an Entity positioned at the given location and coordinate.
 // The start location is recorded so a win condition can detect a return home.
-// No budget or objective is set by default (unlimited spending, no objective);
-// use SetBudget and SetTarget/SetTargets to enable game rules.
+// No energy limit or objective is set by default (unlimited spending, no
+// objective); use SetEnergy and SetTarget/SetTargets to enable game rules.
 func NewEntity(location string, coord universe.CoordinateVO) *Entity {
 	return &Entity{
 		currentLocation:   location,
@@ -60,9 +64,13 @@ func NewEntity(location string, coord universe.CoordinateVO) *Entity {
 	}
 }
 
-// SetBudget installs a spending pool. A budget of 0 (the default) means
-// spending is unlimited and CanAfford always succeeds.
-func (s *Entity) SetBudget(budget float64) { s.budget = budget }
+// SetEnergy installs a regenerating energy pool. A max of 0 (the default) means
+// spending is unlimited and CanAfford always succeeds. The pool starts full.
+func (s *Entity) SetEnergy(maxEnergy, regenPerMove float64) {
+	s.maxEnergy = maxEnergy
+	s.energy = maxEnergy
+	s.regenPerMove = regenPerMove
+}
 
 // SetTarget installs a single-objective quest (a chain of length one) and
 // re-evaluates progress against the current position. It is preserved for
@@ -115,34 +123,58 @@ func (s *Entity) CumulativeCost() float64 { return s.cumulativeCost }
 // StartLocation returns the ID of the location the session began at (home).
 func (s *Entity) StartLocation() string { return s.startLocation }
 
-// Budget returns the spending pool (0 means unlimited).
-func (s *Entity) Budget() float64 { return s.budget }
+// MaxEnergy returns the energy pool cap (0 means unlimited).
+func (s *Entity) MaxEnergy() float64 { return s.maxEnergy }
 
-// HasBudget reports whether a finite budget is in force.
-func (s *Entity) HasBudget() bool { return s.budget > 0 }
+// Energy returns the current energy level.
+func (s *Entity) Energy() float64 { return s.energy }
 
-// RemainingBudget returns how much of the budget is left after cumulative cost.
-// With no budget in force it returns 0; callers should gate on HasBudget.
-// Returning home is always permitted even when it costs more than the budget
-// covers (see ReturnHomeCommand), so cumulative cost can exceed the budget; a
-// depleted budget is reported as empty (0) rather than a negative value.
-func (s *Entity) RemainingBudget() float64 {
-	if !s.HasBudget() {
+// RegenPerMove returns the flat energy refund applied after each successful move.
+func (s *Entity) RegenPerMove() float64 { return s.regenPerMove }
+
+// HasEnergy reports whether a finite energy pool is in force.
+func (s *Entity) HasEnergy() bool { return s.maxEnergy > 0 }
+
+// RemainingEnergy returns the current energy level, clamped at zero.
+// With no energy pool in force it returns 0; callers should gate on HasEnergy.
+// Returning home is always permitted even when it costs more than the energy
+// covers (see ReturnHomeCommand), so energy can hit zero; it is reported as
+// empty (0) rather than a negative value.
+func (s *Entity) RemainingEnergy() float64 {
+	if !s.HasEnergy() {
 		return 0
 	}
-	if remaining := s.budget - s.cumulativeCost; remaining > 0 {
-		return remaining
+	if s.energy > 0 {
+		return s.energy
 	}
 	return 0
 }
 
-// CanAfford reports whether a move of the given cost is within budget. With no
-// budget in force every move is affordable.
+// CanAfford reports whether a move of the given cost fits the current energy.
+// With no energy pool in force every move is affordable.
 func (s *Entity) CanAfford(cost float64) bool {
-	if !s.HasBudget() {
+	if !s.HasEnergy() {
 		return true
 	}
-	return s.cumulativeCost+cost <= s.budget
+	return s.energy >= cost
+}
+
+// spend applies the energy cost of a successful move, then refunds the flat
+// per-move regen capped at the pool max. Cumulative cost (used for par/stars)
+// is tracked separately and never refills.
+func (s *Entity) spend(cost float64) {
+	s.cumulativeCost += cost
+	if !s.HasEnergy() {
+		return
+	}
+	s.energy -= cost
+	s.energy += s.regenPerMove
+	if s.energy > s.maxEnergy {
+		s.energy = s.maxEnergy
+	}
+	if s.energy < 0 {
+		s.energy = 0
+	}
 }
 
 // Target returns the current objective coordinate: the next waypoint still to
@@ -221,12 +253,12 @@ func (s *Entity) ContextTransitions() []ContextTransition {
 	return out
 }
 
-// MoveTo updates position, adds cost to the cumulative total, and records the move in travel history.
+// MoveTo updates position, spends energy (with regen), and records the move in travel history.
 func (s *Entity) MoveTo(loc universe.LocationEntity, cost float64) {
 	prev := s.currentLocation
 	s.currentLocation = loc.ID
 	s.currentCoordinate = loc.Coordinate
-	s.cumulativeCost += cost
+	s.spend(cost)
 	s.travelHistory = append(s.travelHistory, fmt.Sprintf("%s -> %s", prev, loc.ID))
 	s.evaluateGoal()
 }
@@ -240,7 +272,7 @@ func (s *Entity) TransitionTo(loc universe.LocationEntity, cost float64, mode un
 	prev := s.currentLocation
 	s.currentLocation = loc.ID
 	s.currentCoordinate = loc.Coordinate
-	s.cumulativeCost += cost
+	s.spend(cost)
 	s.evaluateGoal()
 	label := string(mode) + " shift"
 	switch mode {

@@ -26,11 +26,13 @@ const (
 type Config struct {
 	DataFile      string
 	StartLocation string
-	// Game enables game mode (a spending budget and a win objective). It is on
-	// by default; set ONTO_GAME to a falsey value to disable it. Budget is the
-	// starting spending pool; 0 means use facade.DefaultBudget.
-	Game   bool
-	Budget float64
+	// Game enables game mode (a regenerating energy pool and a win objective).
+	// It is on by default; set ONTO_GAME to a falsey value to disable it.
+	// EnergyMax is the pool cap; 0 means use facade.DefaultEnergyMax. EnergyRegen
+	// is the flat refund per successful move; 0 means use DefaultRegenPerMove.
+	Game        bool
+	EnergyMax   float64
+	EnergyRegen float64
 	// Quest is the fixed, ordered quest chain parsed from ONTO_QUEST
 	// (comma-separated Onto Addresses). When set it overrides Objectives and the
 	// default chain.
@@ -46,7 +48,9 @@ type Config struct {
 // sensible defaults. It first loads a .env file from the working directory (if
 // present) for any variables not already set in the real environment, so real
 // environment variables always take precedence. Override with ONTO_DATA_FILE,
-// ONTO_START_LOCATION, ONTO_GAME, ONTO_BUDGET, ONTO_QUEST and ONTO_OBJECTIVES.
+// ONTO_START_LOCATION, ONTO_GAME, ONTO_ENERGY_MAX, ONTO_REGEN, ONTO_QUEST and
+// ONTO_OBJECTIVES. ONTO_BUDGET is still honoured as a legacy fallback for the
+// energy cap.
 func DefaultConfig() Config {
 	loadDotEnv(".env")
 	dataFile := os.Getenv("ONTO_DATA_FILE")
@@ -57,11 +61,16 @@ func DefaultConfig() Config {
 	if startLoc == "" {
 		startLoc = defaultStartLocation
 	}
+	max := positiveOverride(os.Getenv("ONTO_ENERGY_MAX"))
+	if max <= 0 {
+		max = positiveOverride(os.Getenv("ONTO_BUDGET"))
+	}
 	return Config{
 		DataFile:      dataFile,
 		StartLocation: startLoc,
 		Game:          gameEnabled(os.Getenv("ONTO_GAME")),
-		Budget:        budgetOverride(os.Getenv("ONTO_BUDGET")),
+		EnergyMax:     max,
+		EnergyRegen:   regenOverride(os.Getenv("ONTO_REGEN")),
 		Quest:         parseAddressList(os.Getenv("ONTO_QUEST")),
 		Objectives:    parseAddressList(os.Getenv("ONTO_OBJECTIVES")),
 	}
@@ -116,14 +125,28 @@ func gameEnabled(v string) bool {
 	}
 }
 
-// budgetOverride parses ONTO_BUDGET. An unset, unparseable, or non-positive
-// value yields 0, which GameOptions treats as "use facade.DefaultBudget".
-func budgetOverride(v string) float64 {
-	budget, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-	if err != nil || budget <= 0 {
+// positiveOverride parses an energy env value. An unset, unparseable, or
+// non-positive value yields 0, which GameOptions treats as "use the default".
+func positiveOverride(v string) float64 {
+	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	if err != nil || f <= 0 {
 		return 0
 	}
-	return budget
+	return f
+}
+
+// regenOverride parses ONTO_REGEN. An unset or unparseable value yields 0
+// (use the default regen); an explicit 0 disables regen. Negative values are
+// treated as unset.
+func regenOverride(v string) float64 {
+	if strings.TrimSpace(v) == "" {
+		return 0
+	}
+	f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	if err != nil || f < 0 {
+		return 0
+	}
+	return f
 }
 
 // parseAddressList parses a comma-separated list of Onto Addresses (used for
@@ -150,10 +173,10 @@ func parseAddressList(v string) []universe.CoordinateVO {
 }
 
 // GameOptions turns the resolved game configuration into facade options. When
-// game mode is disabled it returns no options at all — no budget, no objective,
-// and no objective pool — so quest generation is skipped entirely and the
-// session runs with unlimited spending. When game mode is on it applies the
-// budget and resolves the objective in precedence order: a fixed chain from
+// game mode is disabled it returns no options at all — no energy pool, no
+// objective, and no objective pool — so quest generation is skipped entirely and
+// the session runs with unlimited spending. When game mode is on it applies the
+// energy pool and resolves the objective in precedence order: a fixed chain from
 // cfg.Quest (ONTO_QUEST); else a random quest built from the cfg.Objectives pool
 // (ONTO_OBJECTIVES), which the 'quest' command can re-roll; else the default
 // chain derived from the start coordinate. Both cmd/ entry points share this so
@@ -162,11 +185,15 @@ func GameOptions(cfg Config, state State) []facade.Option {
 	if !cfg.Game {
 		return nil
 	}
-	budget := cfg.Budget
-	if budget <= 0 {
-		budget = facade.DefaultBudget
+	max := cfg.EnergyMax
+	if max <= 0 {
+		max = facade.DefaultEnergyMax
 	}
-	opts := []facade.Option{facade.WithBudget(budget)}
+	regen := cfg.EnergyRegen
+	if regen <= 0 && os.Getenv("ONTO_REGEN") == "" {
+		regen = facade.DefaultRegenPerMove
+	}
+	opts := []facade.Option{facade.WithEnergy(max, regen)}
 	switch {
 	case len(cfg.Quest) > 0:
 		opts = append(opts, facade.WithTargets(cfg.Quest...))

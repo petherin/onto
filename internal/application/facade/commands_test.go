@@ -57,47 +57,47 @@ func TestNeedsHomeConfirm(t *testing.T) {
 	}
 }
 
-// spending anything or moving the session.
-func TestBudgetGate_BlocksUnaffordableTransition(t *testing.T) {
-	app := newGameApp(t, WithBudget(universe.QuantumShiftCost-1))
+// Energy gate: unaffordable moves are refused without spending anything or moving the session.
+func TestEnergyGate_BlocksUnaffordableTransition(t *testing.T) {
+	app := newGameApp(t, WithEnergy(universe.QuantumShiftCost-1, 0))
 
 	out := app.Execute("shift")
 
-	assert.Contains(t, out, "Not enough budget")
+	assert.Contains(t, out, "Not enough energy")
 	assert.Equal(t, "home", app.SessionEntity().Location(), "a blocked move must not move the session")
-	assert.Equal(t, 0.0, app.SessionEntity().CumulativeCost(), "a blocked move must not spend budget")
+	assert.Equal(t, 0.0, app.SessionEntity().CumulativeCost(), "a blocked move must not spend energy")
 }
 
 // Returning home must always succeed, even when the walk home costs more than
-// the remaining budget: ordinary travel is gated, but the home walk is not. The
-// budget is spent down and reported as empty (0), never negative.
-func TestHome_AlwaysAllowedEvenWhenOverBudget(t *testing.T) {
-	// A budget of 1 covers the walk out to the station but not the walk back.
-	app := newGameApp(t, WithBudget(1))
+// the remaining energy: ordinary travel is gated, but the home walk is not. The
+// energy is spent down and reported as empty (0), never negative.
+func TestHome_AlwaysAllowedEvenWhenOverEnergy(t *testing.T) {
+	// Energy of 1 covers the walk out to the station but not the walk back.
+	app := newGameApp(t, WithEnergy(1, 0))
 
-	require.NotContains(t, app.Execute("travel station"), "Not enough budget")
+	require.NotContains(t, app.Execute("travel station"), "Not enough energy")
 	assert.Equal(t, "station", app.SessionEntity().Location())
 
-	// The return home walk costs another 1, exceeding the budget, but must still
-	// complete rather than fail with an insufficient-budget error.
+	// The return home walk costs another 1, exceeding energy, but must still
+	// complete rather than fail with an insufficient-energy error.
 	require.True(t, NeedsHomeConfirm(app.GoHome()))
 	out := app.GoHomeConfirm()
 
 	assert.NotContains(t, out, "Failed while returning home")
 	assert.Contains(t, out, "You are home")
 	assert.Equal(t, "home", app.SessionEntity().Location())
-	assert.Equal(t, 0.0, app.Snapshot().RemainingBudget, "an over-budget return clamps remaining to zero, never negative")
+	assert.Equal(t, 0.0, app.Snapshot().RemainingEnergy, "an over-energy return clamps remaining to zero, never negative")
 }
 
-// An affordable move proceeds and draws down the remaining budget.
-func TestBudgetGate_AllowsAffordableTransition(t *testing.T) {
-	app := newGameApp(t, WithBudget(100))
+// An affordable move proceeds and draws down the remaining energy.
+func TestEnergyGate_AllowsAffordableTransition(t *testing.T) {
+	app := newGameApp(t, WithEnergy(100, 0))
 
 	out := app.Execute("shift")
 
-	assert.NotContains(t, out, "Not enough budget")
+	assert.NotContains(t, out, "Not enough energy")
 	assert.Equal(t, universe.QuantumShiftCost, app.SessionEntity().CumulativeCost())
-	assert.Equal(t, 100-universe.QuantumShiftCost, app.Snapshot().RemainingBudget)
+	assert.Equal(t, 100.0-universe.QuantumShiftCost, app.Snapshot().RemainingEnergy)
 }
 
 // Cost reports the session's running travel spend as a whole number: zero before
@@ -107,32 +107,32 @@ func TestCost(t *testing.T) {
 
 	assert.Equal(t, "Total journey cost: 0", app.Cost(), "a fresh journey has spent nothing")
 
-	require.NotContains(t, app.Execute("travel station"), "Not enough budget")
+	require.NotContains(t, app.Execute("travel station"), "Not enough energy")
 	assert.Equal(t, "Total journey cost: 1", app.Cost(), "the walk to the station adds its cost")
 }
 
-// The budget display distinguishes three states cleanly: an unlimited game (no
-// budget in force) shows no budget line at all; a finite budget with money left
-// shows the remaining amount without the exhausted marker; a finite budget spent
+// The energy display distinguishes three states cleanly: an unlimited game (no
+// budget in force) shows no budget line at all; finite energy with charge left
+// shows the remaining amount without the exhausted marker; finite energy spent
 // down to nothing shows the marker so "no limit" is never confused with "no money
-// left". A large detour spends past the budget without blocking (the return-home
+// left". A large detour spends past energy without blocking (the return-home
 // walk is never gated), driving remaining to zero.
-func TestBudgetDisplay_DistinguishesUnlimitedFromExhausted(t *testing.T) {
-	// Unlimited: no budget line.
+func TestEnergyDisplay_DistinguishesUnlimitedFromExhausted(t *testing.T) {
+	// Unlimited: no energy line.
 	unlimited := newGameApp(t)
-	assert.NotContains(t, unlimited.Where(), "Budget remaining", "an unlimited game shows no budget line")
+	assert.NotContains(t, unlimited.Where(), "Energy remaining", "an unlimited game shows no energy line")
 
 	// Finite with money left: the line appears without the exhausted marker.
-	funded := newGameApp(t, WithBudget(100))
+	funded := newGameApp(t, WithEnergy(100, 0))
 	out := funded.Where()
-	assert.Contains(t, out, "Budget remaining")
-	assert.NotContains(t, out, BudgetExhaustedMarker, "a funded budget is not exhausted")
+	assert.Contains(t, out, "Energy remaining")
+	assert.NotContains(t, out, EnergyExhaustedMarker, "funded energy is not exhausted")
 
-	// Exhausted: spend the whole budget, then confirm the marker appears.
-	spent := newGameApp(t, WithBudget(universe.QuantumShiftCost))
-	spent.Execute("shift") // spends exactly the budget
-	require.Equal(t, 0.0, spent.Snapshot().RemainingBudget)
-	assert.Contains(t, spent.Where(), BudgetExhaustedMarker, "a spent-down budget is labelled exhausted")
+	// Exhausted: spend the whole pool, then confirm the marker appears.
+	spent := newGameApp(t, WithEnergy(universe.QuantumShiftCost, 0))
+	spent.Execute("shift") // spends exactly the pool (regen 0)
+	require.Equal(t, 0.0, spent.Snapshot().RemainingEnergy)
+	assert.Contains(t, spent.Where(), EnergyExhaustedMarker, "spent-down energy is labelled exhausted")
 }
 
 // newDeadEndApp builds an App whose start location is a genuine physical dead

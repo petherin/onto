@@ -41,7 +41,7 @@ import {
   layerZ,
   LAYER_GAP,
   clampScale,
-  MIN_SCALE,
+  MIN_POSITIVE_SCALE,
   MAX_SCALE,
   zoomOffset,
   unproject,
@@ -237,14 +237,14 @@ test("soundSpec serves the travel cue and it stays out of the transition palette
 });
 
 test("sessionMoved tells a real move from a refused one", () => {
-  // A genuine move changes the location or spends budget; when neither changes
+  // A genuine move changes the location or spends energy; when neither changes
   // the action was blocked. The very first apply (no prior session) counts as a
   // move so the opening state is never mistaken for a block.
   const base = { Location: "a", CumulativeCost: 10 };
   assert.equal(sessionMoved(null, base), true, "first apply is never a block");
   assert.equal(sessionMoved(base, base), false, "an identical snapshot is a block");
   assert.equal(sessionMoved(base, { Location: "b", CumulativeCost: 10 }), true, "a new location is a move");
-  assert.equal(sessionMoved(base, { Location: "a", CumulativeCost: 12 }), true, "spent budget is a move");
+  assert.equal(sessionMoved(base, { Location: "a", CumulativeCost: 12 }), true, "spent energy is a move");
 });
 
 test("detectTransition returns null when a snapshot is missing", () => {
@@ -665,13 +665,14 @@ test("escapeHtml: coerces non-string input to a string", () => {
   assert.equal(escapeHtml(0), "0");
 });
 
-test("clampScale: bounds zoom and allows pulling far out", () => {
+test("clampScale: caps zoom-in only, zoom-out is unlimited", () => {
   assert.equal(clampScale(1), 1);
-  assert.equal(clampScale(0), MIN_SCALE);
-  assert.equal(clampScale(0.0001), MIN_SCALE);
-  assert.equal(clampScale(99), MAX_SCALE);
-  assert.equal(clampScale(NaN), MIN_SCALE);
-  assert.ok(MIN_SCALE <= 0.003, "the zoom-out floor is low enough to fit a sprawling map");
+  assert.equal(clampScale(0.0001), 0.0001, "tiny scales pass through — no zoom-out floor");
+  assert.equal(clampScale(1e-12), 1e-12, "arbitrarily far out is allowed");
+  assert.equal(clampScale(0), MIN_POSITIVE_SCALE, "zero is guarded, not floored");
+  assert.equal(clampScale(-5), MIN_POSITIVE_SCALE, "negatives are guarded, not floored");
+  assert.equal(clampScale(99), MAX_SCALE, "zoom-in still capped");
+  assert.equal(clampScale(NaN), MIN_POSITIVE_SCALE);
 });
 
 test("zoomOffset: is a no-op when the scale doesn't change", () => {

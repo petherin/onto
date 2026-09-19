@@ -139,9 +139,10 @@ Every coordinate serialises to a deterministic, parseable `onto://` address. Two
 **Full address** — all axes always present, unset fields rendered as `_`:
 
 ```
-onto://<meta>.<math>/<universe>/<timeline>/<quantum>/<galaxy>/<system>/<planet>/<country>/<region>/<city>/<location>/sim:<n>/cons:<n>@<observer>+<RFC3339>
+onto://<math>/<universe>/<timeline>/<quantum>/<galaxy>/<system>/<planet>/<country>/<region>/<city>/<location>/sim:<n>/cons:<n>@<observer>+<RFC3339>
 ```
 
+- The default Meta (`Origin`) is never rendered: the first segment is `<meta>.<math>` only with a non-default Meta, otherwise just `<math>` (the legacy `Origin.<math>` form still parses)
 - `sim:<n>` and `cons:<n>` are omitted when their value is 0
 - `+<RFC3339>` is omitted when time is the zero value
 - Spaces in field values are encoded as `_` (e.g. `United_Kingdom`)
@@ -150,7 +151,7 @@ onto://<meta>.<math>/<universe>/<timeline>/<quantum>/<galaxy>/<system>/<planet>/
 Example (default position):
 
 ```
-onto://Origin.Classical/Origin/Prime/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human
+onto://Classical/Origin/Prime/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human
 ```
 
 **Short address** — only non-default axes included, in order. Used in the CLI prompt and route summaries:
@@ -201,7 +202,7 @@ session accumulates it as `cumulativeCost`, and it is displayed simply as
 (sigma)**, read as "reality debt" — the accumulated instability of having moved
 away from your origin across one or more reality axes. This is a display-only
 naming suggestion: adopting it would mean rendering costs as e.g. `σ 140` in
-`where`, route output, and the budget HUD, without changing any of the
+`where`, route output, and the energy HUD, without changing any of the
 underlying numbers. The speculative example at the top of this document already
 uses this σ notation.
 
@@ -449,10 +450,11 @@ or facade *logic* — only the batch shape crosses the boundary.
 
 ## Future gamification ideas
 
-Game mode today (documented in the README) gives a finite **budget**, an ordered
-**quest chain** of round trips, a **par** optimal cost, and a **1–3 star**
+Game mode today (documented in the README) gives regenerating **energy**, an
+ordered **quest chain** of round trips, a **par** optimal cost, and a **1–3 star**
 efficiency rating. The following build on that base and on the σ / risk /
-return-probability sketch at the top of this document — none are implemented yet:
+return-probability sketch at the top of this document — none are implemented
+yet except regenerating energy, which has shipped (see below):
 
 - **Return probability & risk.** Give exotic transitions a chance of failing or
   of stranding the traveller, and surface a per-route risk bar and
@@ -466,16 +468,21 @@ return-probability sketch at the top of this document — none are implemented y
 - **Personal bests & leaderboards.** Persist the best star rating and lowest cost
   per quest (or per seed), locally at first.
 - **Achievements.** Award badges for milestones: visit every Tegmark level, reach
-  simulation depth N, win under par with budget to spare, or restore every axis
+  simulation depth N, win under par with energy to spare, or restore every axis
   by hand rather than via `home`.
 - **Fog of war.** Hide coordinates until first visited, making discovery — not
   just routing — part of the game.
 - **Move or time limit.** Cap the number of moves (or wall-clock time) as an
-  alternative constraint to the spending budget.
-- **Regenerating energy.** Replace or complement the fixed budget with an energy
-  pool that refills slowly per move, rewarding patient, efficient routing.
+  alternative constraint to the energy pool.
+- **Regenerating energy — shipped.** The fixed budget is replaced with an energy
+  pool (cap `1000`, regen `5/move` by default): every successful move spends its
+  cost then refills the flat regen amount capped at max. Cheap moves are
+  sustainable, expensive ones require saving — rewarding patient, efficient
+  routing. Cumulative σ is still tracked separately for par/stars. Configured via
+  `WithEnergy` / `ONTO_ENERGY_MAX` / `ONTO_REGEN` (`ONTO_BUDGET` remains as a
+  legacy fallback for the cap).
 
-These would slot into the existing facade options (`WithBudget`, `WithTargets`,
+These slot into the existing facade options (`WithEnergy`, `WithTargets`,
 `WithObjectivePool`) and the session's cost/goal tracking without changing the
 coordinate or routing model.
 

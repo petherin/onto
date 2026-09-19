@@ -64,7 +64,7 @@ func (a *App) objectivePar() float64 {
 // between the two locations (physicalLegCost); the two are orthogonal and
 // additive. It is used both to report the live par and to score candidate quests
 // before they are installed (so generation can reject chains that cannot be
-// completed within the budget). It is 0 for an empty chain.
+// completed within the energy cap). It is 0 for an empty chain.
 func (a *App) chainPar(chain []universe.CoordinateVO) float64 {
 	if len(chain) == 0 {
 		return 0

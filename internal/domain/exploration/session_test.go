@@ -193,40 +193,49 @@ func TestSimulationLevelAndNextID(t *testing.T) {
 	}
 }
 
-func TestBudget_UnlimitedByDefault(t *testing.T) {
+func TestEnergy_UnlimitedByDefault(t *testing.T) {
 	e := exploration.NewEntity("home", defaultCoord())
 
-	assert.False(t, e.HasBudget())
-	assert.True(t, e.CanAfford(1_000_000), "no budget means every move is affordable")
-	assert.Equal(t, 0.0, e.RemainingBudget())
+	assert.False(t, e.HasEnergy())
+	assert.True(t, e.CanAfford(1_000_000), "no energy pool means every move is affordable")
+	assert.Equal(t, 0.0, e.RemainingEnergy())
 }
 
-func TestBudget_TracksRemainingAndAffordability(t *testing.T) {
+func TestEnergy_TracksRemainingAndAffordability(t *testing.T) {
 	e := exploration.NewEntity("home", defaultCoord())
-	e.SetBudget(100)
+	e.SetEnergy(100, 5)
 
-	assert.True(t, e.HasBudget())
-	assert.Equal(t, 100.0, e.RemainingBudget())
-	assert.True(t, e.CanAfford(100), "a move spending the whole budget is affordable")
-	assert.False(t, e.CanAfford(101), "a move exceeding the budget is not affordable")
+	assert.True(t, e.HasEnergy())
+	assert.Equal(t, 100.0, e.RemainingEnergy())
+	assert.True(t, e.CanAfford(100), "a move spending the whole pool is affordable")
+	assert.False(t, e.CanAfford(101), "a move exceeding the pool is not affordable")
 
 	e.MoveTo(universe.LocationEntity{ID: "a", Coordinate: defaultCoord()}, 60)
-	assert.Equal(t, 40.0, e.RemainingBudget())
-	assert.True(t, e.CanAfford(40))
-	assert.False(t, e.CanAfford(41))
+	assert.Equal(t, 45.0, e.RemainingEnergy(), "spend 60 then regen 5")
+	assert.True(t, e.CanAfford(45))
+	assert.False(t, e.CanAfford(46))
 }
 
-// Returning home is always permitted even when it costs more than the budget
-// covers, so cumulative cost can exceed the budget. The remaining budget must
-// then report as empty (0) rather than a negative value.
-func TestBudget_RemainingClampsToZeroWhenOverspent(t *testing.T) {
+func TestEnergy_RegenCapsAtMax(t *testing.T) {
 	e := exploration.NewEntity("home", defaultCoord())
-	e.SetBudget(10)
+	e.SetEnergy(100, 5)
+
+	e.MoveTo(universe.LocationEntity{ID: "a", Coordinate: defaultCoord()}, 1)
+	assert.Equal(t, 100.0, e.RemainingEnergy(), "cheap move refills to cap")
+	assert.Equal(t, 1.0, e.CumulativeCost(), "cumulative cost never refills")
+}
+
+// Returning home is always permitted even when it costs more than the energy
+// covers. The remaining energy must then report as empty (0) rather than a
+// negative value.
+func TestEnergy_RemainingClampsToZeroWhenOverspent(t *testing.T) {
+	e := exploration.NewEntity("home", defaultCoord())
+	e.SetEnergy(10, 5)
 
 	e.MoveTo(universe.LocationEntity{ID: "a", Coordinate: defaultCoord()}, 25)
 
-	assert.Equal(t, 0.0, e.RemainingBudget(), "remaining never goes negative")
-	assert.False(t, e.CanAfford(1), "an overspent budget cannot afford any further move")
+	assert.Equal(t, 0.0, e.RemainingEnergy(), "remaining never goes negative")
+	assert.False(t, e.CanAfford(1), "overspent energy cannot afford any further move")
 }
 
 func TestWinCondition_ReachTargetThenReturnHome(t *testing.T) {

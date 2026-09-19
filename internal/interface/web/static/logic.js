@@ -228,7 +228,7 @@ export const DEFAULT_SOUND = [
 ];
 
 // BLOCKED_SOUND is the short, harsh cue played when an action is refused (a
-// transition or travel that can't happen — out of budget, already at the base of
+// transition or travel that can't happen — out of energy, already at the base of
 // an axis, no route). It is deliberately unlike the transition cues: a curt,
 // driven, ring-modulated buzz that falls rather than blooms, so a blocked press
 // reads instantly as "no". Kept out of SOUND_SPEC so it never counts as a
@@ -269,7 +269,7 @@ export function soundSpec(mode) {
 }
 
 // sessionMoved reports whether a command actually advanced the world: a genuine
-// move changes the location or spends budget (every transition and travel costs
+// move changes the location or spends energy (every transition and travel costs
 // something). When neither changes the action was refused, which the UI uses to
 // flash the button and play the blocked cue. With no prior session (the first
 // apply) it returns true so the opening state is never mistaken for a block.
@@ -851,17 +851,18 @@ export function project(n, view, width, height) {
 // ROTATE_SPEED converts pointer pixels to radians (lower = finer control).
 export const ROTATE_SPEED = 0.006;
 
-// clampScale bounds wheel zoom. The floor is very low so a big, sprawling map
-// can be pulled right out to fit on screen; the ceiling is deliberately high so a
-// deep, far-flung reality (e.g. M9/U3/Q2/cons:24, whose centre sits thousands of
-// world units from the origin and whose nodes cluster tightly there) can be
-// zoomed right in on to read and click individual places. Non-finite input falls
-// back to the floor.
-export const MIN_SCALE = 0.003;
+// clampScale bounds wheel zoom on the way in only. Zooming out is unlimited so
+// a big, sprawling map can always be pulled right out to fit on screen; the
+// ceiling stays so a deep, far-flung reality (e.g. M9/U3/Q2/cons:24, whose
+// centre sits thousands of world units from the origin and whose nodes cluster
+// tightly there) can be zoomed right in on to read and click individual places.
+// Non-positive or non-finite input falls back to a tiny positive epsilon (a
+// degenerate guard against divide-by-zero, not a user-visible limit).
+export const MIN_POSITIVE_SCALE = 1e-9;
 export const MAX_SCALE = 40;
 export function clampScale(scale) {
-  if (!Number.isFinite(scale)) return MIN_SCALE;
-  return scale < MIN_SCALE ? MIN_SCALE : scale > MAX_SCALE ? MAX_SCALE : scale;
+  if (!Number.isFinite(scale) || scale <= 0) return MIN_POSITIVE_SCALE;
+  return scale > MAX_SCALE ? MAX_SCALE : scale;
 }
 
 // zoomOffset re-centres the pan so the world point under the cursor stays put

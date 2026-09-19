@@ -10,16 +10,16 @@ import (
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
-// afford gates a move on the session's budget. When the move is affordable it
+// afford gates a move on the session's energy. When the move is affordable it
 // returns ("", true) and the caller proceeds; otherwise it returns a rejection
 // message and false, and the caller must return that message without moving.
-// With no budget in force every move is affordable.
+// With no energy pool in force every move is affordable.
 func (a *App) afford(label string, cost float64) (string, bool) {
 	if a.session.CanAfford(cost) {
 		return "", true
 	}
-	return fmt.Sprintf("Not enough budget to %s — it costs %.0f but only %.0f remains.",
-		label, cost, a.session.RemainingBudget()), false
+	return fmt.Sprintf("Not enough energy to %s — it costs %.0f but only %.0f remains (+%.0f/move regen).",
+		label, cost, a.session.RemainingEnergy(), a.session.RegenPerMove()), false
 }
 
 // Travel attempts physical movement to target.
@@ -31,7 +31,7 @@ func (a *App) Travel(target string) string {
 	}
 	result, err := cmd.Execute(target)
 	if result == nil {
-		if errors.Is(err, commands.ErrInsufficientBudget) {
+		if errors.Is(err, commands.ErrInsufficientEnergy) {
 			return err.Error()
 		}
 		norm := normalise(target)

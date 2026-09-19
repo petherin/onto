@@ -29,8 +29,9 @@ type SessionSnapshot struct {
 	CumulativeCost   float64
 	History          []string
 
-	// Game state. HasBudget reports whether a finite spending pool is in force;
-	// when true, Budget is the pool and RemainingBudget is what is left.
+	// Game state. HasEnergy reports whether a finite regenerating energy pool is
+	// in force; when true, EnergyMax is the cap, Energy/RemainingEnergy is what
+	// is left, and RegenPerMove is the flat refund per successful move.
 	// HasTarget reports whether an objective (a quest chain of one or more
 	// waypoints) is set; when true, TargetAddress / TargetShortAddress locate the
 	// current objective's waypoint still to reach. Each objective is a round trip:
@@ -42,9 +43,11 @@ type SessionSnapshot struct {
 	// per-waypoint completed state. Par is the optimal cost for the whole chain
 	// (the sum, per waypoint, of the round trip out and back); Stars is the
 	// efficiency rating awarded on a win (0 until won, then 1..3).
-	HasBudget          bool
-	Budget             float64
-	RemainingBudget    float64
+	HasEnergy       bool
+	EnergyMax       float64
+	Energy          float64
+	RemainingEnergy float64
+	RegenPerMove    float64
 	HasTarget          bool
 	TargetAddress      string
 	TargetShortAddress string
@@ -101,9 +104,11 @@ func (a *App) Snapshot() SessionSnapshot {
 		CumulativeCost:   a.session.CumulativeCost(),
 		History:          a.session.History(),
 
-		HasBudget:          a.session.HasBudget(),
-		Budget:             a.session.Budget(),
-		RemainingBudget:    a.session.RemainingBudget(),
+		HasEnergy:       a.session.HasEnergy(),
+		EnergyMax:       a.session.MaxEnergy(),
+		Energy:          a.session.RemainingEnergy(),
+		RemainingEnergy: a.session.RemainingEnergy(),
+		RegenPerMove:    a.session.RegenPerMove(),
 		HasTarget:          a.session.HasTarget(),
 		TargetAddress:      a.session.Target().OntoAddress(),
 		TargetShortAddress: a.session.Target().ShortOntoAddress(),

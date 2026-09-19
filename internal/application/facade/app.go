@@ -69,14 +69,15 @@ type App struct {
 	dirty             bool
 
 	// Game configuration seed, captured at construction and reapplied on Reset so
-	// a reset session starts a fresh game. budget of 0 means unlimited (no limit in
-	// force — distinct from a finite budget later spent down to nothing, which is
-	// still in force but exhausted); see budgetInForce. A non-empty targets chain
-	// gates the win condition. These are construction/reset config only — the live
-	// game state is the session, so read a.session (not these fields) when
-	// reporting current progress or objectives.
-	budget  float64
-	targets []universe.CoordinateVO
+	// a reset session starts a fresh game. energyMax of 0 means unlimited (no
+	// limit in force — distinct from finite energy later spent down to nothing,
+	// which is still in force but exhausted); see energyInForce. A non-empty
+	// targets chain gates the win condition. These are construction/reset config
+	// only — the live game state is the session, so read a.session (not these
+	// fields) when reporting current progress or objectives.
+	energyMax   float64
+	energyRegen float64
+	targets     []universe.CoordinateVO
 	// objectivePool is the set of candidate objectives from which a random quest
 	// chain is built when no explicit targets are configured, and re-rolled by
 	// NewQuest. Empty means quests are fixed (targets or the default chain).

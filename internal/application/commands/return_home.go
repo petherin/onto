@@ -224,7 +224,7 @@ func (c *ReturnHomeCommand) unwindRecordedTransitions() ([]ReturnHomeStep, error
 	}
 
 	if c.Session.Location() != c.HomeID {
-		result, err := (&TravelCommand{Universe: c.Universe, Session: c.Session, Pathfinder: c.Pathfinder, IgnoreBudget: true}).Execute(c.HomeID)
+		result, err := (&TravelCommand{Universe: c.Universe, Session: c.Session, Pathfinder: c.Pathfinder, IgnoreEnergy: true}).Execute(c.HomeID)
 		if err == nil {
 			steps = append(steps, ReturnHomeStep{Action: "travel", Detail: result.Location.Name})
 			return steps, nil

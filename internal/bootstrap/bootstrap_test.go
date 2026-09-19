@@ -13,35 +13,38 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestDefaultConfig_GameEnv covers how ONTO_GAME and ONTO_BUDGET are read:
+// TestDefaultConfig_GameEnv covers how ONTO_GAME and ONTO_ENERGY_MAX are read:
 // game mode is on by default and only an explicit falsey value disables it,
-// while a positive ONTO_BUDGET overrides the pool and anything else falls back
-// to 0 (meaning "use the default budget").
+// while a positive ONTO_ENERGY_MAX overrides the pool and anything else falls
+// back to 0 (meaning "use the default energy cap").
 func TestDefaultConfig_GameEnv(t *testing.T) {
 	tests := []struct {
 		name       string
 		game       string
-		budget     string
+		energyMax  string
+		regen      string
 		wantGame   bool
-		wantBudget float64
+		wantEnergy float64
 	}{
-		{name: "defaults (unset)", wantGame: true, wantBudget: 0},
+		{name: "defaults (unset)", wantGame: true, wantEnergy: 0},
 		{name: "game off via 0", game: "0", wantGame: false},
 		{name: "game off via false", game: "false", wantGame: false},
 		{name: "game off via off", game: "OFF", wantGame: false},
 		{name: "game on via 1", game: "1", wantGame: true},
-		{name: "budget override", budget: "250", wantGame: true, wantBudget: 250},
-		{name: "budget ignored when non-positive", budget: "-5", wantGame: true, wantBudget: 0},
-		{name: "budget ignored when unparseable", budget: "lots", wantGame: true, wantBudget: 0},
+		{name: "energy override", energyMax: "250", wantGame: true, wantEnergy: 250},
+		{name: "energy ignored when non-positive", energyMax: "-5", wantGame: true, wantEnergy: 0},
+		{name: "energy ignored when unparseable", energyMax: "lots", wantGame: true, wantEnergy: 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("ONTO_GAME", tt.game)
-			t.Setenv("ONTO_BUDGET", tt.budget)
+			t.Setenv("ONTO_ENERGY_MAX", tt.energyMax)
+			t.Setenv("ONTO_REGEN", tt.regen)
+			t.Setenv("ONTO_BUDGET", "")
 
 			cfg := DefaultConfig()
 			assert.Equal(t, tt.wantGame, cfg.Game)
-			assert.Equal(t, tt.wantBudget, cfg.Budget)
+			assert.Equal(t, tt.wantEnergy, cfg.EnergyMax)
 		})
 	}
 }
@@ -69,26 +72,26 @@ func TestDefaultConfig_Quest(t *testing.T) {
 }
 
 // TestGameOptions covers the option builder shared by both entry points: no
-// options when the game is off, and a budget + target when it is on (the target
-// deriving from the start coordinate). A positive configured budget wins over
+// options when the game is off, and energy + target when it is on (the target
+// deriving from the start coordinate). A positive configured cap wins over
 // the default, and a configured quest wins over the default chain.
 func TestGameOptions(t *testing.T) {
 	state := testState(t)
 
-	// Game off: no options, so a session built from them has no budget/target.
+	// Game off: no options, so a session built from them has no energy/target.
 	assert.Empty(t, GameOptions(Config{Game: false}, state))
 
-	// Game on, default budget: budget in force and the default two-waypoint chain.
+	// Game on, default energy: energy in force and the default two-waypoint chain.
 	app := newApp(t, state, GameOptions(Config{Game: true}, state))
 	snap := app.Snapshot()
-	assert.True(t, snap.HasBudget)
-	assert.Equal(t, facade.DefaultBudget, snap.Budget)
+	assert.True(t, snap.HasEnergy)
+	assert.Equal(t, facade.DefaultEnergyMax, snap.EnergyMax)
 	assert.True(t, snap.HasTarget)
 	assert.Equal(t, 2, snap.ObjectiveCount)
 
-	// Game on with an explicit budget: the override is applied.
-	app = newApp(t, state, GameOptions(Config{Game: true, Budget: 250}, state))
-	assert.Equal(t, 250.0, app.Snapshot().Budget)
+	// Game on with an explicit cap: the override is applied.
+	app = newApp(t, state, GameOptions(Config{Game: true, EnergyMax: 250}, state))
+	assert.Equal(t, 250.0, app.Snapshot().EnergyMax)
 
 	// Game on with a configured quest: it replaces the default chain, so a
 	// single-waypoint quest yields exactly one objective.

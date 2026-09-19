@@ -146,14 +146,20 @@ func (c CoordinateVO) SamePhysicalReality(other CoordinateVO) bool {
 //
 // Format:
 //
-//	onto://<meta>.<math>/<universe>/<timeline>/<quantum>/<galaxy>/<system>/<planet>/<country>/<region>/<city>/<location>/sim:<n>/cons:<n>@<observer>+<time>
+//	onto://<math>/<universe>/<timeline>/<quantum>/<galaxy>/<system>/<planet>/<country>/<region>/<city>/<location>/sim:<n>/cons:<n>@<observer>+<time>
 //
+// The default Meta ("Origin") is never rendered: with a non-default Meta the
+// first segment is "<meta>.<math>", otherwise it is just "<math>".
 // sim:<n> and cons:<n> are omitted when n == 0.
 // The +<time> suffix is omitted when Time is the zero value.
 func (c CoordinateVO) OntoAddress() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "onto://%s.%s/%s/%s/%s/%s/%s/%s/%s/%s/%s/%s",
-		segEncode(c.Meta), segEncode(c.Mathematics),
+	first := segEncode(c.Mathematics)
+	if c.Meta != "" && c.Meta != DefaultCoordinateVO().Meta {
+		first = segEncode(c.Meta) + "." + first
+	}
+	fmt.Fprintf(&b, "onto://%s/%s/%s/%s/%s/%s/%s/%s/%s/%s/%s",
+		first,
 		segEncode(c.Universe), segEncode(c.Timeline), segEncode(c.Quantum),
 		segEncode(c.Galaxy), segEncode(c.System), segEncode(c.Planet),
 		segEncode(c.Country), segEncode(c.Region), segEncode(c.City), segEncode(c.Location),
@@ -261,22 +267,29 @@ func ParseOntoAddress(addr string) (CoordinateVO, error) {
 
 	segments := strings.Split(addr, "/")
 
-	// Detect full vs short by whether segment[0] is a meta.math pair and there
-	// are at least the 11 fixed spatial segments; otherwise it is a short
-	// address carrying only the non-default fields.
-	if len(segments) >= 11 && strings.Contains(segments[0], ".") {
+	// Detect full vs short by segment count: the full form always carries at
+	// least the 11 fixed spatial segments, while a short address carries only
+	// the non-default fields. The first segment is "<meta>.<math>" with a
+	// non-default Meta, plain "<math>" otherwise (including the legacy
+	// "Origin.<math>" form, which still parses with Meta "Origin").
+	if len(segments) >= 11 {
 		return parseFullOntoAddress(c, segments), nil
 	}
 	return parseShortOntoAddress(c, segments), nil
 }
 
 // parseFullOntoAddress populates c from a full canonical address' segments,
-// whose positions are fixed: [0] meta.math, [1] universe, [2] timeline,
-// [3] quantum, [4..10] galaxy…location, and [11+] the sim:n / cons:n suffixes.
+// whose positions are fixed: [0] math (or legacy meta.math), [1] universe,
+// [2] timeline, [3] quantum, [4..10] galaxy…location, and [11+] the sim:n /
+// cons:n suffixes. A bare first segment implies the default Meta.
 func parseFullOntoAddress(c CoordinateVO, segments []string) CoordinateVO {
-	dot := strings.SplitN(segments[0], ".", 2)
-	c.Meta = segDecode(dot[0])
-	c.Mathematics = segDecode(dot[1])
+	if dot := strings.SplitN(segments[0], ".", 2); len(dot) == 2 {
+		c.Meta = segDecode(dot[0])
+		c.Mathematics = segDecode(dot[1])
+	} else {
+		c.Meta = DefaultCoordinateVO().Meta
+		c.Mathematics = segDecode(segments[0])
+	}
 	c.Universe = segDecode(segments[1])
 	c.Timeline = segDecode(segments[2])
 	c.Quantum = segDecode(segments[3])

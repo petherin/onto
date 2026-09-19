@@ -11,7 +11,7 @@ import (
 
 // poolCoords builds n distinct candidate objectives (home at successive quantum
 // branches) for objective-pool tests. Each round-trip par is well under the
-// default budget (Q1 = 40 … Q6 = 240), so any quest drawn from them is
+// default energy cap (Q1 = 40 … Q6 = 240), so any quest drawn from them is
 // affordable.
 func poolCoords(n int) []universe.CoordinateVO {
 	pool := make([]universe.CoordinateVO, n)
@@ -25,7 +25,7 @@ func poolCoords(n int) []universe.CoordinateVO {
 
 // unaffordablePoolCoords builds n distinct candidate objectives that each sit one
 // bubble-universe out, so a single one round-trips at 2*UniverseShiftCost (10000)
-// — far beyond the default budget. No quest drawn from these can ever fit, so
+// — far beyond the default energy cap. No quest drawn from these can ever fit, so
 // they exercise the affordability gate.
 func unaffordablePoolCoords(n int) []universe.CoordinateVO {
 	pool := make([]universe.CoordinateVO, n)
@@ -65,7 +65,7 @@ func TestNewQuest_BuildsFromPool(t *testing.T) {
 		poolAddrs[c.OntoAddress()] = true
 	}
 
-	app := newGameApp(t, WithBudget(DefaultBudget), WithObjectivePool(pool...))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithObjectivePool(pool...))
 	assertQuestFromPool(t, app, poolAddrs)
 
 	out := app.Execute("quest")
@@ -87,13 +87,13 @@ func TestNewQuest_NoPoolIsFixed(t *testing.T) {
 }
 
 // TestNewQuest_NoAffordableQuestLeavesQuestUnchanged covers the affordability
-// gate: when every objective the pool can produce costs more than the budget,
+// gate: when every objective the pool can produce costs more than the energy cap,
 // the session starts with no objective and NewQuest reports the reason without
 // installing an impossible quest.
 func TestNewQuest_NoAffordableQuestLeavesQuestUnchanged(t *testing.T) {
 	pool := unaffordablePoolCoords(5)
 
-	app := newGameApp(t, WithBudget(DefaultBudget), WithObjectivePool(pool...))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithObjectivePool(pool...))
 
 	snap := app.Snapshot()
 	assert.False(t, snap.HasTarget, "an all-unaffordable pool starts with no objective")
@@ -107,38 +107,38 @@ func TestNewQuest_NoAffordableQuestLeavesQuestUnchanged(t *testing.T) {
 
 // TestNewQuest_MixedPoolAlwaysAffordable covers that when the pool mixes cheap
 // and unaffordable objectives, generation resamples until it finds a quest that
-// fits the budget: every start yields an objective whose par is within budget,
+// fits the cap: every start yields an objective whose par is within the cap,
 // never an impossible one.
 func TestNewQuest_MixedPoolAlwaysAffordable(t *testing.T) {
 	pool := append(poolCoords(8), unaffordablePoolCoords(2)...)
 
 	for i := 0; i < 30; i++ {
-		app := newGameApp(t, WithBudget(DefaultBudget), WithObjectivePool(pool...))
+		app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithObjectivePool(pool...))
 		snap := app.Snapshot()
 		require.True(t, snap.HasTarget, "a mixed pool must always yield an affordable quest")
-		assert.LessOrEqual(t, snap.Par, DefaultBudget, "a generated quest must fit the budget")
+		assert.LessOrEqual(t, snap.Par, DefaultEnergyMax, "a generated quest must fit the energy cap")
 	}
 }
 
 // TestNewQuest_ExhaustedBudgetBlocksReroll covers that a re-roll is judged
-// against the budget still remaining, not the original pool: a quest that fitted
-// at full budget no longer fits once the budget has been spent below its par, so
+// against the energy still remaining, not the original pool: a quest that fitted
+// at full energy no longer fits once energy has been spent below its par, so
 // 'quest' reports no affordable quest and leaves the current one unchanged.
-func TestNewQuest_ExhaustedBudgetBlocksReroll(t *testing.T) {
-	// A single Q1 objective round-trips at 2*QuantumShiftCost (40); a budget of
+func TestNewQuest_ExhaustedEnergyBlocksReroll(t *testing.T) {
+	// A single Q1 objective round-trips at 2*QuantumShiftCost (40); energy of
 	// three shifts (60) covers it at the start.
 	pool := poolCoords(1)
-	app := newGameApp(t, WithBudget(3*universe.QuantumShiftCost), WithObjectivePool(pool...))
-	require.True(t, app.Snapshot().HasTarget, "the quest fits the full budget at the start")
+	app := newGameApp(t, WithEnergy(3*universe.QuantumShiftCost, 0), WithObjectivePool(pool...))
+	require.True(t, app.Snapshot().HasTarget, "the quest fits full energy at the start")
 
 	// Spend two shifts (40), leaving 20 remaining — below the 40 a quest costs,
 	// but still under the original 60.
 	app.Execute("shift")
 	app.Execute("shift")
-	require.Equal(t, float64(universe.QuantumShiftCost), app.Snapshot().RemainingBudget)
+	require.Equal(t, float64(universe.QuantumShiftCost), app.Snapshot().RemainingEnergy)
 
 	out := app.Execute("quest")
-	assert.Contains(t, out, NoAffordableQuestMessage, "no quest fits what is left of the budget")
+	assert.Contains(t, out, NoAffordableQuestMessage, "no quest fits what is left of the energy")
 	assert.Equal(t, 1, app.Snapshot().ObjectiveCount, "a failed re-roll leaves the current quest unchanged")
 }
 
@@ -150,7 +150,7 @@ func TestNewQuest_ExhaustedBudgetBlocksReroll(t *testing.T) {
 // and earns three stars.
 func TestQuestChain_DefaultChainOptimalRun(t *testing.T) {
 	chain := DefaultQuestChain(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithBudget(DefaultBudget), WithTargets(chain...))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTargets(chain...))
 
 	// Par sums the per-objective round trips: Q2 out (20+20) and back (20+20) =
 	// 80, plus one simulation layer in (10) and out (50) = 60, total 140.
