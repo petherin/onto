@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestTimeCommand_EntersAndLeavesTemporalBranch(t *testing.T) {
+func TestTimeCommand_MovesToTemporalLocationWithoutStacking(t *testing.T) {
 	u := mocks.NewTestUniverse()
 	home, _ := u.GetLocation("home")
 	session := exploration.NewEntity("home", home.Coordinate)
@@ -24,13 +24,30 @@ func TestTimeCommand_EntersAndLeavesTemporalBranch(t *testing.T) {
 	assert.Equal(t, target, result.Time)
 	assert.Equal(t, "home-at-20420102t030405z", session.Location())
 	assert.Equal(t, universe.TimeShiftCost, session.CumulativeCost())
+	assert.Empty(t, session.ContextTransitions(), "time moves must not push a branch stack entry")
+}
 
-	result, err = (&commands.TimeCommand{Universe: u, Session: session, Back: true}).Execute()
+func TestTimeCommand_SuccessiveMovesDoNotStack(t *testing.T) {
+	u := mocks.NewTestUniverse()
+	home, _ := u.GetLocation("home")
+	session := exploration.NewEntity("home", home.Coordinate)
+	first := time.Date(2042, 1, 2, 3, 4, 5, 0, time.UTC)
+	second := time.Date(2043, 5, 6, 7, 8, 9, 0, time.UTC)
 
+	_, err := (&commands.TimeCommand{Universe: u, Session: session, Target: first.Format(time.RFC3339)}).Execute()
 	require.NoError(t, err)
-	assert.True(t, result.Reversed)
-	assert.Equal(t, "home", session.Location())
+	_, err = (&commands.TimeCommand{Universe: u, Session: session, Target: second.Format(time.RFC3339)}).Execute()
+	require.NoError(t, err)
+
+	assert.Equal(t, "home-at-20430506t070809z", session.Location())
+	assert.Empty(t, session.ContextTransitions(), "time moves must not stack")
 	assert.Equal(t, 2*universe.TimeShiftCost, session.CumulativeCost())
+
+	// Returning is just another move to the earlier temporal location.
+	_, err = (&commands.TimeCommand{Universe: u, Session: session, Target: first.Format(time.RFC3339)}).Execute()
+	require.NoError(t, err)
+	assert.Equal(t, "home-at-20420102t030405z", session.Location())
+	assert.Empty(t, session.ContextTransitions())
 }
 
 func TestTimeCommand_RejectsInvalidTimestamp(t *testing.T) {
@@ -51,18 +68,4 @@ func TestTimeCommand_SameTimeReturnsError(t *testing.T) {
 	_, err := (&commands.TimeCommand{Universe: u, Session: session, Target: home.Coordinate.Time.Format(time.RFC3339)}).Execute()
 
 	require.ErrorIs(t, err, commands.ErrTimeUnchanged)
-}
-
-func TestTimeCommand_BackNoReverseEdge_ReturnsError(t *testing.T) {
-	u := mocks.NewTestUniverse()
-	home, _ := u.GetLocation("home")
-	target := time.Date(2042, 1, 2, 3, 4, 5, 0, time.UTC)
-	coord := home.Coordinate
-	coord.Time = target
-	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "home-at-20420102t030405z", Coordinate: coord}))
-	session := exploration.NewEntity("home-at-20420102t030405z", coord)
-
-	_, err := (&commands.TimeCommand{Universe: u, Session: session, Back: true}).Execute()
-
-	require.ErrorIs(t, err, commands.ErrNoTimePathBack)
 }

@@ -296,7 +296,7 @@ func (a *App) ObserveBack() string {
 	return a.formatObserveResult(result)
 }
 
-// Time enters a temporal branch at the given RFC3339 timestamp.
+// Time moves the session to the temporal location at the given RFC3339 timestamp.
 func (a *App) Time(target string) string {
 	if msg, ok := a.afford("time shift", universe.TimeShiftCost); !ok {
 		return msg
@@ -307,19 +307,6 @@ func (a *App) Time(target string) string {
 	}
 	a.markDirty()
 	return a.maybeGenerateEscape(result.Location, universe.TimeShiftCost, a.formatTimeResult(result))
-}
-
-// TimeBack returns the session through the temporal branch.
-func (a *App) TimeBack() string {
-	if msg, ok := a.afford("time shift back", universe.TimeShiftCost); !ok {
-		return msg
-	}
-	result, err := (&commands.TimeCommand{Universe: a.univ, Session: a.session, Back: true}).Execute()
-	if result == nil {
-		return fmt.Sprintf("Cannot return through time: %v", err)
-	}
-	a.markDirty()
-	return a.formatTimeResult(result)
 }
 
 // maybeGenerateEscape expands a physical dead end reached by a non-physical

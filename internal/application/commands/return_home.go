@@ -2,7 +2,6 @@ package commands
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/petherin/onto/internal/domain/exploration"
 	"github.com/petherin/onto/internal/domain/navigation"
@@ -66,11 +65,57 @@ func (c *ReturnHomeCommand) planRecordedTransitions(transitions []exploration.Co
 	for i := len(transitions) - 1; i >= 0; i-- {
 		c.planOneTransition(st, transitions[i])
 	}
+	c.planTimeHome(st)
 	return c.appendResidualRouteHome(st.steps, st.total, st.lastExistingID)
 }
 
+// planTimeHome plans the temporal relocation home when the planned position
+// sits at a different time than home. Time is a location, not a stacked
+// branch, so it is never part of the recorded transitions above: after those
+// unwind, one flat `time` move re-anchors the plan at home's time before the
+// physical walk. It heals the counterpart (the same repair Execute does) so
+// the plan matches a trip that will actually succeed.
+func (c *ReturnHomeCommand) planTimeHome(st *returnPlanState) {
+	home, ok := c.Universe.GetLocation(c.HomeID)
+	if !ok {
+		return
+	}
+	if st.plannedCoord.Time.Equal(home.Coordinate.Time) {
+		return
+	}
+	fromCoord := st.plannedCoord
+	id, err := universe.EnsureContextualReturn(c.Universe, st.plannedID, c.HomeID, universe.TimeShift)
+	if err != nil {
+		st.steps = append(st.steps, ReturnHomeStep{Action: "time", Detail: "return path unavailable"})
+		return
+	}
+	dest, ok := c.Universe.GetLocation(id)
+	if !ok {
+		st.steps = append(st.steps, ReturnHomeStep{Action: "time", Detail: "return path unavailable"})
+		return
+	}
+	st.steps = append(st.steps, ReturnHomeStep{
+		Action: "time",
+		Detail: fmt.Sprintf("%s → %s", formatReturnTime(fromCoord), formatReturnTime(dest.Coordinate)),
+		Cost:   universe.TimeShiftCost,
+	})
+	st.total += universe.TimeShiftCost
+	st.plannedID = dest.ID
+	st.plannedCoord = dest.Coordinate
+	st.lastExistingID = dest.ID
+}
+
+// formatReturnTime renders a temporal coordinate for return-home plans: the
+// zero (origin) time reads as "origin" rather than a year-1 timestamp.
+func formatReturnTime(coord universe.CoordinateVO) string {
+	if coord.Time.IsZero() {
+		return "origin"
+	}
+	return coord.Time.Format("2006-01-02T15:04:05Z07:00")
+}
+
 // planOneTransition plans the return leg for a single recorded transition,
-// dispatching to the edge-defined path (observer/time and unknown modes, whose
+// dispatching to the edge-defined path (observer and unknown modes, whose
 // return is defined by a graph edge) or the lowered-axis path.
 func (c *ReturnHomeCommand) planOneTransition(st *returnPlanState, t exploration.ContextTransition) {
 	fromCoord := st.plannedCoord
@@ -179,8 +224,6 @@ func planDetailCoords(mode universe.TravelModeVO, from, to universe.CoordinateVO
 		return fmt.Sprintf("universe %s → %s", from.Universe, to.Universe)
 	case universe.MathematicalShift:
 		return fmt.Sprintf("mathematics %s → %s", from.Mathematics, to.Mathematics)
-	case universe.TimeShift:
-		return fmt.Sprintf("%s → %s", from.Time.Format("2006-01-02T15:04:05Z07:00"), to.Time.Format("2006-01-02T15:04:05Z07:00"))
 	}
 	return ""
 }
@@ -189,8 +232,6 @@ func (c *ReturnHomeCommand) returnDestination(from string, mode universe.TravelM
 	switch mode {
 	case universe.ObserverShift:
 		return c.observerReturn(from)
-	case universe.TimeShift:
-		return c.timeReturn(from)
 	case universe.ConsensusShift, universe.SimulationEntry, universe.TimelineShift, universe.QuantumShift, universe.UniverseShift, universe.MathematicalShift:
 		return c.lowerContext(from, mode)
 	}
@@ -205,12 +246,12 @@ func (c *ReturnHomeCommand) unwindRecordedTransitions() ([]ReturnHomeStep, error
 		mode := transition.Mode
 		current, _ := c.Universe.GetLocation(c.Session.Location())
 		origin, _ := c.Universe.GetLocation(transition.OriginID)
-		// Observer/time returns are edge-defined and cannot self-heal by ID
+		// Observer returns are edge-defined and cannot self-heal by ID
 		// arithmetic the way the numeric axes do inside EnsureLowerContext. A
 		// node spawned inside such a branch (e.g. a nearby dead-end) has no
 		// return edge, so reconstruct the enclosing counterpart from the
 		// recorded origin before unwinding.
-		if mode == universe.ObserverShift || mode == universe.TimeShift {
+		if mode == universe.ObserverShift {
 			if _, found := c.returnDestination(c.Session.Location(), mode); !found {
 				if _, err := universe.EnsureContextualReturn(c.Universe, c.Session.Location(), transition.OriginID, mode); err != nil {
 					return steps, err
@@ -221,6 +262,15 @@ func (c *ReturnHomeCommand) unwindRecordedTransitions() ([]ReturnHomeStep, error
 			return steps, err
 		}
 		steps = append(steps, ReturnHomeStep{Action: returnAction(mode), Detail: returnDetail(mode, current, origin), Cost: returnCost(mode)})
+	}
+
+	// Time is a location, not a stacked branch: after unwinding the recorded
+	// stack, one flat move re-anchors the session at home's time (healing the
+	// counterpart when the graph lacks it) before the physical walk home.
+	if timeStep, ok, err := c.moveHomeAcrossTime(); err != nil {
+		return steps, err
+	} else if ok {
+		steps = append(steps, timeStep)
 	}
 
 	if c.Session.Location() != c.HomeID {
@@ -240,6 +290,40 @@ func (c *ReturnHomeCommand) unwindRecordedTransitions() ([]ReturnHomeStep, error
 		steps = append(steps, escapeSteps...)
 	}
 	return steps, nil
+}
+
+// moveHomeAcrossTime re-anchors the session at home's temporal location when
+// the two differ. It heals the counterpart via EnsureContextualReturn (so a
+// position reached at another time always has a way back) and applies the move
+// with MoveTo — time never touches the context stack. It reports whether a
+// step was taken.
+func (c *ReturnHomeCommand) moveHomeAcrossTime() (ReturnHomeStep, bool, error) {
+	home, ok := c.Universe.GetLocation(c.HomeID)
+	if !ok {
+		return ReturnHomeStep{}, false, fmt.Errorf("no route home from %s", c.Session.Location())
+	}
+	current, ok := c.Universe.GetLocation(c.Session.Location())
+	if !ok {
+		return ReturnHomeStep{}, false, fmt.Errorf("no route home from %s", c.Session.Location())
+	}
+	if current.Coordinate.Time.Equal(home.Coordinate.Time) {
+		return ReturnHomeStep{}, false, nil
+	}
+	destID, err := universe.EnsureContextualReturn(c.Universe, c.Session.Location(), c.HomeID, universe.TimeShift)
+	if err != nil {
+		return ReturnHomeStep{}, false, err
+	}
+	dest, ok := c.Universe.GetLocation(destID)
+	if !ok {
+		return ReturnHomeStep{}, false, fmt.Errorf("%w: %s", universe.ErrUnknownEdgeEndpoint, destID)
+	}
+	from := current.Coordinate
+	c.Session.MoveTo(dest, universe.TimeShiftCost)
+	return ReturnHomeStep{
+		Action: "time",
+		Detail: fmt.Sprintf("%s → %s", formatReturnTime(from), formatReturnTime(dest.Coordinate)),
+		Cost:   universe.TimeShiftCost,
+	}, true, nil
 }
 
 // walkHomeAcrossEscapes applies the full route from the current location to home,
@@ -294,8 +378,6 @@ func returnDetail(mode universe.TravelModeVO, current, origin universe.LocationE
 		return origin.Coordinate.Universe
 	case universe.MathematicalShift:
 		return origin.Coordinate.Mathematics
-	case universe.TimeShift:
-		return origin.Coordinate.Time.Format("2006-01-02T15:04:05Z07:00")
 	}
 
 	return ""
@@ -330,9 +412,6 @@ func (c *ReturnHomeCommand) unwind(mode universe.TravelModeVO) error {
 	case universe.MathematicalShift:
 		_, err := (&MathematicalCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
 		return err
-	case universe.TimeShift:
-		_, err := (&TimeCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
-		return err
 	}
 	return fmt.Errorf("cannot unwind contextual transition %q", mode)
 }
@@ -353,8 +432,6 @@ func returnAction(mode universe.TravelModeVO) string {
 		return "universe back"
 	case universe.MathematicalShift:
 		return "mathematical back"
-	case universe.TimeShift:
-		return "time back"
 	}
 	return "return"
 }
@@ -375,8 +452,6 @@ func returnCost(mode universe.TravelModeVO) float64 {
 		return universe.UniverseShiftCost
 	case universe.MathematicalShift:
 		return universe.MathematicalShiftCost
-	case universe.TimeShift:
-		return universe.TimeShiftCost
 	}
 	return 0
 }
@@ -392,15 +467,6 @@ func (c *ReturnHomeCommand) lowerContext(from string, mode universe.TravelModeVO
 func (c *ReturnHomeCommand) observerReturn(from string) (string, bool) {
 	for _, edge := range c.Universe.EdgesFrom(from) {
 		if edge.IsObserverReturn() {
-			return edge.To, true
-		}
-	}
-	return "", false
-}
-
-func (c *ReturnHomeCommand) timeReturn(from string) (string, bool) {
-	for _, edge := range c.Universe.EdgesFrom(from) {
-		if edge.Mode == universe.TimeShift && strings.HasPrefix(edge.Description, "Time shift back to ") {
 			return edge.To, true
 		}
 	}

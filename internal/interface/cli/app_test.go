@@ -259,16 +259,24 @@ func TestAppObserveAndReturn(t *testing.T) {
 	assert.NotContains(t, app.Execute("ls"), "Return to the previous observer perspective")
 }
 
-func TestAppTimeAndReturn(t *testing.T) {
+func TestAppTimeMovesToTemporalLocationWithoutStacking(t *testing.T) {
 	app := newTestApp(t)
 
 	output := app.Execute("time 2042-01-02T03:04:05Z")
-	assert.Contains(t, output, "Temporal branch entered")
+	assert.Contains(t, output, "Temporal location")
 	assert.Contains(t, app.Execute("where"), "2042-01-02T03:04:05Z")
+	assert.Empty(t, app.app.SessionEntity().ContextTransitions(), "time moves must not stack")
 
-	output = app.Execute("time back")
-	assert.Contains(t, output, "Temporal branch exited")
-	assert.Equal(t, "home", app.app.SessionEntity().Location())
+	// A second time move re-anchors rather than stacking, and returning is
+	// just another move to the earlier temporal location.
+	output = app.Execute("time 2043-05-06T07:08:09Z")
+	assert.Contains(t, output, "Temporal location")
+	assert.Empty(t, app.app.SessionEntity().ContextTransitions())
+	assert.Equal(t, "home-at-20430506t070809z", app.app.SessionEntity().Location())
+
+	output = app.Execute("time 2042-01-02T03:04:05Z")
+	assert.Contains(t, output, "Temporal location")
+	assert.Equal(t, "home-at-20420102t030405z", app.app.SessionEntity().Location())
 }
 
 func TestAppDrift_CanTravelWithinConsensusDivergence(t *testing.T) {
@@ -380,7 +388,7 @@ func TestGoHome_SeparatesConsensusAndPhysicalCosts(t *testing.T) {
 	assert.NotContains(t, plan, "Station (consensus 1) → Station")
 }
 
-func TestGoHome_UnwindsNestedContextsBeforeTime(t *testing.T) {
+func TestGoHome_CrossesTimeAfterUnwindingContexts(t *testing.T) {
 	t.Setenv("ONTO_DATA_FILE", filepath.Join(t.TempDir(), "locations.json"))
 	app := newTestApp(t)
 	app.Execute("time 2027-01-01T00:00:00Z")
@@ -393,8 +401,14 @@ func TestGoHome_UnwindsNestedContextsBeforeTime(t *testing.T) {
 	plan := app.GoHome()
 
 	assert.NotContains(t, plan, "return path unavailable")
-	assert.Contains(t, plan, "time back")
+	assert.NotContains(t, plan, "time back")
 	assert.Contains(t, plan, "universe back")
+	// The temporal displacement is crossed by a flat time move, not a branch unwind.
+	assert.Contains(t, plan, "time ")
+
+	result := app.GoHomeConfirm()
+	assert.Contains(t, result, "You are home.")
+	assert.Equal(t, "home", app.app.SessionEntity().Location())
 }
 
 func TestGoHome_UnwindsRecordedTransitionOrder(t *testing.T) {
@@ -411,9 +425,10 @@ func TestGoHome_UnwindsRecordedTransitionOrder(t *testing.T) {
 	observer := strings.Index(plan, "observe back")
 	universeBack := strings.Index(plan, "universe back")
 	jump := strings.Index(plan, "jump back")
-	time := strings.Index(plan, "time back")
 	shift := strings.Index(plan, "shift back")
-	assert.True(t, observer < universeBack && universeBack < jump && jump < time && time < shift, plan)
+	assert.True(t, observer < universeBack && universeBack < jump && jump < shift, plan)
+	// Time is not a stacked branch so it never appears as "time back".
+	assert.NotContains(t, plan, "time back")
 }
 
 func TestAppHelp_ListsAllCommands(t *testing.T) {

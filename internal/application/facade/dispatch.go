@@ -100,10 +100,7 @@ func (a *App) dispatch(input string) string {
 		return a.Observe(args)
 	case "time":
 		if args == "" {
-			return "Usage: time <RFC3339> or time back"
-		}
-		if args == "back" {
-			return a.TimeBack()
+			return "Usage: time <RFC3339>"
 		}
 		return a.Time(args)
 	case "save":

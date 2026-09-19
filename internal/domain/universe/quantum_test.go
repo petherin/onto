@@ -74,6 +74,19 @@ func TestBranchQuantum_Idempotent(t *testing.T) {
 	assert.Len(t, u.AllLocations(), 2)
 }
 
+func TestBranchQuantum_RepeatedMovesReplaceLabel(t *testing.T) {
+	u, coord := newBaseUniverse(t)
+
+	require.NoError(t, universe.BranchQuantum(u, "home", coord, "Home", "home-q1", "Q1"))
+	q1, ok := u.GetLocation("home-q1")
+	require.True(t, ok)
+	require.NoError(t, universe.BranchQuantum(u, "home-q1", q1.Coordinate, q1.Name, "home-q2", "Q2"))
+
+	loc, ok := u.GetLocation("home-q2")
+	require.True(t, ok)
+	assert.Equal(t, "Home (Q2)", loc.Name)
+}
+
 func TestBranchQuantum_PreservesOtherCoordinateFields(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 

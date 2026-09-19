@@ -19,7 +19,7 @@ func TestDispatch_UsageMessages(t *testing.T) {
 		{"route without destination", "route", "Usage: route <destination>"},
 		{"travel without destination", "travel", "Usage: travel <destination>"},
 		{"observe without observer", "observe", "Usage: observe <observer>"},
-		{"time without argument", "time", "Usage: time <RFC3339> or time back"},
+		{"time without argument", "time", "Usage: time <RFC3339>"},
 		{"save with stray argument", "save now", "Usage: save"},
 		{"quest with stray argument", "quest now", "Usage: quest"},
 	}

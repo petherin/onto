@@ -163,12 +163,8 @@ func (a *App) formatObserveResult(r *commands.ObserveResult) string {
 }
 
 func (a *App) formatTimeResult(r *commands.TimeResult) string {
-	verb := "Temporal branch entered"
-	if r.Reversed {
-		verb = "Temporal branch exited"
-	}
-	return fmt.Sprintf("Time shifting...\n\n%s: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.Time.Format(time.RFC3339), r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+	return fmt.Sprintf("Time shifting...\n\nTemporal location: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
+		r.Time.Format(time.RFC3339), r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
@@ -190,7 +186,7 @@ func (a *App) formatEdges(edges []universe.EdgeVO) string {
 	}
 	if observerShiftAvailable {
 		lines = append(lines, fmt.Sprintf("- observer perspective (%.0f cost — observe <observer>)", universe.ObserverShiftCost))
-		lines = append(lines, fmt.Sprintf("- temporal branch (%.0f cost — time <RFC3339>)", universe.TimeShiftCost))
+		lines = append(lines, fmt.Sprintf("- temporal location (%.0f cost — time <RFC3339>)", universe.TimeShiftCost))
 	}
 	return strings.Join(lines, "\n")
 }

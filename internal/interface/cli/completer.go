@@ -55,7 +55,7 @@ func (c *ontoCompleter) completeArg(cmd, argPrefix string) ([][]rune, int) {
 	switch cmd {
 	case cmdTravel, cmdRoute:
 		return completionsFor(c.travelDestinationIDs(), argPrefix)
-	case cmdShift, cmdJump, cmdUniverse, cmdMathematical, cmdSimulate, cmdObserve, cmdTime:
+	case cmdShift, cmdJump, cmdUniverse, cmdMathematical, cmdSimulate, cmdObserve:
 		return completionsFor([]string{argBack}, argPrefix)
 	}
 	return nil, 0

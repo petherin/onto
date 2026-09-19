@@ -19,6 +19,19 @@ func TestBranchConsensus_CreatesLocationWithCorrectLevel(t *testing.T) {
 	assert.Equal(t, "Home (consensus 1)", loc.Name)
 }
 
+func TestBranchConsensus_RepeatedMovesReplaceLabel(t *testing.T) {
+	u, coord := newBaseUniverse(t)
+
+	require.NoError(t, universe.BranchConsensus(u, "home", coord, "Home", "home-c1", 1))
+	c1, ok := u.GetLocation("home-c1")
+	require.True(t, ok)
+	require.NoError(t, universe.BranchConsensus(u, "home-c1", c1.Coordinate, c1.Name, "home-c2", 2))
+
+	loc, ok := u.GetLocation("home-c2")
+	require.True(t, ok)
+	assert.Equal(t, "Home (consensus 2)", loc.Name)
+}
+
 func TestBranchConsensus_AddsBidirectionalConsensusEdges(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 

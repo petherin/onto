@@ -15,7 +15,7 @@ run:                   ## Run the app natively (requires Go installed)
 	go run ./cmd/cli
 
 .PHONY: web
-web:                   ## Run the browser-based Reality Map at http://localhost:8090 (override with ONTO_WEB_ADDR)
+web:                   ## Run the browser-based Reality Map at http://localhost:8090 (override with ONTO_WEB_ADDR; game mode on by default, ONTO_GAME=0 to disable)
 	go run ./cmd/web
 
 .PHONY: debug

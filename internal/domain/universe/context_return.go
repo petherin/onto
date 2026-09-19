@@ -279,9 +279,13 @@ func EnsureContextualReturn(u *Aggregate, fromID, originID string, mode TravelMo
 
 	newlyCreated := false
 	if _, exists := u.GetLocation(lowerID); !exists {
+		// Shells describe the coordinate: drop the departed context's shell
+		// so the counterpart healed at the enclosing value does not keep a
+		// stale label.
+		oldLabel := previousAxisLabel(mode, from.Coordinate)
 		if err := u.AddLocation(LocationEntity{
 			ID:          lowerID,
-			Name:        from.Name,
+			Name:        stripBranchLabel(from.Name, oldLabel),
 			Description: from.Description,
 			Coordinate:  lowerCoord,
 		}); err != nil {

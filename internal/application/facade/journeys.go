@@ -2,7 +2,6 @@ package facade
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/petherin/onto/internal/domain/universe"
 )
@@ -26,7 +25,6 @@ const (
 	JourneyDrift                               // enter the next consensus divergence
 	JourneyAlign                               // return one level toward shared consensus
 	JourneyObserveBack                         // restore the previous observer perspective
-	JourneyTimeBack                            // return through the temporal branch
 )
 
 // JourneyOption is a single numbered journey the player can take from the
@@ -55,7 +53,6 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 	hasReverseSimulation := false
 	hasReverseConsensus := false
 	hasReverseObserver := false
-	hasReverseTime := false
 
 	for _, edge := range edges {
 		switch edge.Mode {
@@ -109,10 +106,6 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 			if edge.IsObserverReturn() {
 				hasReverseObserver = true
 			}
-		case universe.TimeShift:
-			if strings.HasPrefix(edge.Description, "Time shift back to ") {
-				hasReverseTime = true
-			}
 		}
 	}
 
@@ -147,9 +140,6 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 	}
 	if hasReverseObserver {
 		options = append(options, JourneyOption{Kind: JourneyObserveBack, Description: "Return to the previous observer perspective (observe back)"})
-	}
-	if hasReverseTime {
-		options = append(options, JourneyOption{Kind: JourneyTimeBack, Description: "Return to the previous temporal branch (time back)"})
 	}
 	return options, true
 }
@@ -190,8 +180,6 @@ func (a *App) ExecuteJourney(number int) string {
 		return a.Align()
 	case JourneyObserveBack:
 		return a.ObserveBack()
-	case JourneyTimeBack:
-		return a.TimeBack()
 	default:
 		return "Selected journey is unavailable."
 	}

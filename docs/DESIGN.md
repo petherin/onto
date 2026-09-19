@@ -411,7 +411,7 @@ wiring; they are not yet implemented.
 - **Observer lock.** Pins you into a non-human umwelt; ordinary movement is
   disabled until `observe human` (or `home`) restores it.
 - **Time eddy.** Pins the `Time` axis into a loop — moves advance time but keep
-  returning you to the same place until you `time`-branch out.
+  returning you to the same place until you `time` out to another temporal location.
 - **σ leak / debt sink.** Lingering here passively accrues reality-debt (ties into
   the "Reality debt / instability" idea below), pressuring a quick exit.
 
@@ -546,7 +546,7 @@ Enriching the graph-travel model:
 - **Reality "diff" view.** Hovering a node in another reality shows *what differs*
   from your current coordinate (which axes changed, by how much) — the vector
   view from "Coordinates as vectors" made visible.
-- **Time-scrubber** for the Time axis (a slider previewing temporal branches)
+- **Time-scrubber** for the Time axis (a slider previewing temporal locations)
   rather than a raw RFC3339 input.
 - **Alternative routes.** Offer 2–3 candidate paths (cheapest / safest /
   fewest-hops) and let the player choose — classic routing UX applied to reality.

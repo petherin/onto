@@ -5,8 +5,10 @@ import (
 	"time"
 )
 
-// BranchTime creates a temporal branch at target, including a
-// coordinate-matched physical subgraph.
+// BranchTime materializes the temporal location at target, including a
+// coordinate-matched physical subgraph. Time is a location, not a branch:
+// moves re-anchor to the new timestamp and do not stack, so the destination
+// ID overwrites (rather than appends) the time axis.
 func BranchTime(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID string, target time.Time) error {
 	destCoord := fromCoord
 	destCoord.Time = target.UTC()

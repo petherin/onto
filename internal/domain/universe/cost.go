@@ -39,7 +39,7 @@ func observerStepCost(from, to string) float64 {
 
 // timeStepCost costs a change of temporal coordinate: a single TimeShiftCost
 // when the two times differ, zero when they match. Like the observer axis a time
-// branch is a flat move (the time command costs the same regardless of how far
+// move is flat (the time command costs the same regardless of how far
 // it jumps), rather than a numeric ladder.
 func timeStepCost(from, to time.Time) float64 {
 	if from.Equal(to) {

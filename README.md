@@ -293,7 +293,7 @@ Every move in Onto is an edge in the same graph, but those edges come in exactly
 
 - **Physical travel** — the `travel` command (and the final leg of `home`). This is the *only* kind of movement that is **not** contextual. It moves you around the *local hierarchy* (galaxy → system → planet → country → region → city → location) **without changing any reality axis**. You stay in the same quantum branch, timeline, simulation depth, consensus level, universe, structure, and observer. These physical edges are the only ones `travel` is allowed to cross.
 
-- **Contextual transitions** — *everything else*. A contextual transition changes exactly one **non-spatial reality axis** while keeping your physical location fixed: it changes your *context*, not your whereabouts. This one label covers the whole range, from the cheap experience overlays right up to the exotic Tegmark levels: quantum branch (`shift`, Tegmark III), timeline (`jump`, a Tegmark I journey), consensus divergence (`drift` / `align`), simulation depth (`simulate`), observer / umwelt (`observe`), time (`time`), bubble universe (`universe`, Tegmark II), and mathematical structure (`mathematical`, Tegmark IV). Their exact costs are in the reference table below.
+- **Contextual transitions** — *everything else, except time*. A contextual transition changes exactly one **non-spatial reality axis** while keeping your physical location fixed: it changes your *context*, not your whereabouts. This one label covers the whole range, from the cheap experience overlays right up to the exotic Tegmark levels: quantum branch (`shift`, Tegmark III), timeline (`jump`, a Tegmark I journey), consensus divergence (`drift` / `align`), simulation depth (`simulate`), observer / umwelt (`observe`), bubble universe (`universe`, Tegmark II), and mathematical structure (`mathematical`, Tegmark IV). Their exact costs are in the reference table below. Time (`time`) is not contextual: it moves you to a temporal location the way `travel` moves you to a physical one, and time moves do not stack.
 
 So to answer the obvious question directly: **yes** — changing your Tegmark bubble universe or mathematical structure is contextual, and so are observer, timeline, simulation, and consensus shifts. They all share the same machinery. Physical `travel` is the one thing that is *not* contextual.
 
@@ -315,7 +315,7 @@ So to answer the obvious question directly: **yes** — changing your Tegmark bu
 
 #### Contextual transition reference
 
-Contextual transitions **stack**: each one changes only its own axis and preserves every other active context. That is what lets you be, for example, in an alternate timeline, inside a nested simulation, and viewed through a non-default observer all at once — nothing gets reset until you explicitly unwind it.
+Contextual transitions **stack**: each one changes only its own axis and preserves every other active context. That is what lets you be, for example, in an alternate timeline, inside a nested simulation, and viewed through a non-default observer all at once — nothing gets reset until you explicitly unwind it. Time moves do not stack: each `time` move simply re-anchors you at the new temporal location.
 
 | Transition | Command (forward / back) | Axis changed | Cost (forward / reverse) |
 |---|---|---|---|
@@ -323,7 +323,7 @@ Contextual transitions **stack**: each one changes only its own axis and preserv
 | Consensus drift | `drift` / `align` | Consensus divergence | 5 / 5 |
 | Simulation entry | `simulate` / `simulate back` | Simulation depth | 10 / 50 |
 | Quantum shift | `shift` / `shift back` | Quantum branch (Tegmark III) | 20 / 20 |
-| Time travel | `time <RFC3339>` / `time back` | Time | 100 / 100 |
+| Time travel | `time <RFC3339>` | Time (temporal location, does not stack) | 100 |
 | Timeline jump | `jump` / `jump back` | Timeline / Hubble volume (Tegmark I — selects a different Level I Hubble volume; a jump drive threads a wormhole to it) | 800 / 800 |
 | Universe shift | `universe` / `universe back` | Bubble universe (Tegmark II) | 5000 / 5000 |
 | Mathematical shift | `mathematical` / `mathematical back` | Mathematical structure (Tegmark IV) | 50000 / 50000 |
@@ -331,9 +331,11 @@ Contextual transitions **stack**: each one changes only its own axis and preserv
 Every transition above preserves all other axes and resets nothing on its own —
 simulation entry is the only one whose reverse costs more than its forward
 (harder to leave than to enter). `home` is the explicit unwind operation: it
-returns consensus, simulation, time, timeline, quantum, universe, and
+returns consensus, simulation, timeline, quantum, universe, and
 mathematical-structure axes to their base levels and restores the default
-observer before travelling physically back to the start location.
+observer before travelling physically back to the start location. A temporal
+displacement is not part of the unwind stack: `home` reaches across time the
+same way it crosses any other distance, via the graph route home.
 
 ## Example CLI experience
 
@@ -369,8 +371,7 @@ drift                  Enter the next consensus divergence (cost 5)
 align                  Return one level toward shared consensus (cost 5)
 observe <observer>     Change observer perspective (cost 2)
 observe back           Return to the previous observer perspective (cost 2)
-time <RFC3339>         Enter a temporal branch (cost 100)
-time back              Return to the previous temporal branch (cost 100)
+time <RFC3339>         Move to a temporal location (cost 100, does not stack)
 save                   Persist the current universe graph to disk
 <number>               Take the corresponding numbered possible journey
 cost                   Show travel cost information

@@ -21,3 +21,16 @@ func TestBranchObserver_CreatesContextualPhysicalMap(t *testing.T) {
 	assert.True(t, edgeTo(u.EdgesFrom("home-o-machine"), "station-o-machine", universe.Walk))
 	assert.True(t, edgeTo(u.EdgesFrom("station-o-machine"), "station", universe.ObserverShift))
 }
+
+func TestBranchObserver_RepeatedMovesReplaceLabel(t *testing.T) {
+	u, coord := newBaseUniverse(t)
+
+	require.NoError(t, universe.BranchObserver(u, "home", coord, "Home", "home-o-cat", "Cat"))
+	cat, ok := u.GetLocation("home-o-cat")
+	require.True(t, ok)
+	require.NoError(t, universe.BranchObserver(u, "home-o-cat", cat.Coordinate, cat.Name, "home-o-dog", "Dog"))
+
+	loc, ok := u.GetLocation("home-o-dog")
+	require.True(t, ok)
+	assert.Equal(t, "Home (observer Dog)", loc.Name)
+}
