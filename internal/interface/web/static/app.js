@@ -27,7 +27,6 @@ import {
   realityShells,
   shellStyle,
   LADDER_VIEW,
-  ANGLED_VIEW,
   clampDist,
   clampPitch,
   cameraAxes,
@@ -46,6 +45,15 @@ import {
   edgeIndicator,
   searchNodes,
   focalLength,
+  shellKeys,
+  shellOffsetX,
+  separateShells,
+  shellSilhouette,
+  rimPoint,
+  labelsOverlap,
+  SHELL_LABEL_ANGLE,
+  SHELL_LABEL_KIND,
+  isPhysical,
   edgeRestLength,
   spawnHalo,
   project,
@@ -76,6 +84,9 @@ const nodes = new Map(); // id -> {id, name, x, y, z, vx, vy, vz}
 // into nested reality shells each frame (realityShells reuses layoutTarget/layerZ
 // to place each shell exactly where the layout settles its nodes).
 let graphNodes = [];
+// shellOffsets holds each reality sphere's sideways spacing offset (shell key →
+// world x), maintained by separateShells so sibling spheres never overlap.
+const shellOffsets = new Map();
 
 // Hovered route preview: the physical path (EdgeSnapshot list) a click would
 // travel from the current location to the hovered reachable node, plus its
@@ -90,7 +101,7 @@ let previewTotals = null;
 // re-reads them whenever the theme changes so we never call getComputedStyle per
 // frame. The reachable/quantum/transition hues (logic.js) read the same on both
 // themes, so only the label/current-node/depth tints need swapping.
-const themeColors = { ink: "#d7e0ff", dim: "#7a86b6", good: "#57e2a5", depth: "#5a6699" };
+const themeColors = { ink: "#d7e0ff", dim: "#7a86b6", good: "#57e2a5", depth: "#5a6699", bg: "#05060d" };
 function refreshThemeColors() {
   const cs = getComputedStyle(document.body);
   const read = (name, fallback) => cs.getPropertyValue(name).trim() || fallback;
@@ -98,11 +109,12 @@ function refreshThemeColors() {
   themeColors.dim = read("--dim", themeColors.dim);
   themeColors.good = read("--good", themeColors.good);
   themeColors.depth = read("--depth", themeColors.depth);
+  themeColors.bg = read("--bg", themeColors.bg);
 }
 // cam is the orbit camera (see the camera notes in logic.js): it looks at a
 // focus point (target) from dist away at a heading (yaw) and tilt (pitch).
 // Dragging, the wheel, the keyboard and the view buttons all move it. It boots
-// in the Ladder orientation (setVerticalView at the end of the file).
+// side-on (LADDER_VIEW): nesting depth runs down the screen, base reality on top.
 const cam = { target: { x: 0, y: 0, z: 0 }, yaw: LADDER_VIEW.yaw, pitch: LADDER_VIEW.pitch, dist: 900 };
 function setCam(next) {
   cam.target = next.target; cam.yaw = next.yaw; cam.pitch = next.pitch; cam.dist = next.dist;
@@ -161,18 +173,6 @@ function stepCamAnim() {
   if (p >= 1) camAnim = null;
 }
 
-// The two orientation presets (Ladder / Angled) back the segmented view toggle;
-// Fit is an independent framing action. Ladder looks along the layout plane
-// with nesting depth running down the screen (base reality at the top); Angled
-// is a three-quarter view. Both fly to their angle and frame the whole map.
-function setVerticalView() {
-  flyTo({ ...fitAllGoal(), yaw: LADDER_VIEW.yaw, pitch: LADDER_VIEW.pitch });
-  setActiveView("view-vertical");
-}
-function setDefaultView() {
-  flyTo({ ...fitAllGoal(), yaw: ANGLED_VIEW.yaw, pitch: ANGLED_VIEW.pitch });
-  setActiveView("view-reset");
-}
 // setFitView keeps the current angle but frames every node on screen — the way
 // back from anywhere, however far the map has sprawled.
 function setFitView() {
@@ -183,26 +183,6 @@ function setFitView() {
 function fitAllGoal() {
   const fit = frameSphere(nodes.values(), canvas.clientWidth, canvas.clientHeight);
   return fit ? { target: fit.target, dist: fit.dist } : {};
-}
-// setActiveView highlights whichever orientation preset is current and keeps the
-// segmented toggle's aria-pressed state in step; clearActiveView drops the
-// highlight when a manual orbit leaves both presets behind.
-function setActiveView(activeId) {
-  for (const id of ["view-vertical", "view-reset"]) {
-    const b = document.getElementById(id);
-    if (!b) continue;
-    const on = id === activeId;
-    b.classList.toggle("is-active", on);
-    b.setAttribute("aria-pressed", on ? "true" : "false");
-  }
-}
-function clearActiveView() {
-  for (const id of ["view-vertical", "view-reset"]) {
-    const b = document.getElementById(id);
-    if (!b) continue;
-    b.classList.remove("is-active");
-    b.setAttribute("aria-pressed", "false");
-  }
 }
 // frameToGroup makes a freshly-revealed group of nodes the hero: the camera
 // flies to centre them, zoomed so they sit in the middle of the canvas with the
@@ -383,13 +363,19 @@ function renderConfirm(s) {
 function syncNodes(graph) {
   edges = graph.Edges || [];
   graphNodes = graph.Nodes || [];
+  // Slide sibling reality spheres apart sideways wherever they would overlap
+  // (separateShells); the offsets persist, so existing realities stay put and
+  // only move as far as a newcomer needs.
+  separateShells(graphNodes, shellOffsets);
   const added = [];
   for (const n of graph.Nodes || []) {
     // Every node has a deterministic x/y home (layoutTarget): its reality's
-    // centre plus a fixed physical offset, so the map is ordered and repeatable.
-    // The tick() target-spring holds nodes there while repulsion nudges them
-    // apart just enough to avoid overlap. z is owned by the depth layer.
-    const target = layoutTarget(n);
+    // centre plus a fixed physical offset, so the map is ordered and repeatable,
+    // shifted sideways by its reality spheres' spacing offsets. The tick()
+    // target-spring holds nodes there while repulsion nudges them apart just
+    // enough to avoid overlap. z is owned by the depth layer.
+    const home = layoutTarget(n);
+    const target = { x: home.x + shellOffsetX(shellKeys(n), shellOffsets), y: home.y };
     if (!nodes.has(n.ID)) {
       // Seed at the target (with a tiny jitter so overlapping seeds separate)
       // instead of a random ring, so a node animates in near its final home
@@ -648,12 +634,13 @@ function tick() {
   // Springs along edges pull connected nodes toward a rest length. They act in
   // the x/y plane only: z is owned by the depth-layer spring below, so an edge
   // never drags a node off its own nesting layer. The rest length varies by mode
-  // (edgeRestLength): physical edges stay short so a reality's locations cluster,
-  // while reality-transition edges rest much longer, pushing each child
-  // sub-graph away from its parent. This is now a soft trim on top of the
-  // deterministic target spring, so it eases connected nodes together without
-  // overriding the imposed reality layout.
+  // (edgeRestLength) so a reality's locations cluster. Only physical edges
+  // spring: a reality-transition edge spans two realities whose placement is
+  // owned by the layout and the sphere spacing (separateShells), and pulling
+  // along it would drag sibling spheres back into each other. This is a soft
+  // trim on top of the deterministic target spring.
   for (const e of edges) {
+    if (!isPhysical(e.Mode)) continue;
     const a = nodes.get(e.From), b = nodes.get(e.To);
     if (!a || !b) continue;
     const dx = b.x - a.x, dy = b.y - a.y;
@@ -730,7 +717,6 @@ function stepCamera() {
     let next = moveFocus(cam, camVel.forward, camVel.strafe, camVel.rise, amount);
     next = { ...next, yaw: next.yaw + camVel.yaw * KEY_TURN_SPEED * dt, pitch: clampPitch(next.pitch + camVel.pitch * KEY_TURN_SPEED * dt) };
     setCam(next);
-    if (camVel.yaw || camVel.pitch) clearActiveView();
   }
   const zoomKeys = axisKeys(["Minus", "NumpadSubtract"], ["Equal", "NumpadAdd"]);
   if (zoomKeys) {
@@ -1281,65 +1267,92 @@ function nodeRadius(isCur, p) {
   return Math.min(r, NODE_MAX_RADIUS);
 }
 
-// drawRealityShells paints the nested reality shells (realityShells in logic.js)
-// as faint circles behind the graph, so the map's Tegmark nesting reads at rest:
-// the mathematical structure (Level IV) as the outermost shell, a bubble universe
-// (Level II) nested inside it, and a timeline (Level I) as the innermost thin
-// dashed ring. The quantum branch (Level III) has no shell — its nodes stay
-// tinted.
+// drawRealityShells paints the nested reality spheres (realityShells in
+// logic.js) behind the graph, so the map's Tegmark nesting reads at rest: the
+// mathematical structure (Level IV) outermost, a bubble universe (Level II)
+// nested inside it, and a timeline (Level I) innermost with a thin dashed rim.
+// The quantum branch (Level III) has no shell — its nodes stay tinted.
 //
-// The shells are computed in *screen space* from the nodes' projected positions
-// (cached on each node by draw()), so a ring encloses the exact screen positions
-// of its members at any zoom or rotation. Nodes behind the camera have no screen
-// position and are left out. Shells arrive outermost-first, so painting in order
-// lays the big faint math shell behind the nested ones.
-function drawRealityShells() {
+// The spheres are measured in world space from the nodes' live positions and
+// drawn as their exact projected outline (shellSilhouette), so they keep their
+// size and shape as the camera orbits and every node inside a sphere is drawn
+// inside its outline. Each is shaded like a glass bubble: clear in the middle,
+// glowing toward the rim. Spheres arrive outermost-first, so the big faint
+// structure spheres paint behind the nested ones. A sphere the camera is inside
+// (zoomed right in) is skipped rather than drawn inside-out.
+const SHELL_LABEL_MIN_RADIUS = 34; // px: smaller spheres go unlabelled
+function drawRealityShells(axes) {
   if (!graphNodes.length) return;
-  const visible = [];
-  let maxDot = 0;
-  for (const n of graphNodes) {
-    const live = nodes.get(n.ID);
-    if (!live || !live.p || !live.p.visible) continue;
-    visible.push(n);
-    if (live.r > maxDot) maxDot = live.r;
-  }
-  if (!visible.length) return;
-  const screenPos = (n) => {
-    const p = nodes.get(n.ID).p;
-    return { x: p.x, y: p.y, z: p.depth };
-  };
   const w = canvas.clientWidth, h = canvas.clientHeight;
+  const posOf = (n) => {
+    const live = nodes.get(n.ID);
+    return live ? { x: live.x, y: live.y, z: live.z } : { x: 0, y: 0, z: 0 };
+  };
+  const shells = realityShells(graphNodes.filter((n) => nodes.has(n.ID)), posOf);
+  const labels = [];
   ctx.save();
-  ctx.textAlign = "center";
-  ctx.font = "11px ui-monospace, monospace";
-  const shells = realityShells(visible, screenPos);
   for (const s of shells) {
+    const sil = shellSilhouette({ x: s.cx, y: s.cy, z: s.cz }, s.radius, cam, w, h, axes);
+    if (!sil) continue;
+    if (sil.cx + sil.radius < 0 || sil.cx - sil.radius > w || sil.cy + sil.radius < 0 || sil.cy - sil.radius > h) continue;
     const st = shellStyle(s.kind);
-    // Pad by the largest dot so a node's whole disc stays inside its ring.
-    const r = s.radius + maxDot;
-    if (!(r > 0)) continue;
-    // Skip rings wholly off the canvas.
-    if (s.cx + r < 0 || s.cx - r > w || s.cy + r < 0 || s.cy - r > h) continue;
     ctx.beginPath();
-    ctx.arc(s.cx, s.cy, r, 0, Math.PI * 2);
-    if (st.fill > 0) {
-      ctx.fillStyle = `rgba(${st.rgb},${st.fill})`;
-      ctx.fill();
-    }
+    ctx.moveTo(sil.points[0].x, sil.points[0].y);
+    for (let i = 1; i < sil.points.length; i++) ctx.lineTo(sil.points[i].x, sil.points[i].y);
+    ctx.closePath();
+    // Glass-bubble shading: transparent core, colour building toward the rim.
+    const g = ctx.createRadialGradient(sil.cx, sil.cy, 0, sil.cx, sil.cy, sil.radius);
+    g.addColorStop(0, `rgba(${st.rgb},0)`);
+    g.addColorStop(0.62, `rgba(${st.rgb},${st.fill * 0.25})`);
+    g.addColorStop(0.92, `rgba(${st.rgb},${st.fill * 0.8})`);
+    g.addColorStop(1, `rgba(${st.rgb},${st.fill * 1.4})`);
+    ctx.fillStyle = g;
+    ctx.fill();
     ctx.lineWidth = st.width;
     ctx.strokeStyle = `rgba(${st.rgb},${st.line})`;
     ctx.setLineDash(st.dash);
     ctx.stroke();
-    // Label the shell with the reality version it denotes, just outside the ring
-    // at its top. Nested shells have smaller radii, so their labels stack clear.
-    if (s.label) {
-      ctx.setLineDash([]);
-      ctx.fillStyle = `rgba(${st.rgb},0.85)`;
-      ctx.fillText(abbreviateLabel(s.label, 22), s.cx, s.cy - r - 4);
+    ctx.setLineDash([]);
+    if (s.label && sil.radius >= SHELL_LABEL_MIN_RADIUS) labels.push({ s, sil, st });
+  }
+  // Labels last, over every rim. Each sits just outside the top of its own
+  // sphere, centred, so it plainly belongs to that sphere. Where that spot is
+  // taken (nested spheres share a top), it walks round the rim — starting from
+  // its kind's preferred side (SHELL_LABEL_ANGLE) — to the first free spot, so
+  // labels never stack. Outermost spheres claim their spots first.
+  ctx.font = "11px ui-monospace, monospace";
+  ctx.lineJoin = "round";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const placed = [];
+  const step = Math.PI / 10;
+  for (const { s, sil, st } of labels) {
+    const text = `${SHELL_LABEL_KIND[s.kind] || s.kind} · ${abbreviateLabel(s.label, 18)}`;
+    const tw = ctx.measureText(text).width + 6, th = 14;
+    const pref = SHELL_LABEL_ANGLE[s.kind] ?? -Math.PI / 2;
+    // Top first, then the kind's preferred side, then fanning out either way.
+    const angles = [-Math.PI / 2, pref];
+    for (let k = 1; k <= 6; k++) angles.push(pref - k * step, pref + k * step);
+    let spot = null;
+    for (const a of angles) {
+      const p = rimPoint(sil, a);
+      if (!p) continue;
+      // Push the label's centre out from the rim far enough that the box clears it.
+      const ux = Math.cos(a), uy = Math.sin(a);
+      const reach = Math.abs(ux) * tw / 2 + Math.abs(uy) * th / 2 + 3;
+      const cx = p.x + ux * reach, cy = p.y + uy * reach;
+      const box = { x: cx - tw / 2, y: cy - th / 2, w: tw, h: th };
+      if (!placed.some((b) => labelsOverlap(b, box))) { spot = { cx, cy, box }; break; }
     }
+    if (!spot) continue;
+    placed.push(spot.box);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = themeColors.bg;
+    ctx.strokeText(text, spot.cx, spot.cy);
+    ctx.fillStyle = `rgba(${st.rgb},0.95)`;
+    ctx.fillText(text, spot.cx, spot.cy);
   }
   ctx.restore();
-  ctx.setLineDash([]);
 }
 
 // strokeWorldSegment draws a world-space line clipped to the near plane, so a
@@ -1513,7 +1526,7 @@ function draw() {
   drawGrid(axes, w, h);
   // Reality shells next, so the nested Tegmark-level circles sit behind the
   // edges and nodes as faint context rather than over them.
-  drawRealityShells();
+  drawRealityShells(axes);
 
   // Edges, batched: each mode has its own hue + dash, and cost owns the heft
   // (edgeWeight: log-scaled width and opacity), so edges sharing a mode and cost
@@ -1592,9 +1605,27 @@ function draw() {
   // Label level-of-detail: the nearest LABEL_BUDGET nodes big enough to read,
   // plus the current, selected and hovered nodes. drawn is far-to-near, so walk
   // it backwards.
-  const labelled = new Set([cur, selectedId, hoveredId]);
+  // Labels are placed greedily, highest priority first (current, selected,
+  // hovered, then nearest), and a label that would overlap one already placed
+  // is dropped, so names never print on top of each other; zoom in and the
+  // dropped ones find room.
+  const labelled = new Set();
+  const placed = [];
+  const fontPx = (n) => Math.round(12 * Math.min(1.5, Math.max(0.85, n.p.k)));
+  const tryLabel = (n, force) => {
+    if (!n || !n.onScreen || labelled.has(n.id)) return false;
+    const full = n.id === cur || n.id === selectedId || n.id === hoveredId;
+    const text = full ? n.name : abbreviateLabel(n.name);
+    const px = fontPx(n);
+    const box = { x: n.p.x + n.r + 4, y: n.p.y + 4 - px, w: text.length * px * 0.6, h: px + 2 };
+    if (!force && placed.some((b) => labelsOverlap(b, box))) return false;
+    placed.push(box);
+    labelled.add(n.id);
+    return true;
+  };
+  for (const id of [cur, selectedId, hoveredId]) tryLabel(id ? nodes.get(id) : null, true);
   for (let i = drawn.length - 1, budget = LABEL_BUDGET; i >= 0 && budget > 0; i--) {
-    if (drawn[i].r >= LABEL_MIN_RADIUS) { labelled.add(drawn[i].id); budget--; }
+    if (drawn[i].r >= LABEL_MIN_RADIUS && tryLabel(drawn[i], false)) budget--;
   }
   const now = performance.now();
   for (const n of drawn) {
@@ -1641,7 +1672,7 @@ function draw() {
     }
     if (!labelled.has(n.id)) continue;
     ctx.fillStyle = isCur ? themeColors.ink : themeColors.dim;
-    ctx.font = `${Math.round(12 * Math.min(1.5, Math.max(0.85, p.k)))}px ui-monospace, monospace`;
+    ctx.font = `${fontPx(n)}px ui-monospace, monospace`;
     // Labels grow long fast, so abbreviate them by default; reveal the full name
     // for the current, selected and hovered nodes.
     const showFull = isCur || isSel || n.id === hoveredId;
@@ -2009,7 +2040,6 @@ window.addEventListener("mousemove", (e) => {
     setCam(panCamera(cam, e.movementX, e.movementY, canvas.clientHeight));
   } else {
     setCam(orbitCamera(cam, e.movementX, e.movementY));
-    clearActiveView();
   }
 });
 window.addEventListener("mouseup", (e) => {
@@ -2146,18 +2176,13 @@ document.querySelectorAll("button[data-cmd]").forEach((b) => {
   });
 });
 
-// View-orientation buttons (client-side only, no server round-trip). "ladder"
-// snaps to the depth-ladder view and fits it; "angled" restores the free
-// three-quarter view and fits it; "fit" keeps the current angle but re-frames so
-// every node is on screen. The running tick() redraws automatically. (Element
-// ids are kept as view-vertical/view-reset for stability; only labels changed.)
-document.getElementById("view-vertical").addEventListener("click", setVerticalView);
-document.getElementById("view-reset").addEventListener("click", setDefaultView);
+// View buttons (client-side only, no server round-trip): "fit" keeps the
+// current angle but frames every node on screen; "find me" flies back to you.
 document.getElementById("view-fit").addEventListener("click", setFitView);
 document.getElementById("view-locate").addEventListener("click", locateCurrent);
 
 // Reset map: full server-side reset back to the starting realities. Distinct
-// from view-reset (which only moves the camera) — this discards every branch
+// from the view buttons (which only move the camera) — this discards every branch
 // reality transitions created. Clear the local node cache first so removed
 // nodes vanish, and null out state so re-applying base reality isn't read as a
 // reality transition (which would fire a stray effect/halo).
@@ -2165,6 +2190,7 @@ document.getElementById("reset-map").addEventListener("click", async () => {
   try {
     const s = await api("/api/reset", {});
     nodes.clear();
+    shellOffsets.clear();
     state = null;
     apply(s);
   } catch (err) { console.error("reset failed", err); }
@@ -2273,6 +2299,5 @@ window.addEventListener("keydown", (e) => {
     }).join("");
 })();
 
-setVerticalView(); // open in the depth-ladder orientation
 refresh();
 requestAnimationFrame(tick);

@@ -54,6 +54,14 @@ import {
   SHELL_STYLE,
   SHELL_PAD,
   SHELL_GAP,
+  SHELL_SEPARATION,
+  shellKeys,
+  shellOffsetX,
+  overlappingSiblings,
+  separateShells,
+  shellSilhouette,
+  rimPoint,
+  labelsOverlap,
   shellStyle,
   edgeRestLength,
   REST_PHYSICAL,
@@ -1012,14 +1020,28 @@ test("realityShells: every child shell is fully enclosed by its parent, wherever
   }
 });
 
-test("realityShells: computed from projected screen positions, nodes stay inside their shells under rotation", () => {
-  // The exact failure the screen-space rework fixes: two universes under one
-  // structure whose nodes sit at different depths, so a flat world-space ring at
-  // one averaged depth would tip an off-depth node out under perspective. Feeding
-  // realityShells the projected screen positions (as drawRealityShells does) makes
-  // every node land inside its ring by construction, whatever the rotation.
-  const view = { target: { x: 150, y: 30, z: 60 }, yaw: 1.1, pitch: -0.6, dist: 900 };
-  const W = 800, H = 600;
+// Canvas size for the shell outline tests.
+const SW = 800, SH = 600;
+
+// pointInPolygon is the even-odd test, for checking a point lies inside an outline.
+function pointInPolygon(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+test("realityShells: spheres are measured in 3D, so depth spread grows the radius", () => {
+  const nodes = [{ ID: "a", Location: "Home" }, { ID: "b", Location: "Home" }];
+  const live = { a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 300 } };
+  const timeline = realityShells(nodes, (n) => live[n.ID]).find((s) => s.kind === "timeline");
+  approx(timeline.cz, 150);
+  approx(timeline.radius, 150 + SHELL_PAD);
+});
+
+test("shellSilhouette: every node inside a sphere projects inside its outline, at any angle", () => {
   const world = new Map([
     ["a", { x: 0, y: 0, z: 0 }],
     ["b", { x: 40, y: 20, z: 160 }],
@@ -1032,21 +1054,108 @@ test("realityShells: computed from projected screen positions, nodes stay inside
     { ID: "c", Location: "Home", Universe: "U1" },
     { ID: "d", Location: "Home", Universe: "U1" },
   ];
-  const screen = new Map([...world].map(([id, w]) => [id, project(w, view, W, H)]));
-  const shells = realityShells(nodes, (n) => {
-    const p = screen.get(n.ID);
-    return { x: p.x, y: p.y, z: p.depth };
-  });
-  for (const n of nodes) {
-    const p = screen.get(n.ID);
-    const own = nodeShells(shells, n);
-    for (const kind of ["math", "universe", "timeline"]) {
-      const s = own[kind];
-      assert.ok(s, `node ${n.ID} has a ${kind} shell`);
-      const d = Math.hypot(p.x - s.cx, p.y - s.cy);
-      assert.ok(d <= s.radius + 1e-9, `node ${n.ID} inside its ${kind} shell on screen`);
+  const shells = realityShells(nodes, (n) => world.get(n.ID));
+  for (const [yaw, pitch, dist] of [[0, -1.42, 1400], [1.1, -0.6, 900], [-2.3, 0, 1200], [0.4, -1.0, 700]]) {
+    const cam = { target: { x: 150, y: 30, z: 60 }, yaw, pitch, dist };
+    for (const n of nodes) {
+      const p = project(world.get(n.ID), cam, SW, SH);
+      for (const [kind, s] of Object.entries(nodeShells(shells, n))) {
+        const sil = shellSilhouette({ x: s.cx, y: s.cy, z: s.cz }, s.radius, cam, SW, SH);
+        assert.ok(sil, `${kind} sphere has an outline`);
+        assert.ok(pointInPolygon(p, sil.points), `node ${n.ID} inside its ${kind} outline at yaw ${yaw}`);
+      }
     }
   }
+});
+
+test("shellSilhouette: a sphere seen head-on outlines a circle of the expected size", () => {
+  const cam = { target: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, dist: 1000 };
+  const sil = shellSilhouette({ x: 0, y: 0, z: 0 }, 100, cam, SW, SH);
+  approx(sil.cx, SW / 2);
+  approx(sil.cy, SH / 2);
+  // Angular radius asin(r/d) projected through the focal length.
+  const expected = focalLength(SH) * Math.tan(Math.asin(100 / 1000));
+  for (const p of sil.points) approx(Math.hypot(p.x - sil.cx, p.y - sil.cy), expected, 1e-6);
+});
+
+test("shellSilhouette: no outline when the camera is inside the sphere or it is behind", () => {
+  const cam = { target: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, dist: 50 };
+  assert.equal(shellSilhouette({ x: 0, y: 0, z: 0 }, 100, cam, SW, SH), null);
+  assert.equal(shellSilhouette({ x: 0, y: 0, z: -400 }, 20, cam, SW, SH), null);
+});
+
+test("rimPoint: picks the outline point furthest in the requested direction", () => {
+  const cam = { target: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, dist: 1000 };
+  const sil = shellSilhouette({ x: 0, y: 0, z: 0 }, 100, cam, SW, SH);
+  const top = rimPoint(sil, -Math.PI / 2);
+  approx(top.x, sil.cx, 1e-6);
+  assert.ok(top.y < sil.cy - sil.radius * 0.99);
+});
+
+test("labelsOverlap: touching or apart boxes are clear, intersecting ones overlap", () => {
+  const a = { x: 0, y: 0, w: 10, h: 10 };
+  assert.ok(labelsOverlap(a, { x: 5, y: 5, w: 10, h: 10 }));
+  assert.ok(!labelsOverlap(a, { x: 10, y: 0, w: 10, h: 10 }));
+  assert.ok(!labelsOverlap(a, { x: 0, y: 20, w: 10, h: 10 }));
+});
+
+test("shellKeys: match the keys realityShells gives each shell", () => {
+  const n = { ID: "x", Location: "Home", Mathematics: "M1", Universe: "U2" };
+  const keys = shellKeys(n);
+  const shells = realityShells([n]);
+  for (const s of shells) assert.equal(s.key, keys[s.kind]);
+  assert.equal(shells.find((s) => s.kind === "universe").parentKey, keys.math);
+  assert.equal(shells.find((s) => s.kind === "timeline").parentKey, keys.universe);
+  assert.equal(shells.find((s) => s.kind === "math").parentKey, "");
+});
+
+// A map like a real session: base reality, a universe shift, a jump, then a new
+// structure explored a little — enough for sibling spheres to collide.
+const PLACES = ["Home", "Station", "Park", "Well", "City Centre"];
+function realityNodes(axes, depth, suffix) {
+  return PLACES.map((p) => ({ ID: `${p.toLowerCase().replace(/ /g, "-")}${suffix}`, Location: p, Depth: depth, ...axes }));
+}
+const SESSION = [
+  ...realityNodes({}, 0, ""),
+  ...realityNodes({ Universe: "U1" }, 1, "-u1"),
+  ...realityNodes({ Universe: "U1", Timeline: "T1" }, 2, "-u1-t1"),
+  ...realityNodes({ Mathematics: "M1", Universe: "U1", Timeline: "T1" }, 3, "-m1-u1-t1"),
+  ...realityNodes({ Mathematics: "M1", Universe: "U2", Timeline: "T1" }, 4, "-m1-u2-t1"),
+  ...realityNodes({ Mathematics: "M1", Universe: "U2", Timeline: "T1", Quantum: "Q1" }, 5, "-m1-u2-q1-t1"),
+];
+const offsetHomes = (offsets) => (n) => {
+  const h = layoutTarget(n);
+  return { x: h.x + shellOffsetX(shellKeys(n), offsets), y: h.y, z: layerZ(n.Depth) };
+};
+
+test("separateShells: sibling spheres that overlapped end up clear of one another", () => {
+  const before = overlappingSiblings(realityShells(SESSION));
+  assert.ok(before.length > 0, "the raw layout does overlap (else this test proves nothing)");
+  const offsets = separateShells(SESSION);
+  const after = overlappingSiblings(realityShells(SESSION, offsetHomes(offsets)), SHELL_SEPARATION - 1e-6);
+  assert.equal(after.length, 0, "no sibling spheres overlap once separated");
+});
+
+test("separateShells: nesting still holds and nodes keep their depth layer", () => {
+  const offsets = separateShells(SESSION);
+  const shells = realityShells(SESSION, offsetHomes(offsets));
+  const byKey = new Map(shells.map((s) => [s.key, s]));
+  for (const s of shells) {
+    if (!s.parentKey) continue;
+    const p = byKey.get(s.parentKey);
+    const reach = Math.hypot(s.cx - p.cx, s.cy - p.cy, s.cz - p.cz) + s.radius;
+    assert.ok(reach <= p.radius + 1e-9, `${s.key} inside ${p.key}`);
+  }
+  for (const n of SESSION) approx(offsetHomes(offsets)(n).z, layerZ(n.Depth));
+});
+
+test("separateShells: is deterministic and leaves an already-clear layout alone", () => {
+  assert.deepEqual([...separateShells(SESSION)], [...separateShells(SESSION)]);
+  const offsets = separateShells(SESSION);
+  const snapshot = [...offsets];
+  separateShells(SESSION, offsets);
+  assert.deepEqual([...offsets], snapshot, "a second pass has nothing left to move");
+  assert.equal(separateShells(realityNodes({}, 0, "")).size, 0, "one reality needs no offsets");
 });
 
 test("realityShells: each shell is labelled with the reality version it denotes", () => {

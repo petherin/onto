@@ -582,20 +582,12 @@ export const AXIS_DIR = {
   quantum:    [-0.866, 0.5],   // 150° — down and to the left
 };
 // REALITY_SPREAD sets the distance between adjacent reality group centres (each
-// reality-transition edge spans one such step), so it is kept as small as the
-// layout allows to keep those edges short. Two things set its floor. First, the
-// spread must clear the ring on the shallowest downward axis (min downward
-// component 0.5, timeline/quantum) so a new reality always lands below its parent:
-// REALITY_SPREAD * 0.5 > PHYS_RADIUS (= 34). Second, adjacent reality shells
-// (realityShells) should not overlap. The binding shell is the outermost (math)
-// one: it wraps a universe shell which wraps a timeline shell, so in a single-
-// reality cluster its radius is PHYS_RADIUS + SHELL_PAD + 2*SHELL_GAP (= 48), and
-// two math siblings must sit more than twice that (~96) apart for the common
-// (short-chain) case. This value sits just above that floor — the minimum that
-// keeps sibling shells clear — so transition edges stay as short as possible.
-// Nesting (a universe inside its structure shell) is guaranteed separately by
-// construction (each parent shell grows to enclose its children), so it never
-// constrains the spread.
+// reality-transition edge spans one such step), so it is kept small to keep
+// those edges short. Its floor is set by the ring on the shallowest downward
+// axis (min downward component 0.5, timeline/quantum): REALITY_SPREAD * 0.5 >
+// PHYS_RADIUS (= 34), so a new reality always lands below its parent. Keeping
+// the reality spheres from overlapping is not its job: separateShells pushes
+// overlapping siblings apart sideways once their real sizes are known.
 export const REALITY_SPREAD = 104;
 export const PHYS_RADIUS = 34;
 // CHAIN_STEP / CHAIN_FAN lay an auto-generated chain out as a downward tree from
@@ -684,35 +676,52 @@ export function layoutTarget(node) {
 // ── Reality shells (Tegmark nesting) ────────────────────────────────────────
 //
 // Every node belongs to a stack of nested realities; realityShells turns that
-// nesting into faint enclosing circles the canvas (app.js drawRealityShells)
-// draws behind the graph, so the structure reads at rest rather than only from
-// the edge colours. The nesting mirrors Tegmark's levels, outermost first:
-//   math      — the mathematical structure (Level IV): the outermost shell.
+// nesting into translucent *spheres* in world space, which the canvas (app.js
+// drawRealityShells) draws behind the graph as their exact projected outline,
+// so the structure reads at rest rather than only from the edge colours. Being
+// real 3D spheres, they keep a steady size and shape as the camera orbits
+// (rather than re-fitting flat rings to the screen every frame). The nesting
+// mirrors Tegmark's levels, outermost first:
+//   math      — the mathematical structure (Level IV): the outermost sphere.
 //   universe  — a bubble universe with different constants (Level II): nested
-//               inside its math shell.
-//   timeline  — a distant Hubble volume (Level I): the innermost, drawn as a
-//               thin dashed ring with the weakest weight.
+//               inside its math sphere.
+//   timeline  — a distant Hubble volume (Level I): the innermost, drawn with a
+//               thin dashed rim and the weakest weight.
 // The quantum branch (Everett, Level III) deliberately gets no shell — its
 // nodes stay tinted pink (colorFor) instead — so the shells don't drown the map.
 //
 // Colours match MODE_STYLE so a shell, the transition edges that cross it, and
-// the legend never drift. fill is the faint interior wash alpha, line the ring
-// stroke alpha, width the stroke width, dash the ring dash pattern.
+// the legend never drift. fill is the strength of the sphere's rim glow, line the
+// rim stroke alpha, width the stroke width, dash the rim dash pattern.
 export const SHELL_STYLE = {
-  math:     { rgb: "120,220,200", dash: [],     fill: 0.05, line: 0.30, width: 1.5 },
-  universe: { rgb: "178,123,255", dash: [],     fill: 0.05, line: 0.30, width: 1.5 },
-  timeline: { rgb: "255,176,64",  dash: [6, 5], fill: 0,    line: 0.16, width: 1 },
+  math:     { rgb: "120,220,200", dash: [],     fill: 0.10, line: 0.42, width: 1.5 },
+  universe: { rgb: "178,123,255", dash: [],     fill: 0.10, line: 0.42, width: 1.25 },
+  timeline: { rgb: "255,176,64",  dash: [5, 5], fill: 0.04, line: 0.30, width: 1 },
 };
-// SHELL_PAD is the world-unit breathing room between a shell's ring and its
-// outermost node. SHELL_GAP is the clearance a parent shell leaves outside a
-// nested child's ring: realityShells grows each outer shell to enclose its inner
-// shells by this margin, so the Tegmark nesting (math ⊃ universe ⊃ timeline) holds
-// by construction — a universe can never escape its structure shell however far
-// its cluster has drifted from the structure's centroid. Both are kept small so a
-// shell hugs its cluster tightly: a tighter shell means a smaller non-overlap
-// floor for REALITY_SPREAD, which is what keeps the reality-transition edges short.
-export const SHELL_PAD = 6;
-export const SHELL_GAP = 4;
+// Labels sit centred just above their sphere; when that spot is already taken
+// (nested spheres often share a top), each kind walks round the rim from its own
+// preferred side — structures the top, universes up-left, timelines up-right —
+// so the labels of shells nested inside one another fan out instead of stacking.
+// Angles are screen angles from the sphere's centre.
+export const SHELL_LABEL_ANGLE = {
+  math: -Math.PI / 2,
+  universe: (-3 * Math.PI) / 4,
+  timeline: -Math.PI / 4,
+};
+// The word each kind's label leads with, so "M1" reads as a structure.
+export const SHELL_LABEL_KIND = { math: "structure", universe: "universe", timeline: "timeline" };
+// SHELL_PAD is the world-unit breathing room between a sphere's rim and the
+// centre of its outermost node — enough to clear the node's dot. SHELL_GAP is the
+// clearance a parent sphere leaves around a nested child, so nested shells read
+// as distinct concentric bands: realityShells grows each outer sphere to enclose
+// its inner ones by this margin, so the Tegmark nesting (math ⊃ universe ⊃
+// timeline) holds by construction however far a cluster has drifted.
+export const SHELL_PAD = 16;
+export const SHELL_GAP = 12;
+// SHELL_SEPARATION is the clear space separateShells keeps between sibling
+// spheres (two structures, two universes in one structure, two timelines in
+// one universe), so neighbours never overlap.
+export const SHELL_SEPARATION = 48;
 export function shellStyle(kind) { return SHELL_STYLE[kind] || SHELL_STYLE.math; }
 
 // shellAxisValue normalises a reality-axis value into a stable grouping key: an
@@ -724,42 +733,53 @@ function shellAxisValue(value, base) {
   return String(value);
 }
 
-// buildShell turns a group of member items (each carrying its layout point p and
-// depth-layer z) into one shell descriptor: the centroid centre (cx, cy, cz), an
-// enclosing x/y radius, and the nesting info the drawer and legend read. Radius is
-// the distance to the farthest member plus SHELL_PAD, so the shell always encloses
-// every member wherever it currently sits — grow the members (or move them out)
-// and the shell grows with them. realityShells then grows the radius further so it
-// also encloses any nested child shells. Radius is measured in the x/y plane only,
-// since a shell is a flat ring; cz is averaged so the ring sits with its nodes'
-// depth layer. label is the reality version the shell denotes (its maths /
-// universe / timeline name), which the drawer prints on it.
+// shellKeys returns the keys of the three shells a node belongs to (its math,
+// universe and timeline shells), matching the shell.key realityShells assigns.
+// Distinct values are joined with a NUL so they can never collide.
+export function shellKeys(node) {
+  const m = shellAxisValue(node.Mathematics, DEFAULTS.Mathematics);
+  const u = shellAxisValue(node.Universe, DEFAULTS.Universe);
+  const t = shellAxisValue(node.Timeline, DEFAULTS.Timeline);
+  return { math: m, universe: m + "\u0000" + u, timeline: m + "\u0000" + u + "\u0000" + t };
+}
+
+// buildShell turns a group of member items (each carrying its world point p) into
+// one sphere descriptor: the centroid centre (cx, cy, cz), an enclosing radius,
+// and the nesting info the drawer and legend read. Radius is the 3D distance to
+// the farthest member plus SHELL_PAD, so the sphere always encloses every member
+// wherever it sits. realityShells then grows it further so it also encloses any
+// nested child spheres. label is the reality version the shell denotes (its
+// maths / universe / timeline name). key identifies the shell and parentKey its
+// enclosing shell ("" for a structure, which has none).
 function buildShell(kind, depth, members) {
   let cx = 0, cy = 0, cz = 0;
-  for (const m of members) { cx += m.p.x; cy += m.p.y; cz += m.z; }
+  for (const m of members) { cx += m.p.x; cy += m.p.y; cz += m.p.z; }
   cx /= members.length; cy /= members.length; cz /= members.length;
   let radius = 0;
   for (const m of members) {
-    const d = Math.hypot(m.p.x - cx, m.p.y - cy);
+    const d = Math.hypot(m.p.x - cx, m.p.y - cy, m.p.z - cz);
     if (d > radius) radius = d;
   }
   radius += SHELL_PAD;
   const first = members[0];
+  const keys = first.keys;
   const label = kind === "math" ? first.math : kind === "universe" ? first.universe : first.timeline;
   return {
     kind, depth, cx, cy, cz, radius, count: members.length, label,
+    key: keys[kind],
+    parentKey: kind === "math" ? "" : kind === "universe" ? keys.math : keys.universe,
     math: first.math,
     universe: kind === "math" ? undefined : first.universe,
     timeline: kind === "timeline" ? first.timeline : undefined,
   };
 }
 
-// shellGroups buckets the items by the given axis keys (joined with a NUL so
-// distinct values never collide) and returns one shell per bucket.
-function shellGroups(items, keys, kind, depth) {
+// shellGroups buckets the items by their key for one level and returns one shell
+// per bucket.
+function shellGroups(items, kind, depth) {
   const groups = new Map();
   for (const it of items) {
-    const key = keys.map((k) => it[k]).join("\u0000");
+    const key = it.keys[kind];
     let g = groups.get(key);
     if (!g) { g = []; groups.set(key, g); }
     g.push(it);
@@ -767,37 +787,32 @@ function shellGroups(items, keys, kind, depth) {
   return [...groups.values()].map((members) => buildShell(kind, depth, members));
 }
 
-// encloseChildren grows every parent shell's radius until it also contains each of
-// its children (matched by keyOf) with SHELL_GAP clearance, so a nested shell can
-// never poke outside its parent however far the child's cluster sits from the
-// parent's centroid. This is what makes math ⊃ universe ⊃ timeline hold by
-// construction rather than only when the clusters happen to coincide.
-function encloseChildren(parents, children, keyOf) {
+// encloseChildren grows every parent sphere's radius until it also contains each
+// of its children with SHELL_GAP clearance, so a nested shell can never poke
+// outside its parent however far the child's cluster sits from the parent's
+// centroid. This is what makes math ⊃ universe ⊃ timeline hold by construction.
+function encloseChildren(parents, children) {
   const byKey = new Map();
-  for (const p of parents) byKey.set(keyOf(p), p);
+  for (const p of parents) byKey.set(p.key, p);
   for (const c of children) {
-    const p = byKey.get(keyOf(c));
+    const p = byKey.get(c.parentKey);
     if (!p) continue;
-    const need = Math.hypot(c.cx - p.cx, c.cy - p.cy) + c.radius + SHELL_GAP;
+    const need = Math.hypot(c.cx - p.cx, c.cy - p.cy, c.cz - p.cz) + c.radius + SHELL_GAP;
     if (need > p.radius) p.radius = need;
   }
 }
 
-// realityShells is the pure grouping behind the map's nested shells: it takes the
-// live NodeSnapshot-shaped nodes and returns the shell descriptors app.js draws.
-// By default each node's x/y home comes from layoutTarget (which itself reuses
-// realityCenter) and its z from layerZ(depth), so the shells wrap where the layout
-// settles the nodes. Pass posOf(node) -> {x, y, z} to measure from live positions
-// instead (app.js hands in each node's force-settled point), so a shell grows to
-// enclose the actual rendered nodes — including ones generated after the layout
-// has drifted from the static homes. Nodes are bucketed at three levels — by math
-// (Level IV), by (math, universe) (Level II nested inside), and by
-// (math, universe, timeline) (Level I innermost). The inner shells are built
-// first, then each outer shell is grown to enclose the inner shells nested within
-// it (encloseChildren), so a universe always sits inside its structure shell no
-// matter how far its cluster has drifted. The result is sorted outermost-first (by
-// nesting depth) so the caller paints big faint shells behind the nested ones. An
-// empty input returns an empty list.
+// realityShells is the pure grouping behind the map's nested spheres: it takes
+// the NodeSnapshot-shaped nodes and returns the sphere descriptors app.js draws.
+// By default each node's position is its layout home (layoutTarget for x/y,
+// layerZ(depth) for z); pass posOf(node) -> {x, y, z} to measure from live
+// positions instead (app.js hands in each node's force-settled point), so a
+// sphere grows to enclose the actual rendered nodes. Nodes are bucketed at three
+// levels — by math (Level IV), by (math, universe) (Level II) and by
+// (math, universe, timeline) (Level I). The inner spheres are built first, then
+// each outer sphere is grown to enclose its children (encloseChildren). The
+// result is sorted outermost-first so the caller paints big faint spheres behind
+// the nested ones. An empty input returns an empty list.
 export function realityShells(nodes, posOf) {
   const arr = [...nodes];
   if (!arr.length) return [];
@@ -806,19 +821,155 @@ export function realityShells(nodes, posOf) {
     const p = at ? at(n) : layoutTarget(n);
     const z = at && Number.isFinite(p.z) ? p.z : layerZ(n.Depth);
     return {
-      p: { x: p.x, y: p.y },
-      z,
+      p: { x: p.x, y: p.y, z },
+      keys: shellKeys(n),
       math: shellAxisValue(n.Mathematics, DEFAULTS.Mathematics),
       universe: shellAxisValue(n.Universe, DEFAULTS.Universe),
       timeline: shellAxisValue(n.Timeline, DEFAULTS.Timeline),
     };
   });
-  const timeline = shellGroups(items, ["math", "universe", "timeline"], "timeline", 2);
-  const universe = shellGroups(items, ["math", "universe"], "universe", 1);
-  const math = shellGroups(items, ["math"], "math", 0);
-  encloseChildren(universe, timeline, (s) => s.math + "\u0000" + s.universe);
-  encloseChildren(math, universe, (s) => s.math);
+  const timeline = shellGroups(items, "timeline", 2);
+  const universe = shellGroups(items, "universe", 1);
+  const math = shellGroups(items, "math", 0);
+  encloseChildren(universe, timeline);
+  encloseChildren(math, universe);
   return [...math, ...universe, ...timeline].sort((a, b) => a.depth - b.depth);
+}
+
+// ── Shell spacing ─────────────────────────────────────────────────────────────
+//
+// The deterministic layout places each reality from its axis levels alone, so it
+// can't know how big its neighbours have grown: two sibling structures (or two
+// universes in one structure) end up with overlapping spheres once a few
+// realities have been explored inside them. separateShells fixes that after the
+// fact. It keeps a sideways (world x) offset per shell; a node's layout home is
+// shifted by the sum of its three shells' offsets (shellOffsetX), so moving a
+// shell carries everything nested inside it along. Each pass measures the
+// spheres at the offset homes and pushes every overlapping pair of *siblings*
+// apart along x, half each, until all siblings clear one another by
+// SHELL_SEPARATION.
+//
+// Overlap is measured in the x/z plane — the plane the default Ladder view looks
+// at (x across, nesting depth down) — and the push is purely along x, so siblings
+// spread side by side like a family tree: separated on screen in the Ladder view
+// and in the top-down view alike, and never shoved up or down out of their
+// depth layer. Offsets persist between calls, so existing spheres stay put when a
+// new reality appears and only move as far as needed to make room.
+
+// shellOffsetX is the total sideways shift for a node from its shells' offsets.
+export function shellOffsetX(keys, offsets) {
+  return (offsets.get(keys.math) || 0) + (offsets.get(keys.universe) || 0) + (offsets.get(keys.timeline) || 0);
+}
+
+// overlappingSiblings returns each pair of sibling shells (same kind, same
+// parent) whose spheres overlap in the x/z plane with less than gap clearance,
+// with the extra separation each pair needs.
+export function overlappingSiblings(shells, gap = SHELL_SEPARATION) {
+  const byParent = new Map();
+  for (const s of shells) {
+    const k = s.kind + "\u0001" + s.parentKey;
+    let g = byParent.get(k);
+    if (!g) { g = []; byParent.set(k, g); }
+    g.push(s);
+  }
+  const out = [];
+  for (const g of byParent.values()) {
+    for (let i = 0; i < g.length; i++) {
+      for (let j = i + 1; j < g.length; j++) {
+        const a = g[i], b = g[j];
+        const d = Math.hypot(b.cx - a.cx, b.cz - a.cz);
+        const need = a.radius + b.radius + gap - d;
+        if (need > 1e-6) out.push({ a, b, need });
+      }
+    }
+  }
+  return out;
+}
+
+// separateShells nudges shell offsets (a Map of shell key → world-x offset,
+// updated in place and returned) until no sibling spheres overlap, or maxIter
+// passes have run. Pairs move apart along x in the direction they already lie
+// (by key hash when they are level), so the arrangement is stable and repeatable.
+export function separateShells(nodes, offsets = new Map(), maxIter = 80, gap = SHELL_SEPARATION) {
+  const arr = [...nodes];
+  if (!arr.length) return offsets;
+  const homes = arr.map((n) => ({ n, h: layoutTarget(n), z: layerZ(n.Depth), keys: shellKeys(n) }));
+  const byNode = new Map(homes.map((it) => [it.n, it]));
+  const posOf = (n) => {
+    const it = byNode.get(n);
+    return { x: it.h.x + shellOffsetX(it.keys, offsets), y: it.h.y, z: it.z };
+  };
+  for (let iter = 0; iter < maxIter; iter++) {
+    const pairs = overlappingSiblings(realityShells(arr, posOf), gap);
+    if (!pairs.length) break;
+    for (const { a, b, need } of pairs) {
+      let dir = Math.sign(b.cx - a.cx);
+      if (Math.abs(b.cx - a.cx) < 1e-6) dir = hashString(b.key) >= hashString(a.key) ? 1 : -1;
+      // Push a little past what is needed so a pass that also widens a parent
+      // doesn't leave the pair grazing; convergence then takes a few passes.
+      const step = (need / 2) * 1.05 + 0.5;
+      offsets.set(a.key, (offsets.get(a.key) || 0) - dir * step);
+      offsets.set(b.key, (offsets.get(b.key) || 0) + dir * step);
+    }
+  }
+  return offsets;
+}
+
+// shellSilhouette returns the exact on-screen outline of a sphere (centre c,
+// radius r in world units) under the camera: the sphere's rim, the circle where
+// lines of sight graze it, sampled into segments points and projected. Under
+// perspective that outline is an ellipse rather than a circle; tracing it means
+// every point inside the sphere projects inside the outline at any angle. Also
+// returns the projected centre and the largest outline radius (for gradients and
+// label sizing). Returns null when the camera is inside or nearly inside the
+// sphere, or the rim crosses behind the camera, since no outline can be drawn.
+export function shellSilhouette(c, r, cam, width, height, axes = cameraAxes(cam), segments = 48) {
+  const C = toCamera(c, cam, axes);
+  const d2 = C.x * C.x + C.y * C.y + C.z * C.z;
+  const d = Math.sqrt(d2);
+  if (!(d > r * 1.02)) return null;
+  const s = 1 - (r * r) / d2;
+  const Q = { x: C.x * s, y: C.y * s, z: C.z * s };
+  const rho = r * Math.sqrt(s);
+  // Orthonormal basis (u, v) for the rim's plane, perpendicular to C.
+  const n = { x: C.x / d, y: C.y / d, z: C.z / d };
+  const ref = Math.abs(n.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
+  let u = { x: ref.y * n.z - ref.z * n.y, y: ref.z * n.x - ref.x * n.z, z: ref.x * n.y - ref.y * n.x };
+  const ul = Math.hypot(u.x, u.y, u.z);
+  u = { x: u.x / ul, y: u.y / ul, z: u.z / ul };
+  const v = { x: n.y * u.z - n.z * u.y, y: n.z * u.x - n.x * u.z, z: n.x * u.y - n.y * u.x };
+  const f = focalLength(height);
+  const points = [];
+  for (let i = 0; i < segments; i++) {
+    const t = (i / segments) * Math.PI * 2;
+    const ct = Math.cos(t) * rho, st = Math.sin(t) * rho;
+    const P = { x: Q.x + u.x * ct + v.x * st, y: Q.y + u.y * ct + v.y * st, z: Q.z + u.z * ct + v.z * st };
+    if (P.z < CAM_NEAR) return null;
+    points.push({ x: width / 2 + (P.x * f) / P.z, y: height / 2 + (P.y * f) / P.z });
+  }
+  if (C.z < CAM_NEAR) return null;
+  const cx = width / 2 + (C.x * f) / C.z, cy = height / 2 + (C.y * f) / C.z;
+  let radius = 0;
+  for (const p of points) radius = Math.max(radius, Math.hypot(p.x - cx, p.y - cy));
+  return { points, cx, cy, radius };
+}
+
+// rimPoint picks the outline point that lies furthest in the screen direction
+// angle from the centre — where a shell's label is anchored.
+export function rimPoint(sil, angle) {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  let best = null, bestDot = -Infinity;
+  for (const p of sil.points) {
+    const dot = (p.x - sil.cx) * dx + (p.y - sil.cy) * dy;
+    if (dot > bestDot) { bestDot = dot; best = p; }
+  }
+  return best;
+}
+
+// labelsOverlap reports whether two axis-aligned label boxes ({x, y, w, h})
+// intersect, for the map's greedy label decluttering.
+export function labelsOverlap(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 // ── Orbit camera (galaxy-map style navigation) ─────────────────────────────
@@ -857,8 +1008,9 @@ export const CAM_MAX_DIST = 5e7;
 export const CAM_PITCH_MIN = -Math.PI / 2 + 0.03; // just short of edge-on
 export const CAM_PITCH_MAX = 0;                    // straight down
 export const ORBIT_SPEED = 0.006;            // radians per dragged pixel
+// LADDER_VIEW is the opening angle: side-on, with nesting depth running down
+// the screen and base reality at the top.
 export const LADDER_VIEW = { yaw: 0, pitch: -1.42 };
-export const ANGLED_VIEW = { yaw: 0.35, pitch: -0.95 };
 
 // focalLength is the projection's focal length in CSS px for a canvas of the
 // given height: a world unit at camera depth z spans focalLength/z pixels.

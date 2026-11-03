@@ -58,6 +58,12 @@ I go?" at a glance:
 
 Reachability is computed on the backend (`navigation.ReachableFrom`) and exposed
 per node, so the colouring reflects real routing rather than a client-side guess.
+
+**Reality spheres** — translucent spheres show how realities nest: each
+mathematical structure (teal) contains its bubble universes (purple), which
+contain their timelines (amber, dashed). Each sphere is labelled with what it is
+(e.g. `structure · M1`, `universe · U2`). Sibling spheres are pushed apart
+sideways so they never overlap, however much you explore inside them.
 Edges are **solid blue** for ordinary physical travel; every contextual
 transition (quantum, timeline, universe, simulation, consensus, observer, time,
 structure) gets its own hue and dash pattern, keyed in the top-right legend. When
@@ -90,8 +96,7 @@ space, and dashed drop-lines from the current, selected and hovered nodes show
 how far above or below that layer they sit. To stay responsive as the map
 grows, only nodes and edges on screen are drawn, edges are batched by style, and
 only the nearest legible nodes get labels (zoom in to see more). The right-hand
-panel mirrors every command as a button (plus Ladder/Angled view presets, Fit
-and Find me), free-text entry, an observer picker, and a time picker.
+panel mirrors every command as a button (plus Fit and Find me), free-text entry, an observer picker, and a time picker.
 
 **In Docker** (requires Docker):
 
