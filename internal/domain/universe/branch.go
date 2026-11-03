@@ -2,6 +2,7 @@ package universe
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -27,12 +28,12 @@ func (s ContextualTransitionSpec) reverseCost() float64 {
 // BranchContextual creates the branch root and materializes every
 // reachable physical location in the destination context. Existing branches
 // are backfilled, so saved graphs from older versions gain contextual routes.
-// Shells describe the coordinate: the previous shell for the axis being
-// changed is replaced rather than kept, so a repeated move along one axis
-// leaves a single suffix (e.g. "Home (Q2)", never "Home (Q1) (Q2)") —
-// matching the location IDs, which already overwrite that axis canonically,
-// and the coordinate shown by `where`. Shells for all other axes are
-// untouched, so combined contexts still read e.g. "Home (Q1) (2042-01-02T03:04:05Z)".
+// Names describe the coordinate (see BranchName): moving along an axis
+// replaces that axis's shell rather than adding another, so a repeated move
+// leaves a single suffix (e.g. "Home (Q2)", never "Home (Q1) (Q2)"), matching
+// the location IDs and the coordinate shown by `where`. Shells for all other
+// axes are kept, so combined contexts still read e.g.
+// "Home (Q1) (2042-01-02T03:04:05Z)".
 func BranchContextual(
 	u *Aggregate,
 	fromID string,
@@ -40,47 +41,119 @@ func BranchContextual(
 	fromName, destID, destinationDescription string,
 	spec ContextualTransitionSpec,
 ) error {
-	oldLabel := ""
-	if src, ok := u.GetLocation(fromID); ok {
-		oldLabel = previousAxisLabel(spec.Mode, src.Coordinate)
-	}
 	if _, exists := u.GetLocation(destID); !exists {
 		if err := u.AddLocation(LocationEntity{
 			ID:          destID,
-			Name:        appendBranchLabel(fromName, oldLabel, spec.Label),
+			Name:        BranchName(fromName, destCoord),
 			Description: destinationDescription,
 			Coordinate:  destCoord,
 		}); err != nil {
 			return err
 		}
 	}
-	return materializePhysicalBranch(u, fromID, destID, destCoord, spec, oldLabel)
+	return materializePhysicalBranch(u, fromID, destID, destCoord, spec)
 }
 
-// appendBranchLabel builds a branched location's display name: the previous
-// shell for the axis being changed is replaced rather than kept alongside the
-// new one, so repeated moves along one axis leave a single suffix. Shells for
-// all other axes are untouched, so combined contexts keep every axis's shell.
-func appendBranchLabel(name, oldLabel, newLabel string) string {
-	return fmt.Sprintf("%s (%s)", stripBranchLabel(name, oldLabel), newLabel)
+// shellAxes is every axis a name can carry a shell for, in the order missing
+// shells are appended.
+var shellAxes = []TravelModeVO{
+	QuantumShift, TimelineShift, UniverseShift, MathematicalShift,
+	ConsensusShift, SimulationEntry, ObserverShift, TimeShift,
 }
 
-// stripBranchLabel removes a trailing " (label)" suffix for the axis being
-// left behind, so a name never claims a coordinate value it no longer holds
-// (see also EnsureContextualReturn, which heals counterparts the same way).
-func stripBranchLabel(name, oldLabel string) string {
-	if oldLabel != "" {
-		name = strings.TrimSuffix(name, " ("+oldLabel+")")
+var (
+	reShellQuantum   = regexp.MustCompile(`^Q\d+$`)
+	reShellTimeline  = regexp.MustCompile(`^T\d+$`)
+	reShellUniverse  = regexp.MustCompile(`^U\d+$`)
+	reShellMath      = regexp.MustCompile(`^M\d+$`)
+	reShellConsensus = regexp.MustCompile(`^consensus \d+$`)
+	reShellSim       = regexp.MustCompile(`^sim:\d+$`)
+	reShellObserver  = regexp.MustCompile(`^observer .+$`)
+	reTrailingShell  = regexp.MustCompile(` \(([^()]*)\)$`)
+)
+
+// shellAxis reports which axis a shell's text labels, or "" when the text is
+// not a reality shell (so it is part of the place's own name).
+func shellAxis(text string) TravelModeVO {
+	switch {
+	case reShellQuantum.MatchString(text):
+		return QuantumShift
+	case reShellTimeline.MatchString(text):
+		return TimelineShift
+	case reShellUniverse.MatchString(text):
+		return UniverseShift
+	case reShellMath.MatchString(text):
+		return MathematicalShift
+	case reShellConsensus.MatchString(text):
+		return ConsensusShift
+	case reShellSim.MatchString(text):
+		return SimulationEntry
+	case reShellObserver.MatchString(text):
+		return ObserverShift
 	}
-	return name
+	if _, err := time.Parse(time.RFC3339, text); err == nil {
+		return TimeShift
+	}
+	return ""
 }
 
-// previousAxisLabel returns the display shell the source reality contributed
-// for the branched axis — the suffix a further move along that axis must
-// replace. It returns "" when the source sits at the axis's base value, which
-// never appears in names (Q0, Prime, Origin, Classical, consensus/sim 0, zero
-// time, default observer).
-func previousAxisLabel(mode TravelModeVO, fromCoord CoordinateVO) string {
+// BranchName returns a location's display name with its reality shells made
+// to match coord exactly: every trailing " (shell)" for a reality axis is
+// checked against the coordinate, a shell whose axis is now at a different
+// value (or back at base) is dropped, a duplicate shell for the same axis is
+// dropped, and a shell is appended for any non-base axis that has none. Shells
+// that are still true keep their order, so names read in the order the
+// realities were entered. Parenthesised text that is not a reality shell is
+// part of the place's own name and is left alone. This is what keeps a name
+// from claiming a quantum branch, consensus level, universe or anything else
+// the place is not in — including after stepping back down an axis.
+func BranchName(name string, coord CoordinateVO) string {
+	type shell struct {
+		axis TravelModeVO
+		text string
+	}
+	var found []shell
+	base := name
+	for {
+		m := reTrailingShell.FindStringSubmatchIndex(base)
+		if m == nil {
+			break
+		}
+		text := base[m[2]:m[3]]
+		axis := shellAxis(text)
+		if axis == "" {
+			break
+		}
+		found = append([]shell{{axis, text}}, found...)
+		base = base[:m[0]]
+	}
+	want := make(map[TravelModeVO]string, len(shellAxes))
+	for _, axis := range shellAxes {
+		want[axis] = axisShellLabel(axis, coord)
+	}
+	var b strings.Builder
+	b.WriteString(base)
+	kept := make(map[TravelModeVO]bool, len(shellAxes))
+	for _, sh := range found {
+		if kept[sh.axis] || want[sh.axis] != sh.text {
+			continue
+		}
+		kept[sh.axis] = true
+		fmt.Fprintf(&b, " (%s)", sh.text)
+	}
+	for _, axis := range shellAxes {
+		if !kept[axis] && want[axis] != "" {
+			fmt.Fprintf(&b, " (%s)", want[axis])
+		}
+	}
+	return b.String()
+}
+
+// axisShellLabel returns the display shell coord shows for the given axis: the
+// suffix a name carries while it sits at that axis value. It returns "" when
+// the coordinate is at the axis's base value, which never appears in names
+// (Q0, Prime, Origin, Classical, consensus/sim 0, zero time, default observer).
+func axisShellLabel(mode TravelModeVO, fromCoord CoordinateVO) string {
 	switch mode {
 	case QuantumShift:
 		if fromCoord.QuantumLevel() <= 0 {
@@ -138,7 +211,6 @@ func materializePhysicalBranch(
 	fromID, destID string,
 	destCoord CoordinateVO,
 	spec ContextualTransitionSpec,
-	oldLabel string,
 ) error {
 	if destID == fromID {
 		return nil
@@ -172,7 +244,7 @@ func materializePhysicalBranch(
 		}
 
 		var err error
-		queue, err = mirrorPhysicalNeighbors(u, currentID, currentBranchID, queue, ids, spec, destAxes, destCoord, oldLabel)
+		queue, err = mirrorPhysicalNeighbors(u, currentID, currentBranchID, queue, ids, spec, destAxes, destCoord)
 		if err != nil {
 			return err
 		}
@@ -193,7 +265,6 @@ func mirrorPhysicalNeighbors(
 	spec ContextualTransitionSpec,
 	destAxes axisSuffixes,
 	destCoord CoordinateVO,
-	oldLabel string,
 ) ([]string, error) {
 	for _, edge := range u.EdgesFrom(currentID) {
 		if !edge.Mode.IsPhysical() {
@@ -209,8 +280,8 @@ func mirrorPhysicalNeighbors(
 			if target, ok := u.GetLocation(edge.To); ok {
 				if _, alreadyExists := u.GetLocation(targetID); !alreadyExists {
 					target.ID = targetID
-					target.Name = appendBranchLabel(target.Name, oldLabel, spec.Label)
 					target.Coordinate = withRealityContext(target.Coordinate, destCoord)
+					target.Name = BranchName(target.Name, target.Coordinate)
 					if err := u.AddLocation(target); err != nil {
 						return queue, err
 					}

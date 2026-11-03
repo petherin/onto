@@ -61,7 +61,32 @@ func (c *ObserveCommand) observeBack() (*ObserveResult, error) {
 			return c.completeObserve(dest.ID, dest.Coordinate.Observer, true)
 		}
 	}
+	// No return edge here — e.g. another axis was stepped back (align, shift
+	// back) after the observer change, landing on a node the observer branch
+	// never reached. Like the numeric *back commands, rebuild the way back from
+	// the session's record of where the observer change was made.
+	if originID, ok := ObserverReturnOrigin(c.Session); ok {
+		destID, err := universe.EnsureContextualReturn(c.Universe, c.Session.Location(), originID, universe.ObserverShift)
+		if err == nil {
+			if dest, ok := c.Universe.GetLocation(destID); ok {
+				return c.completeObserve(dest.ID, dest.Coordinate.Observer, true)
+			}
+		}
+	}
 	return nil, ErrNoObserverPathBack
+}
+
+// ObserverReturnOrigin returns the location the most recent still-outstanding
+// observer change was made from, if any — the anchor `observe back` returns
+// toward.
+func ObserverReturnOrigin(s *exploration.Entity) (string, bool) {
+	stack := s.ContextTransitions()
+	for i := len(stack) - 1; i >= 0; i-- {
+		if stack[i].Mode == universe.ObserverShift {
+			return stack[i].OriginID, true
+		}
+	}
+	return "", false
 }
 
 func (c *ObserveCommand) completeObserve(destID, observer string, reversed bool) (*ObserveResult, error) {

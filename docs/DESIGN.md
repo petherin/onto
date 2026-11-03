@@ -499,9 +499,9 @@ Presentation — cheap wins (the data is already sent by the API, just not drawn
 
 - **Edge cost / distance.** `EdgeSnapshot.Cost` and `.Distance` are sent but not
   rendered; label edges (or show on hover) and vary edge width/opacity by cost so
-  expensive exotic jumps *look* expensive. **Shipped** (this session) as an
-  on-hover route preview with per-hop cost labels and a totals line; the
-  always-on edge weighting is still open.
+  expensive exotic jumps *look* expensive. **Shipped:** an on-hover route
+  preview with per-hop cost labels and a totals line, plus always-on edge
+  weighting (width and opacity scale with cost).
 - **Full objective chain.** `Objectives[]` (with per-waypoint `Reached`) is sent
   but only the current target shows in the HUD; render the whole chain as a
   checklist and mark each waypoint node on the map (a ring/flag) so the quest is
@@ -512,11 +512,15 @@ Presentation — cheap wins (the data is already sent by the API, just not drawn
 Presentation — interaction, usability, performance:
 
 - **Search / jump-to** a coordinate or node name (important once the graph grows).
+  **Shipped** as the map's find-a-place box (`/`): search by name or ID and the
+  camera flies to the match.
 - **Minimap / best-fit per reality** — the deterministic layout already clusters
   each reality; a minimap of cluster centres would aid navigation across nested
   realities.
-- **Accessibility & mobile** — keyboard-driven node focus/travel and touch
-  gestures (the current shift+drag / wheel model is mouse-only).
+- **Accessibility & mobile** — touch gestures (orbit, pan and pinch-zoom by
+  touch). Keyboard navigation has **shipped** (WASD/arrows move, R/F change
+  layer, Q/E turn, Z/X tilt, +/- zoom, C finds you, Enter travels to the
+  selection); touch is still open.
 - **First-run tour** explaining the colour legend and the physical-vs-contextual
   distinction.
 - **Layout performance** — the `tick()` repulsion loop is O(n²) over all node

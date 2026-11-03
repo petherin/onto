@@ -46,6 +46,12 @@ func (a *App) newSession(location string, coord universe.CoordinateVO) *explorat
 	return s
 }
 
+// CanRollQuest reports whether 'quest' can roll a new quest: only when an
+// objective pool is configured (ONTO_OBJECTIVES, game mode on). Otherwise the
+// quest is fixed and 'quest' just says so, so delivery layers can hide the
+// action.
+func (a *App) CanRollQuest() bool { return len(a.objectivePool) > 0 }
+
 // NewQuest re-rolls the quest chain from the configured objective pool, resetting
 // objective progress (and the win flag) while keeping the current position and
 // running cost — so re-rolling mid-journey starts a fresh objective without a

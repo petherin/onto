@@ -423,18 +423,44 @@ export function detectTransition(prev, next) {
   return null;
 }
 
+// BACK_COMMAND is the command that steps one level back down each numeric
+// axis; AXIS_BASE is each axis's base value (the level-0 name).
+export const BACK_COMMAND = {
+  universe: "universe back",
+  timeline: "jump back",
+  quantum: "shift back",
+  math: "mathematical back",
+  simulation: "simulate back",
+  consensus: "align",
+};
+const AXIS_BASE = {
+  Universe: "Origin", Timeline: "Prime", Quantum: "Q0", Mathematics: "Classical",
+  Simulation: 0, Consensus: 0,
+};
+
 // requiredTransition reports which reality transition would move `session`'s
 // reality to match a target `node`'s — the first axis that differs, checked
 // most-exotic-first. Axes the node doesn't carry (e.g. a NodeSnapshot has no
 // Time) are skipped, so they never register as a spurious difference. Returns
-// the matching TRANSITIONS entry, or null when the realities already match
-// (the node is in the same reality, reachable by ordinary travel).
+// the matching TRANSITIONS entry with `command` set to what you would actually
+// type: the forward command when the node is further out along the axis, its
+// back command (shift back, align, …) when it is nearer base, with "×N" when
+// it takes N steps; for an observer, "observe <that observer>". Returns null
+// when the realities already match (the node is reachable by ordinary travel).
 export function requiredTransition(session, node) {
   if (!session || !node) return null;
   for (const t of TRANSITIONS) {
     const want = node[t.axis];
     if (want === undefined || want === null || want === "") continue;
-    if (String(session[t.axis]) !== String(want)) return t;
+    if (String(session[t.axis]) === String(want)) continue;
+    if (t.mode === "observer") return { ...t, command: `observe ${want}`, back: false, steps: 1 };
+    if (!(t.axis in AXIS_BASE)) return { ...t, back: false, steps: 1 };
+    const from = axisLevel(session[t.axis], AXIS_BASE[t.axis]);
+    const to = axisLevel(want, AXIS_BASE[t.axis]);
+    const back = to < from;
+    const steps = Math.max(1, Math.abs(to - from));
+    const cmd = back ? BACK_COMMAND[t.mode] : t.command;
+    return { ...t, command: steps > 1 ? `${cmd} ×${steps}` : cmd, back, steps };
   }
   return null;
 }
@@ -501,10 +527,15 @@ export const NODE_REACHABLE = "#6ea8ff";
 export const NODE_QUANTUM = "#ff5fb0";
 export const NODE_UNREACHABLE = "#535d82";
 
-export function colorFor(node) {
+// colorFor picks a node's dot colour: blue when ordinary travel reaches it;
+// pink when the only thing in the way is the quantum branch (it is in your
+// reality otherwise, so `shift` / `shift back` gets you there); grey for
+// anything else out of reach. Pass the node's reality axes (NodeSnapshot
+// fields, or the inspector's info object) as `axes` and the live session.
+export function colorFor(node, session, axes = node.info || node) {
   if (node.reachable) return NODE_REACHABLE;
-  if (node.quantum && node.quantum !== DEFAULTS.Quantum) return NODE_QUANTUM;
-  return NODE_UNREACHABLE;
+  const t = session ? requiredTransition(session, axes) : null;
+  return t && t.mode === "quantum" ? NODE_QUANTUM : NODE_UNREACHABLE;
 }
 
 // A node's reality nesting depth (NodeSnapshot.Depth from the Go facade) maps to

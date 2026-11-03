@@ -293,6 +293,7 @@ function apply(s) {
   updatePreview();
   renderInspector();
   renderDirty(s);
+  renderQuestButton(s);
   renderConfirm(s);
   const mode = detectTransition(prev, s.session);
   if (mode) {
@@ -595,6 +596,12 @@ function renderInspector() {
 // renderDirty mirrors stateDTO.Dirty onto the save button (a dot appears when
 // there are unsaved mutations) and keeps the module `dirty` flag the
 // beforeunload guard reads in sync.
+// renderQuestButton shows "new quest" only when rolling one can work (an
+// objective pool is configured); otherwise the quest is fixed.
+function renderQuestButton(s) {
+  if (questBtn) questBtn.hidden = !(s && s.canRollQuest);
+}
+
 function renderDirty(s) {
   dirty = !!(s && s.dirty);
   if (saveBtn) saveBtn.classList.toggle("dirty", dirty);
@@ -1658,7 +1665,7 @@ function draw() {
       ctx.arc(p.x, p.y, r + 10, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = isCur ? themeColors.good : colorFor(n);
+    ctx.fillStyle = isCur ? themeColors.good : colorFor(n, state && state.session);
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.fill();

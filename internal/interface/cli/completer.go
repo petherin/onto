@@ -23,7 +23,7 @@ func NewCompleter(app *App) readline.AutoCompleter {
 //
 //   - First word: complete from command names.
 //   - After "travel" or "route": complete from known location IDs.
-//   - After "shift" or "jump": offer "back".
+//   - After shift/jump/universe/mathematical/simulate/observe: offer "back".
 func (c *ontoCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
 	prefix := string(line[:pos])
 	parts := strings.Fields(prefix)

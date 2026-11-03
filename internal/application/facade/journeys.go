@@ -3,6 +3,7 @@ package facade
 import (
 	"fmt"
 
+	"github.com/petherin/onto/internal/application/commands"
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
@@ -107,6 +108,22 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 				hasReverseObserver = true
 			}
 		}
+	}
+
+	// A numeric axis can always be stepped back down while it is above base:
+	// the *back commands (and align) find or create the lower reality on demand
+	// (EnsureLowerContext), even when no reverse edge exists here yet — e.g.
+	// `shift back` after a later `jump`. List the return whenever the command
+	// would work, not only when an edge already happens to exist.
+	hasReverseQuantum = hasReverseQuantum || a.session.QuantumLevel() > 0
+	hasReverseTimeline = hasReverseTimeline || a.session.TimelineLevel() > 0
+	hasReverseUniverse = hasReverseUniverse || a.session.UniverseLevel() > 0
+	hasReverseMathematics = hasReverseMathematics || a.session.MathematicsLevel() > 0
+	hasReverseSimulation = hasReverseSimulation || a.session.SimulationLevel() > 0
+	hasReverseConsensus = hasReverseConsensus || a.session.ConsensusLevel() > 0
+	// observe back likewise works whenever an observer change is outstanding.
+	if _, ok := commands.ObserverReturnOrigin(a.session); ok {
+		hasReverseObserver = true
 	}
 
 	// Contextual transitions are listed cheapest-first by forward cost, each

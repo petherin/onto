@@ -160,7 +160,7 @@ func EnsureLowerContext(u *Aggregate, fromID string, mode TravelModeVO) (string,
 	if _, exists := u.GetLocation(lowerID); !exists {
 		loc := LocationEntity{
 			ID:          lowerID,
-			Name:        current.Name,
+			Name:        BranchName(current.Name, lowerCoord),
 			Description: current.Description,
 			Coordinate:  lowerCoord,
 		}
@@ -279,13 +279,11 @@ func EnsureContextualReturn(u *Aggregate, fromID, originID string, mode TravelMo
 
 	newlyCreated := false
 	if _, exists := u.GetLocation(lowerID); !exists {
-		// Shells describe the coordinate: drop the departed context's shell
-		// so the counterpart healed at the enclosing value does not keep a
-		// stale label.
-		oldLabel := previousAxisLabel(mode, from.Coordinate)
+		// Shells describe the coordinate: the counterpart healed at the
+		// enclosing value must not keep the departed context's shell.
 		if err := u.AddLocation(LocationEntity{
 			ID:          lowerID,
-			Name:        stripBranchLabel(from.Name, oldLabel),
+			Name:        BranchName(from.Name, lowerCoord),
 			Description: from.Description,
 			Coordinate:  lowerCoord,
 		}); err != nil {

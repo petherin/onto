@@ -225,6 +225,9 @@ func Bootstrap(cfg Config) (State, error) {
 			return State{}, fmt.Errorf("build default universe: %w", err)
 		}
 	}
+	// Repair names saved by older versions that claim a reality the place is
+	// no longer in; the next save persists the fix.
+	u.HealBranchNames()
 
 	sl := cfg.StartLocation
 	if _, ok := u.GetLocation(sl); !ok {

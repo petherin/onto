@@ -54,6 +54,23 @@ func (u *Aggregate) AddLocation(location LocationEntity) error {
 	return nil
 }
 
+// HealBranchNames rewrites every location's reality shells to match its
+// coordinate (BranchName) and reports how many names changed. Graphs saved by
+// older versions could hold names that claimed a reality the place was not in
+// (e.g. "Station (Q1)" in Q0 after stepping back down an axis); this repairs
+// them on load.
+func (u *Aggregate) HealBranchNames() int {
+	changed := 0
+	for id, loc := range u.locations {
+		if name := BranchName(loc.Name, loc.Coordinate); name != loc.Name {
+			loc.Name = name
+			u.locations[id] = loc
+			changed++
+		}
+	}
+	return changed
+}
+
 // AddEdge adds a directed edge after enforcing graph and reality invariants.
 func (u *Aggregate) AddEdge(edge EdgeVO) error {
 	if edge.From == "" || edge.To == "" || edge.From == edge.To || !edge.Mode.IsKnown() ||

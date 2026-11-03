@@ -30,6 +30,7 @@ import {
   TRANSITION_LEGEND,
   AXIS_MODE,
   requiredTransition,
+  BACK_COMMAND,
   isPhysical,
   PHYSICAL_MODES,
   physicalRoute,
@@ -406,8 +407,21 @@ test("requiredTransition returns null when the node is in the same reality", () 
 test("requiredTransition names the transition and command for the differing axis", () => {
   const sess = { Quantum: "Q0", Observer: "Human", Simulation: 0 };
   assert.equal(requiredTransition(sess, { Quantum: "Q1" }).command, "shift");
-  assert.equal(requiredTransition(sess, { Observer: "Bat" }).command, "observe");
+  assert.equal(requiredTransition(sess, { Observer: "Bat" }).command, "observe Bat");
   assert.equal(requiredTransition(sess, { Simulation: 1 }).mode, "simulation");
+});
+
+test("requiredTransition names the back command when the node is nearer base", () => {
+  const sess = { Quantum: "Q2", Consensus: 1, Simulation: 2, Timeline: "T1", Universe: "U1", Mathematics: "M1" };
+  assert.equal(requiredTransition({ Quantum: "Q2" }, { Quantum: "Q0" }).command, "shift back ×2");
+  assert.equal(requiredTransition({ Quantum: "Q2" }, { Quantum: "Q1" }).command, "shift back");
+  assert.equal(requiredTransition({ Consensus: 1 }, { Consensus: 0 }).command, "align");
+  assert.equal(requiredTransition({ Simulation: 2 }, { Simulation: 1 }).command, "simulate back");
+  assert.equal(requiredTransition({ Timeline: "T1" }, { Timeline: "Prime" }).command, "jump back");
+  assert.equal(requiredTransition({ Universe: "U1" }, { Universe: "Origin" }).command, "universe back");
+  assert.equal(requiredTransition({ Mathematics: "M1" }, { Mathematics: "Classical" }).command, "mathematical back");
+  assert.equal(requiredTransition(sess, { ...sess, Quantum: "Q3" }).command, "shift");
+  assert.equal(requiredTransition({ Quantum: "Q0" }, { Quantum: "Q3" }).command, "shift ×3");
 });
 
 test("requiredTransition skips axes the node does not carry", () => {
@@ -494,16 +508,22 @@ test("routeTotals: a null or empty path totals to zero", () => {
 });
 
 test("colorFor: reachable nodes are blue", () => {
-  assert.equal(colorFor({ reachable: true, quantum: "Q9" }), NODE_REACHABLE);
+  assert.equal(colorFor({ reachable: true, Quantum: "Q9" }, { Quantum: "Q0" }), NODE_REACHABLE);
 });
 
-test("colorFor: unreachable non-default quantum branch is pink", () => {
-  assert.equal(colorFor({ reachable: false, quantum: "Q1" }), NODE_QUANTUM);
+test("colorFor: pink only when the quantum branch alone stands in the way", () => {
+  const sess = { Universe: "Origin", Quantum: "Q2", Observer: "Human" };
+  assert.equal(colorFor({ reachable: false, Universe: "Origin", Quantum: "Q0" }, sess), NODE_QUANTUM, "base branch seen from Q2 is pink");
+  assert.equal(colorFor({ reachable: false, Universe: "Origin", Quantum: "Q3" }, sess), NODE_QUANTUM);
+  assert.equal(colorFor({ reachable: false, Universe: "U1", Quantum: "Q2" }, sess), NODE_UNREACHABLE, "your branch but another universe is grey");
+  assert.equal(colorFor({ reachable: false, Universe: "U1", Quantum: "Q0" }, sess), NODE_UNREACHABLE, "a universe away too");
 });
 
-test("colorFor: unreachable default/undefined quantum is grey", () => {
-  assert.equal(colorFor({ reachable: false, quantum: DEFAULTS.Quantum }), NODE_UNREACHABLE);
-  assert.equal(colorFor({ reachable: false }), NODE_UNREACHABLE);
+test("colorFor: reads the axes from node.info when present, grey without a session", () => {
+  const n = { reachable: false, info: { Quantum: "Q1" } };
+  assert.equal(colorFor(n, { Quantum: "Q0" }), NODE_QUANTUM);
+  assert.equal(colorFor(n, null), NODE_UNREACHABLE);
+  assert.equal(colorFor({ reachable: false }, { Quantum: "Q0" }), NODE_UNREACHABLE);
 });
 
 test("layerZ: base reality (depth 0) sits on the z=0 plane", () => {

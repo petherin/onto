@@ -46,6 +46,7 @@ type stateDTO struct {
 	Response            string                 `json:"response"`
 	Dirty               bool                   `json:"dirty"`
 	AwaitingHomeConfirm bool                   `json:"awaitingHomeConfirm"`
+	CanRollQuest        bool                   `json:"canRollQuest"`
 	Session             facade.SessionSnapshot `json:"session"`
 	Graph               facade.GraphSnapshot   `json:"graph"`
 }
@@ -201,6 +202,7 @@ func (s *Server) writeState(w http.ResponseWriter, response string) {
 		Response:            response,
 		Dirty:               s.app.IsDirty(),
 		AwaitingHomeConfirm: s.awaitingHomeConfirm,
+		CanRollQuest:        s.app.CanRollQuest(),
 		Session:             s.app.Snapshot(),
 		Graph:               s.app.GraphSnapshot(),
 	}
