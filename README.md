@@ -6,6 +6,7 @@ Onto is an experimental CLI for navigating reality as a coordinate system.
 
 ## Table of contents
 
+- [Getting started](#getting-started)
 - [Vision](#vision)
 - [Core idea](#core-idea)
 - [Coordinate model](#coordinate-model)
@@ -13,13 +14,135 @@ Onto is an experimental CLI for navigating reality as a coordinate system.
 - [Game mode](#game-mode)
 - [Current status](#current-status)
 - [Architecture](#architecture)
-- [Getting started](#getting-started)
 - [Cloud deployment](#cloud-deployment)
 - [Roadmap](#roadmap)
 - [Notes](#notes)
 - [Design notes](#design-notes)
 - [Why the name "Onto"](#why-the-name-onto)
 
+
+## Getting started
+
+There are two ways to play. Both run the same game on the same saved map
+(`data/locations.json`); they just look different. Both need Go installed.
+
+| Command | What you get |
+|---|---|
+| `make run` | **Terminal.** A text prompt where you type commands such as `where`, `travel park`, `shift` and `home`. |
+| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see the universe as a 3D map you can click around, with buttons for every command. |
+
+```bash
+make run    # terminal version  (same as: go run ./cmd/cli)
+make web    # browser version   (same as: go run ./cmd/web)
+```
+
+To use a different address for the browser version, set `ONTO_WEB_ADDR`
+(e.g. `ONTO_WEB_ADDR=:9000 make web`). Game mode is on in both; set
+`ONTO_GAME=0` to turn it off.
+
+### Reality Map (browser)
+
+The browser version draws the universe as a 3D graph. It is only a display:
+it sends your commands to the same game code the terminal version uses (via a
+small JSON API, `/api/state` and `/api/execute`).
+
+**Reading the map** — nodes and edges are colour-coded so it answers "where can
+I go?" at a glance:
+
+| Node colour | Meaning |
+|---|---|
+| 🟢 green | you are here |
+| 🔵 blue | reachable now by ordinary `travel` — double-click to go |
+| 🩷 pink | a different quantum branch — needs `shift`, not travel |
+| ⚫ grey | exists, but no physical route from here |
+
+Reachability is computed on the backend (`navigation.ReachableFrom`) and exposed
+per node, so the colouring reflects real routing rather than a client-side guess.
+Edges are **solid blue** for ordinary physical travel; every contextual
+transition (quantum, timeline, universe, simulation, consensus, observer, time,
+structure) gets its own hue and dash pattern, keyed in the top-right legend. When
+a transition lands, a colour-matched ripple radiates from your current location.
+
+**Controls** — the map navigates like a space-sim galaxy map: an orbit camera
+circles a focus point (the small reticle at the centre), and every control
+moves either the focus or the camera around it. Movement speed scales with
+zoom, so the same drag or keypress crosses the same share of the screen whether
+you are looking at one street or thousands of realities.
+
+| Input | Action |
+|---|---|
+| drag | orbit around the focus point |
+| right-drag / middle-drag / Shift+drag | pan (grab the map and slide it) |
+| scroll / pinch | zoom toward the cursor (no practical zoom-out limit) |
+| click a node | select it and fly the focus to it (the inspector shows how to get there) |
+| double-click a node / Enter | travel to the selected node |
+| W A S D / arrow keys | move the focus across the map |
+| R / F | rise toward base reality / sink into deeper realities |
+| Q / E · Z / X | turn · tilt |
+| + / − | zoom |
+| C (or the off-screen green "you" arrow) | fly back to where you are |
+| . | fit the whole map |
+| / | search for a place by name or ID; Enter flies there |
+| Shift (held) | move faster |
+
+A faint grid on the focus point's layer gives a sense of motion over empty
+space, and dashed drop-lines from the current, selected and hovered nodes show
+how far above or below that layer they sit. To stay responsive as the map
+grows, only nodes and edges on screen are drawn, edges are batched by style, and
+only the nearest legible nodes get labels (zoom in to see more). The right-hand
+panel mirrors every command as a button (plus Ladder/Angled view presets, Fit
+and Find me), free-text entry, an observer picker, and a time picker.
+
+**In Docker** (requires Docker):
+
+```bash
+make docker-run
+# or directly:
+docker compose -f deploy/cli/docker-compose.yml --project-directory . run --rm cli
+```
+
+The `data/` directory is mounted as a bind mount, so locations you create or travel to persist on the host between runs. To clean up any dangling containers or anonymous volumes:
+
+```bash
+make docker-clean
+```
+
+Validate the saved universe graph at any time:
+
+```bash
+make validate-locations
+```
+
+Environment variables can be set in `.env` (copy `.env.example` to get started) or overridden inline:
+
+| Variable | Default | Description |
+|---|---|---|
+| `ONTO_DATA_FILE` | `data/locations.json` | Path to the universe JSON file |
+| `ONTO_START_LOCATION` | `home` | Location ID the app starts at |
+| `ONTO_WEB_ADDR` | `:8090` | Listen address for the browser Reality Map (`make web`) |
+| `ONTO_GAME` | `1` (on) | [Game mode](#game-mode) toggle; set to `0`/`false`/`off` to disable energy and objective |
+| `ONTO_ENERGY_MAX` | `1000` | Energy pool cap when game mode is on; a positive value overrides the default (`ONTO_BUDGET` is a legacy fallback) |
+| `ONTO_REGEN` | `5` | Flat energy refund per successful move when game mode is on |
+
+```bash
+ONTO_START_LOCATION=station make docker-run
+```
+
+**Running tests:**
+
+```bash
+make test
+```
+
+**Regenerating mocks** (after changing a domain interface):
+
+```bash
+make mocks
+```
+
+**Continuous Integration & Tagging:**
+
+Pushes to `main` automatically run unit tests, linting, and saved-universe validation via GitHub Actions. Upon success, semantic version tags (`vX.Y.Z`) are automatically generated and pushed based on [Conventional Commit](https://www.conventionalcommits.org/) messages: `BREAKING CHANGE` triggers a major bump, `feat:` triggers a minor bump, and `fix:` triggers a patch bump. Other commits use the configured patch fallback.
 
 ## Core idea
 
@@ -427,104 +550,6 @@ Five layers, each importing only inward:
 | Interface | `internal/interface/cli/`, `internal/interface/web/` | Thin delivery wrappers — a readline REPL and a browser Reality Map served over a JSON API; all delegate every command to the facade |
 
 The domain defines the types and interfaces; every other layer depends on it, never the reverse. The interface packages depend only on the application facade, not on each other. See [docs/DDD.md](docs/DDD.md) for how DDD patterns are applied here.
-
-## Getting started
-
-**Natively** (requires Go):
-
-```bash
-make run
-# or directly:
-go run ./cmd/cli
-```
-
-### Reality Map (browser)
-
-A browser-based delivery mechanism renders the universe as an interactive 3D
-force-directed graph, backed by the same facade as the CLI:
-
-```bash
-make web
-# or directly:
-go run ./cmd/web
-```
-
-Then open the printed address (default `http://localhost:8090`; override with
-`ONTO_WEB_ADDR`). The map is a thin client over a small JSON API (`/api/state`
-and `/api/execute`) — all navigation logic stays in the facade and domain.
-
-**Reading the map** — nodes and edges are colour-coded so it answers "where can
-I go?" at a glance:
-
-| Node colour | Meaning |
-|---|---|
-| 🟢 green | you are here |
-| 🔵 blue | reachable now by ordinary `travel` — click to go |
-| 🩷 pink | a different quantum branch — needs `shift`, not travel |
-| ⚫ grey | exists, but no physical route from here |
-
-Reachability is computed on the backend (`navigation.ReachableFrom`) and exposed
-per node, so the colouring reflects real routing rather than a client-side guess.
-Edges are **solid blue** for ordinary physical travel; every contextual
-transition (quantum, timeline, universe, simulation, consensus, observer, time,
-structure) gets its own hue and dash pattern, keyed in the top-right legend. When
-a transition lands, a colour-matched ripple radiates from your current location.
-
-**Controls** — click a reachable (blue) node to travel there (the cursor turns to
-a pointer over reachable nodes); scroll to zoom; drag to pan; **Shift**+drag to
-rotate the graph in 3D. The right-hand panel mirrors every command as a button,
-plus free-text entry, an observer picker, and a time picker.
-
-**In Docker** (requires Docker):
-
-```bash
-make docker-run
-# or directly:
-docker compose -f deploy/cli/docker-compose.yml --project-directory . run --rm cli
-```
-
-The `data/` directory is mounted as a bind mount, so locations you create or travel to persist on the host between runs. To clean up any dangling containers or anonymous volumes:
-
-```bash
-make docker-clean
-```
-
-Validate the saved universe graph at any time:
-
-```bash
-make validate-locations
-```
-
-Environment variables can be set in `.env` (copy `.env.example` to get started) or overridden inline:
-
-| Variable | Default | Description |
-|---|---|---|
-| `ONTO_DATA_FILE` | `data/locations.json` | Path to the universe JSON file |
-| `ONTO_START_LOCATION` | `home` | Location ID the app starts at |
-| `ONTO_WEB_ADDR` | `:8090` | Listen address for the browser Reality Map (`make web`) |
-| `ONTO_GAME` | `1` (on) | [Game mode](#game-mode) toggle; set to `0`/`false`/`off` to disable energy and objective |
-| `ONTO_ENERGY_MAX` | `1000` | Energy pool cap when game mode is on; a positive value overrides the default (`ONTO_BUDGET` is a legacy fallback) |
-| `ONTO_REGEN` | `5` | Flat energy refund per successful move when game mode is on |
-
-```bash
-ONTO_START_LOCATION=station make docker-run
-```
-
-**Running tests:**
-
-```bash
-make test
-```
-
-**Regenerating mocks** (after changing a domain interface):
-
-```bash
-make mocks
-```
-
-**Continuous Integration & Tagging:**
-
-Pushes to `main` automatically run unit tests, linting, and saved-universe validation via GitHub Actions. Upon success, semantic version tags (`vX.Y.Z`) are automatically generated and pushed based on [Conventional Commit](https://www.conventionalcommits.org/) messages: `BREAKING CHANGE` triggers a major bump, `feat:` triggers a minor bump, and `fix:` triggers a patch bump. Other commits use the configured patch fallback.
 
 ## Cloud deployment
 

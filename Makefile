@@ -11,11 +11,11 @@ CLI_COMPOSE := deploy/cli/docker-compose.yml
 ## ── Run ──────────────────────────────────────────────────────────────────────
 
 .PHONY: run
-run:                   ## Run the app natively (requires Go installed)
+run:                   ## Play in the terminal: type commands at a text prompt (requires Go)
 	go run ./cmd/cli
 
 .PHONY: web
-web:                   ## Run the browser-based Reality Map at http://localhost:8090 (override with ONTO_WEB_ADDR; game mode on by default, ONTO_GAME=0 to disable)
+web:                   ## Play in the browser: open http://localhost:8090 for the 3D map (requires Go; ONTO_WEB_ADDR changes the address)
 	go run ./cmd/web
 
 .PHONY: debug

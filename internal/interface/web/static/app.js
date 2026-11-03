@@ -26,15 +26,26 @@ import {
   layoutTarget,
   realityShells,
   shellStyle,
-  clampScale,
-  zoomOffset,
-  fitView,
+  LADDER_VIEW,
+  ANGLED_VIEW,
+  clampDist,
+  clampPitch,
+  cameraAxes,
+  toCamera,
+  projectCameraPoint,
+  clipSegment,
+  panCamera,
+  orbitCamera,
+  zoomCamera,
+  moveFocus,
+  frameSphere,
   FIT_GROUP_MARGIN,
-  FIT_GROUP_MIN_SPAN,
-  unproject,
-  panToScreen,
-  panToScreenOrbit,
-  ROTATE_SPEED,
+  FIT_GROUP_MIN_RADIUS,
+  gridSpacing,
+  angleLerp,
+  edgeIndicator,
+  searchNodes,
+  focalLength,
   edgeRestLength,
   spawnHalo,
   project,
@@ -88,62 +99,94 @@ function refreshThemeColors() {
   themeColors.good = read("--good", themeColors.good);
   themeColors.depth = read("--depth", themeColors.depth);
 }
-// view holds the camera. It's snapped to the vertical orientation at startup
-// (see setVerticalView and the boot call at the end of the file) so the
-// depth-layer stack reads as a ladder from the first frame; dragging, the wheel,
-// and the view buttons mutate it from there.
-const view = { scale: 1, ox: 0, oy: 0, rotX: 0, rotY: 0 };
-// viewAnim tweens the camera (scale + pan) toward a target over a short time. It
-// backs the auto-framing that runs when a move reveals new nodes, so the camera
-// glides to the new framing instead of snapping. Any manual camera change (drag,
-// wheel, or a view button) clears it so the user always wins.
-let viewAnim = null;
-// pivot is the world point a Shift+drag orbit rotates about, drawn as a small
-// crosshair. Until the user drags it (pivotPinned), it tracks the current
-// location ("you are here") so rotation already spins about something meaningful;
-// dragging the crosshair pins it to a fixed world point of the user's choosing.
-const pivot = { x: 0, y: 0, z: 0 };
-let pivotPinned = false;
+// cam is the orbit camera (see the camera notes in logic.js): it looks at a
+// focus point (target) from dist away at a heading (yaw) and tilt (pitch).
+// Dragging, the wheel, the keyboard and the view buttons all move it. It boots
+// in the Ladder orientation (setVerticalView at the end of the file).
+const cam = { target: { x: 0, y: 0, z: 0 }, yaw: LADDER_VIEW.yaw, pitch: LADDER_VIEW.pitch, dist: 900 };
+function setCam(next) {
+  cam.target = next.target; cam.yaw = next.yaw; cam.pitch = next.pitch; cam.dist = next.dist;
+}
+// camAnim flies the camera toward a goal over a short time (ease-in-out), for
+// focusing a node, following a move and the view presets. The goal's focus can
+// be a fixed point (toTarget) or a live node (toNodeId), re-read every frame so
+// the flight lands on the node even while the layout is still settling. Any
+// manual camera input (drag, wheel, keys) clears it so the user always wins.
+let camAnim = null;
+// Smooth zoom: wheel/keys add to zoomPending (in log-distance units) and tick()
+// bleeds it off over a few frames, anchored on zoomAnchor (the cursor), so a
+// notchy mouse wheel glides rather than jumps.
+let zoomPending = 0;
+let zoomAnchor = null;
+// selectedId is the node picked by a click or a search: the camera focuses it,
+// the inspector describes it, and Enter / double-click travels there.
+let selectedId = null;
 
-// The two orientation presets (Ladder / Angled) back the segmented view toggle
-// and the initial framing; Fit is an independent framing action. Ladder is a
-// near-top-down angle with no yaw, so z (nesting depth) drives screen-y: base
-// reality sits at the top and the deepest layer at the bottom. Angled is the
-// free three-quarter view. Both now fit the whole map to the canvas at their own
-// angle in a single click (fitToContent), so choosing an orientation also frames
-// it — no follow-up Fit press needed. Before any nodes exist (first boot) there
-// is nothing to measure, so each falls back to a tuned static framing.
+// flyTo starts a camera flight. Omitted goal fields keep their current value.
+function flyTo({ target, nodeId, dist, yaw, pitch }, dur = 650) {
+  zoomPending = 0;
+  camAnim = {
+    t0: performance.now(),
+    dur,
+    from: { target: { ...cam.target }, dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch },
+    toTarget: target ? { ...target } : null,
+    toNodeId: nodeId || null,
+    toDist: dist === undefined ? cam.dist : clampDist(dist),
+    toYaw: yaw === undefined ? cam.yaw : yaw,
+    toPitch: pitch === undefined ? cam.pitch : clampPitch(pitch),
+  };
+}
+function stepCamAnim() {
+  if (!camAnim) return;
+  const p = Math.min(1, (performance.now() - camAnim.t0) / camAnim.dur);
+  const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+  let goal = camAnim.toTarget;
+  if (camAnim.toNodeId) {
+    const n = nodes.get(camAnim.toNodeId);
+    goal = n ? { x: n.x, y: n.y, z: n.z } : null;
+  }
+  const f = camAnim.from;
+  if (goal) {
+    cam.target = {
+      x: f.target.x + (goal.x - f.target.x) * e,
+      y: f.target.y + (goal.y - f.target.y) * e,
+      z: f.target.z + (goal.z - f.target.z) * e,
+    };
+  }
+  // Distance eases in log space so a flight across orders of magnitude of zoom
+  // feels even rather than lurching at one end.
+  cam.dist = Math.exp(Math.log(f.dist) + (Math.log(camAnim.toDist) - Math.log(f.dist)) * e);
+  cam.yaw = angleLerp(f.yaw, camAnim.toYaw, e);
+  cam.pitch = f.pitch + (camAnim.toPitch - f.pitch) * e;
+  if (p >= 1) camAnim = null;
+}
+
+// The two orientation presets (Ladder / Angled) back the segmented view toggle;
+// Fit is an independent framing action. Ladder looks along the layout plane
+// with nesting depth running down the screen (base reality at the top); Angled
+// is a three-quarter view. Both fly to their angle and frame the whole map.
 function setVerticalView() {
-  viewAnim = null;
-  view.rotX = -1.42; view.rotY = 0;
-  if (!fitToContent()) { view.ox = 0; view.oy = -canvas.clientHeight * 0.32; view.scale = 1; }
+  flyTo({ ...fitAllGoal(), yaw: LADDER_VIEW.yaw, pitch: LADDER_VIEW.pitch });
   setActiveView("view-vertical");
 }
 function setDefaultView() {
-  viewAnim = null;
-  view.rotX = 0.5; view.rotY = 0.35;
-  if (!fitToContent()) { view.ox = 0; view.oy = 0; view.scale = 1; }
+  flyTo({ ...fitAllGoal(), yaw: ANGLED_VIEW.yaw, pitch: ANGLED_VIEW.pitch });
   setActiveView("view-reset");
 }
-// setFitView keeps the current rotation but re-frames the map so every node fits
-// on screen at once. Use it to recover from a map that has sprawled or zoomed
-// off-frame without losing the current angle; it leaves the active orientation
-// as it is, since Fit does not change the viewing angle.
+// setFitView keeps the current angle but frames every node on screen — the way
+// back from anywhere, however far the map has sprawled.
 function setFitView() {
-  viewAnim = null;
-  fitToContent();
+  flyTo(fitAllGoal());
 }
-// fitToContent snaps scale + pan so every node fits the canvas at the current
-// rotation, returning false (and changing nothing) when no nodes exist yet.
-function fitToContent() {
-  if (!nodes.size) return false;
-  const fit = fitView(nodes.values(), view, canvas.clientWidth, canvas.clientHeight);
-  view.scale = fit.scale; view.ox = fit.ox; view.oy = fit.oy;
-  return true;
+// fitAllGoal is the {target, dist} that frames every node (empty before the
+// first state arrives, so the flight then only changes the angle).
+function fitAllGoal() {
+  const fit = frameSphere(nodes.values(), canvas.clientWidth, canvas.clientHeight);
+  return fit ? { target: fit.target, dist: fit.dist } : {};
 }
 // setActiveView highlights whichever orientation preset is current and keeps the
 // segmented toggle's aria-pressed state in step; clearActiveView drops the
-// highlight when a manual orbit (Shift+drag) leaves both presets behind.
+// highlight when a manual orbit leaves both presets behind.
 function setActiveView(activeId) {
   for (const id of ["view-vertical", "view-reset"]) {
     const b = document.getElementById(id);
@@ -161,55 +204,46 @@ function clearActiveView() {
     b.setAttribute("aria-pressed", "false");
   }
 }
-// frameToFit smoothly re-frames the map to the same "everything on screen" target
-// as setFitView, but animates the camera there (via viewAnim in tick) instead of
-// snapping. Called when a move reveals new locations so the freshly-added nodes
-// are always brought on screen alongside as much of the existing map as fits.
-function frameToFit() {
-  const fit = fitView(nodes.values(), view, canvas.clientWidth, canvas.clientHeight);
-  viewAnim = {
-    t0: performance.now(),
-    dur: 600,
-    from: { scale: view.scale, ox: view.ox, oy: view.oy },
-    to: fit,
-  };
-}
-// frameToGroup makes a freshly-revealed group of nodes the hero: it smoothly
-// centres and zooms the camera on just those nodes (FIT_GROUP_MARGIN leaves them
-// in the middle of the canvas with the surrounding old realities still visible
-// around the edges), so a travelled-to location is focused and never off-screen.
-// FIT_GROUP_MIN_SPAN floors the framing box so a small auto-generated cluster
-// (one to three nodes) settles at a steady, moderate zoom — zoomed in on the new
-// node(s), never snapped far out (a single node's zero-size box) or in too close
-// (a tight cluster maxing the scale). Falls back to frameToFit if the group is
-// empty or somehow un-framable.
+// frameToGroup makes a freshly-revealed group of nodes the hero: the camera
+// flies to centre them, zoomed so they sit in the middle of the canvas with the
+// surrounding realities still visible (FIT_GROUP_MARGIN). FIT_GROUP_MIN_RADIUS
+// floors the framing so a one-to-three-node reveal settles at a steady,
+// moderate zoom rather than diving all the way in.
 function frameToGroup(ids) {
   const group = ids.map((id) => nodes.get(id)).filter(Boolean);
-  if (!group.length) { frameToFit(); return; }
-  const fit = fitView(group, view, canvas.clientWidth, canvas.clientHeight, FIT_GROUP_MARGIN, FIT_GROUP_MIN_SPAN);
-  viewAnim = {
-    t0: performance.now(),
-    dur: 600,
-    from: { scale: view.scale, ox: view.ox, oy: view.oy },
-    to: fit,
-  };
+  const fit = frameSphere(group, canvas.clientWidth, canvas.clientHeight, FIT_GROUP_MARGIN, FIT_GROUP_MIN_RADIUS);
+  if (!fit) return;
+  flyTo({ target: fit.target, dist: fit.dist });
 }
-// frameToNode smoothly pans the camera so a single node sits at the canvas
-// centre, keeping the current zoom and rotation. Used when a move changes the
-// current location without revealing new nodes — stepping back, or travelling to
-// an already-seen node — so the view always follows where you are, however you
-// got there, without the jarring rezoom a full re-fit would cause.
+// frameToNode flies the focus onto a single node, keeping the current zoom and
+// angle. Used for a move that changes location without revealing new nodes, for
+// selecting a node, and for "locate me".
 function frameToNode(id) {
-  const n = nodes.get(id);
-  if (!n) return;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  const pan = panToScreen(n, view, w, h, w / 2, h / 2);
-  viewAnim = {
-    t0: performance.now(),
-    dur: 600,
-    from: { scale: view.scale, ox: view.ox, oy: view.oy },
-    to: { scale: view.scale, ox: pan.ox, oy: pan.oy },
-  };
+  if (!nodes.has(id)) return;
+  flyTo({ nodeId: id });
+}
+// locateCurrent re-centres on where you are — the "find me" action (C key and
+// the locate button), however lost in a huge map you've got.
+function locateCurrent() {
+  const cur = state && state.session ? state.session.Location : null;
+  if (cur) frameToNode(cur);
+}
+// selectNode picks a node: the camera focuses it and the inspector describes it
+// (hover still takes priority). null clears the selection.
+function selectNode(id) {
+  selectedId = id && nodes.has(id) ? id : null;
+  if (selectedId) frameToNode(selectedId);
+  updatePreview();
+  renderInspector();
+}
+// travelToSelected travels to the selected node when ordinary travel can reach
+// it; otherwise it gives the blocked cue (the inspector already says why).
+function travelToSelected() {
+  const cur = state && state.session ? state.session.Location : null;
+  const n = selectedId ? nodes.get(selectedId) : null;
+  if (!n || n.id === cur) return;
+  if (n.reachable) runMove("travel " + n.id);
+  else playSound("blocked");
 }
 let logCount = 0;
 // Mirrors stateDTO.Dirty: true when the session has unsaved mutations. Drives
@@ -312,6 +346,19 @@ function apply(s) {
   // start from an empty cache, hadNodes === false) so the deliberate boot framing
   // stands rather than being overridden.
   const locChanged = !prev || prev.Location !== s.session.Location;
+  // Drop a selection that no longer exists (a reset map) or that you have just
+  // arrived at, so the inspector goes back to describing where you are.
+  if (selectedId && (!nodes.has(selectedId) || selectedId === s.session.Location)) {
+    selectedId = null;
+    updatePreview();
+    renderInspector();
+  }
+  // The first population (boot, or after a reset map) snaps straight to a frame
+  // of the whole map at the current angle rather than flying in from nowhere.
+  if (!hadNodes && nodes.size) {
+    const fit = fitAllGoal();
+    if (fit.target) { camAnim = null; cam.target = fit.target; cam.dist = fit.dist; }
+  }
   if (hadNodes) {
     if (added.length) frameToGroup(added);
     else if (locChanged) frameToNode(s.session.Location);
@@ -499,9 +546,10 @@ function nodeInfo(n) {
 function updatePreview() {
   const sess = state && state.session;
   const cur = sess && sess.Location;
-  const node = hoveredId ? nodes.get(hoveredId) : null;
-  if (cur && node && node.reachable && hoveredId !== cur) {
-    previewPath = physicalRoute(cur, hoveredId, edges);
+  const focusId = hoveredId || selectedId;
+  const node = focusId ? nodes.get(focusId) : null;
+  if (cur && node && node.reachable && focusId !== cur) {
+    previewPath = physicalRoute(cur, focusId, edges);
     previewTotals = previewPath ? routeTotals(previewPath) : null;
   } else {
     previewPath = null;
@@ -520,7 +568,7 @@ function renderInspector() {
   if (!inspectorEl) return;
   const sess = state && state.session;
   const curId = sess && sess.Location;
-  const targetId = hoveredId || curId;
+  const targetId = hoveredId || selectedId || curId;
   const node = targetId ? nodes.get(targetId) : null;
   const info = node && node.info;
   if (!info) { inspectorEl.innerHTML = ""; return; }
@@ -528,7 +576,10 @@ function renderInspector() {
   if (info.id === curId) {
     status = '<span class="insp-status here">you are here</span>';
   } else if (info.reachable) {
-    status = '<span class="insp-status go">click to travel</span>';
+    // Hovering a node that isn't selected yet: a click selects it. The selected
+    // node itself travels on double-click or Enter.
+    const hint = info.id === selectedId ? "double-click or Enter to travel" : "click to select · double-click to travel";
+    status = `<span class="insp-status go">${hint}</span>`;
     // Surface the previewed route's totals: hop count, summed travel cost, and
     // distance in km — the same figures the CLI `route` command reports.
     if (previewTotals) {
@@ -622,27 +673,98 @@ function tick() {
     n.vx *= 0.86; n.vy *= 0.86; n.vz *= 0.86;
     n.x += n.vx; n.y += n.vy; n.z += n.vz;
   }
-  // Advance the camera auto-framing tween (set by frameToFit), easing scale and
-  // pan toward the fit target with an ease-in-out; cleared once it completes.
-  if (viewAnim) {
-    const p = Math.min(1, (performance.now() - viewAnim.t0) / viewAnim.dur);
-    const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-    view.scale = viewAnim.from.scale + (viewAnim.to.scale - viewAnim.from.scale) * e;
-    view.ox = viewAnim.from.ox + (viewAnim.to.ox - viewAnim.from.ox) * e;
-    view.oy = viewAnim.from.oy + (viewAnim.to.oy - viewAnim.from.oy) * e;
-    if (p >= 1) viewAnim = null;
-  }
+  stepCamera();
   draw();
   requestAnimationFrame(tick);
 }
 
-// toScreen is a thin wrapper over the pure project() maths in logic.js, binding
-// it to the live view and the current canvas size. It passes the CSS-pixel size
-// (clientWidth/clientHeight), not the device-pixel backing store, because draw()
-// applies a devicePixelRatio transform to the context — so centring on
-// clientWidth/2 lands the origin in the middle of the canvas on HiDPI screens
-// too. Labels are drawn at the projected point, so they stay upright.
-function toScreen(n) { return project(n, view, canvas.clientWidth, canvas.clientHeight); }
+// ── Camera motion ───────────────────────────────────────────────────────────
+// Keyboard flight, galaxy-map style: held keys set a desired velocity for the
+// focus point and the camera eases toward it (and glides to a stop on release),
+// so movement has a little inertia instead of stepping. Speeds are fractions of
+// the camera distance per second, so the same key covers the same share of the
+// screen at every zoom. Shift triples everything.
+//
+//   W/S or ↑/↓   move the focus forward/back across the map
+//   A/D or ←/→   move it left/right
+//   R/F          rise toward base reality / sink into deeper realities
+//   Q/E          turn the heading
+//   Z/X          tilt toward top-down / toward the ladder
+//   + / -        zoom in / out
+const keysDown = new Set();
+const KEY_PAN_SPEED = 0.9;    // × dist per second
+const KEY_TURN_SPEED = 1.6;   // radians per second
+const KEY_ZOOM_SPEED = 1.6;   // log-distance per second
+const KEY_EASE = 10;          // velocity response (per second)
+const camVel = { forward: 0, strafe: 0, rise: 0, yaw: 0, pitch: 0 };
+let lastFrame = performance.now();
+
+function axisKeys(pos, neg) {
+  return (pos.some((k) => keysDown.has(k)) ? 1 : 0) - (neg.some((k) => keysDown.has(k)) ? 1 : 0);
+}
+
+function stepCamera() {
+  const now = performance.now();
+  // Clamp dt so a backgrounded tab doesn't come back and fling the camera.
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const boost = keysDown.has("ShiftLeft") || keysDown.has("ShiftRight") ? 3 : 1;
+  const want = {
+    forward: axisKeys(["KeyW", "ArrowUp"], ["KeyS", "ArrowDown"]),
+    strafe: axisKeys(["KeyD", "ArrowRight"], ["KeyA", "ArrowLeft"]),
+    rise: axisKeys(["KeyR", "PageUp"], ["KeyF", "PageDown"]),
+    yaw: axisKeys(["KeyE"], ["KeyQ"]),
+    pitch: axisKeys(["KeyZ"], ["KeyX"]),
+  };
+  const ease = 1 - Math.exp(-KEY_EASE * dt);
+  let moving = false;
+  for (const k of Object.keys(camVel)) {
+    camVel[k] += (want[k] * boost - camVel[k]) * ease;
+    if (Math.abs(camVel[k]) < 1e-3 && !want[k]) camVel[k] = 0;
+    if (camVel[k]) moving = true;
+  }
+  if (moving) {
+    camAnim = null; // flying by hand overrides any automatic flight
+    const amount = KEY_PAN_SPEED * cam.dist * dt;
+    let next = moveFocus(cam, camVel.forward, camVel.strafe, camVel.rise, amount);
+    next = { ...next, yaw: next.yaw + camVel.yaw * KEY_TURN_SPEED * dt, pitch: clampPitch(next.pitch + camVel.pitch * KEY_TURN_SPEED * dt) };
+    setCam(next);
+    if (camVel.yaw || camVel.pitch) clearActiveView();
+  }
+  const zoomKeys = axisKeys(["Minus", "NumpadSubtract"], ["Equal", "NumpadAdd"]);
+  if (zoomKeys) {
+    zoomPending += zoomKeys * KEY_ZOOM_SPEED * boost * dt;
+    zoomAnchor = null; // keyboard zoom homes on the focus point
+  }
+  // Bleed off pending zoom over a few frames for a smooth glide.
+  if (zoomPending) {
+    camAnim = null;
+    const step = Math.abs(zoomPending) < 1e-4 ? zoomPending : zoomPending * (1 - Math.exp(-14 * dt));
+    zoomPending -= step;
+    const a = zoomAnchor || { x: w / 2, y: h / 2 };
+    setCam(zoomCamera(cam, Math.exp(step), a.x, a.y, w, h));
+  }
+  stepCamAnim();
+}
+
+// toScreen projects a world point with the live camera and the canvas's CSS-pixel
+// size (draw() applies the devicePixelRatio transform, so CSS px are what the
+// context draws in). Returns {x, y, depth, k, visible}; see project in logic.js.
+function toScreen(n) { return project(n, cam, canvas.clientWidth, canvas.clientHeight); }
+// screenOf is toScreen with a fallback to the canvas centre for a point behind
+// the camera, for effects that just need somewhere sensible to originate.
+function screenOf(n) {
+  const p = n ? toScreen(n) : null;
+  return p && p.visible ? p : { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+}
+// fxScale is the on-screen size of one world unit at the focus, clamped, used to
+// size the transition effects so they read at any zoom without swamping the
+// screen when zoomed right in.
+function fxScale() {
+  const k = focalLength(canvas.clientHeight) / cam.dist;
+  return Math.min(4, Math.max(0.25, k));
+}
 
 // ── Transition animation ─────────────────────────────────────────────────────
 // detectTransition (logic.js) diffs a reality axis between snapshots; when it
@@ -1141,6 +1263,23 @@ renderLabels();
 // floor (1.5) so the "you are here" marker (plus its green glow, drawn at
 // r + 10) stays easy to spot even pulled right out over an enormous graph.
 const CUR_MIN_RADIUS = 8;
+// NODE_MAX_RADIUS caps a dot zoomed right in on, so one node never fills the view.
+const NODE_MAX_RADIUS = 36;
+// Labels are the costliest thing on the canvas and the first thing to turn a
+// big map into noise, so only the LABEL_BUDGET nearest nodes drawn at least
+// LABEL_MIN_RADIUS px across get one. The current, selected and hovered nodes
+// are always labelled. Zooming in brings more labels in as dots grow.
+const LABEL_BUDGET = 160;
+const LABEL_MIN_RADIUS = 3;
+// CULL_MARGIN keeps nodes just off the canvas edge in the frame so their halos
+// and labels don't pop as they slide on screen.
+const CULL_MARGIN = 60;
+
+// nodeRadius sizes a node's dot from its projected scale (k, px per world unit).
+function nodeRadius(isCur, p) {
+  const r = Math.max((isCur ? 9 : 6) * p.k, isCur ? CUR_MIN_RADIUS : 1.5);
+  return Math.min(r, NODE_MAX_RADIUS);
+}
 
 // drawRealityShells paints the nested reality shells (realityShells in logic.js)
 // as faint circles behind the graph, so the map's Tegmark nesting reads at rest:
@@ -1149,56 +1288,38 @@ const CUR_MIN_RADIUS = 8;
 // dashed ring. The quantum branch (Level III) has no shell — its nodes stay
 // tinted.
 //
-// The shells are computed directly in *screen space*: every node is projected
-// first (toScreen), and realityShells is handed those projected points so it
-// measures each ring's centre/radius from where the nodes actually land on the
-// canvas. This makes containment hold by construction at any zoom or rotation —
-// a ring encloses the exact screen positions of its members, so a node can never
-// project outside its shell (the failure of the old world-space ring, which was a
-// flat circle at one averaged depth that perspective could tip an off-depth node
-// out of). encloseChildren still runs inside realityShells, now in screen space,
-// so the Tegmark nesting holds on screen too. Shells arrive outermost-first, so
-// painting in order lays the big faint math shell behind the nested ones.
+// The shells are computed in *screen space* from the nodes' projected positions
+// (cached on each node by draw()), so a ring encloses the exact screen positions
+// of its members at any zoom or rotation. Nodes behind the camera have no screen
+// position and are left out. Shells arrive outermost-first, so painting in order
+// lays the big faint math shell behind the nested ones.
 function drawRealityShells() {
   if (!graphNodes.length) return;
-  const cur = state && state.session ? state.session.Location : null;
-  // Project every node up front to its live (force-settled) screen position,
-  // falling back to its deterministic home for one not yet seeded, and track the
-  // largest on-screen node-dot radius (matching the dot sizing in draw()). The
-  // rings are then padded by that so a node's whole disc — not just its centre —
-  // stays inside its shell. Adding one constant to every shell radius preserves
-  // the nesting encloseChildren guarantees, since it grows parent and child alike.
-  const screen = new Map();
+  const visible = [];
   let maxDot = 0;
   for (const n of graphNodes) {
     const live = nodes.get(n.ID);
-    let world;
-    if (live) {
-      world = { x: live.x, y: live.y, z: live.z };
-    } else {
-      const home = layoutTarget(n);
-      world = { x: home.x, y: home.y, z: layerZ(n.Depth) };
-    }
-    const p = toScreen(world);
-    screen.set(n.ID, p);
-    const isCur = n.ID === cur;
-    const dot = Math.max((isCur ? 9 : 6) * view.scale * p.persp, isCur ? CUR_MIN_RADIUS : 1.5);
-    if (dot > maxDot) maxDot = dot;
+    if (!live || !live.p || !live.p.visible) continue;
+    visible.push(n);
+    if (live.r > maxDot) maxDot = live.r;
   }
+  if (!visible.length) return;
   const screenPos = (n) => {
-    const p = screen.get(n.ID);
-    return p ? { x: p.x, y: p.y, z: p.depth } : { x: 0, y: 0, z: 0 };
+    const p = nodes.get(n.ID).p;
+    return { x: p.x, y: p.y, z: p.depth };
   };
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   ctx.save();
   ctx.textAlign = "center";
-  const shells = realityShells(graphNodes, screenPos);
+  ctx.font = "11px ui-monospace, monospace";
+  const shells = realityShells(visible, screenPos);
   for (const s of shells) {
     const st = shellStyle(s.kind);
-    // s.cx/s.cy/s.radius are already screen-space; pad by the node-dot size so the
-    // disc stays inside. No per-shell perspective scale — that is baked into the
-    // projected points the shell was measured from.
+    // Pad by the largest dot so a node's whole disc stays inside its ring.
     const r = s.radius + maxDot;
     if (!(r > 0)) continue;
+    // Skip rings wholly off the canvas.
+    if (s.cx + r < 0 || s.cx - r > w || s.cy + r < 0 || s.cy - r > h) continue;
     ctx.beginPath();
     ctx.arc(s.cx, s.cy, r, 0, Math.PI * 2);
     if (st.fill > 0) {
@@ -1209,12 +1330,10 @@ function drawRealityShells() {
     ctx.strokeStyle = `rgba(${st.rgb},${st.line})`;
     ctx.setLineDash(st.dash);
     ctx.stroke();
-    // Label the shell with the reality version it denotes (its universe / maths /
-    // timeline name), sitting just outside the ring at its top. Nested shells have
-    // strictly smaller radii, so their labels stack clear of one another there.
+    // Label the shell with the reality version it denotes, just outside the ring
+    // at its top. Nested shells have smaller radii, so their labels stack clear.
     if (s.label) {
       ctx.setLineDash([]);
-      ctx.font = `${11 * Math.max(view.scale, 0.7)}px ui-monospace, monospace`;
       ctx.fillStyle = `rgba(${st.rgb},0.85)`;
       ctx.fillText(abbreviateLabel(s.label, 22), s.cx, s.cy - r - 4);
     }
@@ -1223,63 +1342,149 @@ function drawRealityShells() {
   ctx.setLineDash([]);
 }
 
-// PIVOT_HIT_R is the screen-space radius (px) within which a mousedown grabs the
-// pivot crosshair to reposition it, rather than starting a pan.
-const PIVOT_HIT_R = 16;
-
-// syncPivotToCurrent keeps an un-pinned pivot on the current location so a
-// Shift+drag orbit spins about "you are here" by default. Once the user drags
-// the crosshair (pivotPinned), the pivot stays wherever they put it.
-function syncPivotToCurrent(curId) {
-  if (pivotPinned) return;
-  const node = curId ? nodes.get(curId) : null;
-  if (node) { pivot.x = node.x; pivot.y = node.y; pivot.z = node.z; }
+// strokeWorldSegment draws a world-space line clipped to the near plane, so a
+// line that runs behind the camera still draws its visible part.
+function worldSegment(a, b, axes, w, h) {
+  const seg = clipSegment(toCamera(a, cam, axes), toCamera(b, cam, axes));
+  if (!seg) return;
+  const pa = projectCameraPoint(seg[0], w, h), pb = projectCameraPoint(seg[1], w, h);
+  ctx.moveTo(pa.x, pa.y);
+  ctx.lineTo(pb.x, pb.y);
 }
 
-// pivotAt reports whether screen point (sx, sy) is close enough to the pivot
-// crosshair to grab it (within PIVOT_HIT_R px of its projected centre).
-function pivotAt(sx, sy) {
-  const p = toScreen(pivot);
-  return Math.hypot(sx - p.x, sy - p.y) <= PIVOT_HIT_R;
-}
-
-// drawPivot renders the rotation pivot as a gapped crosshair reticle with a ring.
-// It sits over the current-location dot by default, so it's drawn larger than the
-// node halo, with a light stroke over a dark backing to stay legible against both
-// the green node and the dark background. It reads brighter once pinned (a fixed
-// user-chosen point) than while it follows the current location.
-function drawPivot() {
-  const p = toScreen(pivot);
-  const ring = 13;   // reticle ring radius — wider than the current-node halo (r+10)
-  const arm = 20;    // outer reach of each crosshair arm
-  const gap = 6;     // inner gap so the point/node underneath stays visible
-  const draw = () => {
+// drawGrid paints a faint reference grid on the plane through the focus point
+// (the x/y "ground" at the focus's depth layer), the galaxy-map trick that makes
+// panning and tilting legible even over empty space. The cell size is a power of
+// ten scaled to the zoom (gridSpacing), and lines are snapped to multiples of it
+// so the grid stays fixed to the world and slides past as you move. Every tenth
+// line is brighter, so a change of scale reads as the grid re-subdividing.
+function drawGrid(axes, w, h) {
+  const s = gridSpacing(cam.dist);
+  const n = Math.min(60, Math.ceil((cam.dist * 1.4) / s));
+  const t = cam.target;
+  const ix0 = Math.round(t.x / s), iy0 = Math.round(t.y / s);
+  const z = t.z;
+  const lo = -n, hi = n;
+  ctx.save();
+  ctx.lineWidth = 1;
+  for (const major of [false, true]) {
     ctx.beginPath();
-    ctx.moveTo(p.x - arm, p.y); ctx.lineTo(p.x - gap, p.y);
-    ctx.moveTo(p.x + gap, p.y); ctx.lineTo(p.x + arm, p.y);
-    ctx.moveTo(p.x, p.y - arm); ctx.lineTo(p.x, p.y - gap);
-    ctx.moveTo(p.x, p.y + gap); ctx.lineTo(p.x, p.y + arm);
+    for (let i = lo; i <= hi; i++) {
+      const ix = ix0 + i, iy = iy0 + i;
+      if ((ix % 10 === 0) === major) {
+        const x = ix * s;
+        worldSegment({ x, y: (iy0 + lo) * s, z }, { x, y: (iy0 + hi) * s, z }, axes, w, h);
+      }
+      if ((iy % 10 === 0) === major) {
+        const y = iy * s;
+        worldSegment({ x: (ix0 + lo) * s, y, z }, { x: (ix0 + hi) * s, y, z }, axes, w, h);
+      }
+    }
+    ctx.strokeStyle = themeColors.dim;
+    ctx.globalAlpha = major ? 0.16 : 0.07;
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// drawStalks drops a line from each highlighted node (current, selected,
+// hovered) to the grid plane, with a small foot mark, so you can read how far
+// above or below the focus layer a node sits — the depth cue a flat projection
+// otherwise hides.
+function drawStalks(ids, axes, w, h) {
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = themeColors.dim;
+  ctx.globalAlpha = 0.55;
+  ctx.setLineDash([3, 3]);
+  for (const id of ids) {
+    const n = id ? nodes.get(id) : null;
+    if (!n || !n.p || !n.p.visible) continue;
+    const foot = { x: n.x, y: n.y, z: cam.target.z };
     ctx.beginPath();
-    ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
+    worldSegment(n, foot, axes, w, h);
+    ctx.stroke();
+    const fp = project(foot, cam, w, h, axes);
+    if (fp.visible) {
+      ctx.beginPath();
+      ctx.arc(fp.x, fp.y, 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+// drawFocusReticle marks the focus point — what the camera orbits and zooms
+// about — as a small gapped crosshair at the canvas centre.
+function drawFocusReticle(w, h) {
+  const x = w / 2, y = h / 2, arm = 9, gap = 3;
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  const stroke = () => {
+    ctx.beginPath();
+    ctx.moveTo(x - arm, y); ctx.lineTo(x - gap, y);
+    ctx.moveTo(x + gap, y); ctx.lineTo(x + arm, y);
+    ctx.moveTo(x, y - arm); ctx.lineTo(x, y - gap);
+    ctx.moveTo(x, y + gap); ctx.lineTo(x, y + arm);
     ctx.stroke();
   };
-  ctx.save();
-  ctx.globalAlpha = pivotPinned ? 1 : 0.75;
-  // Dark backing for contrast against the light nodes/shells.
-  ctx.strokeStyle = "rgba(0,0,0,0.65)";
-  ctx.lineWidth = 3.5;
-  draw();
-  // Bright foreground line.
+  ctx.strokeStyle = "rgba(0,0,0,0.6)";
+  ctx.lineWidth = 3;
+  stroke();
   ctx.strokeStyle = themeColors.ink;
-  ctx.lineWidth = 1.5;
-  draw();
+  ctx.lineWidth = 1.2;
+  stroke();
+  ctx.restore();
+}
+
+// youMarker is where the off-screen "you are here" arrow was last drawn (null
+// when the current location is on screen); a click on it re-centres on you.
+let youMarker = null;
+const YOU_MARKER_HIT_R = 18;
+
+// drawYouAreHere pins a green arrow to the canvas edge pointing toward the
+// current location whenever it is off screen or behind the camera, so on a big
+// map you always know which way home is. Click it (or press C) to fly back.
+function drawYouAreHere(cur, axes, w, h) {
+  youMarker = null;
+  const n = cur ? nodes.get(cur) : null;
+  if (!n || !n.p) return;
+  const pad = 26;
+  const onScreen = n.p.visible && n.p.x >= 0 && n.p.x <= w && n.p.y >= 0 && n.p.y <= h;
+  if (onScreen) return;
+  let dx, dy;
+  if (n.p.visible) { dx = n.p.x - w / 2; dy = n.p.y - h / 2; }
+  else { const c = toCamera(n, cam, axes); dx = c.x; dy = c.y; }
+  const m = edgeIndicator(dx, dy, w, h, pad);
+  if (!m) return;
+  youMarker = m;
+  ctx.save();
+  ctx.translate(m.x, m.y);
+  ctx.fillStyle = "rgba(87,226,165,0.18)";
+  ctx.beginPath();
+  ctx.arc(0, 0, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.rotate(m.angle);
+  ctx.fillStyle = themeColors.good;
+  ctx.beginPath();
+  ctx.moveTo(11, 0);
+  ctx.lineTo(-5, -7);
+  ctx.lineTo(-1, 0);
+  ctx.lineTo(-5, 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle = themeColors.good;
+  ctx.font = "11px ui-monospace, monospace";
+  ctx.textAlign = m.x > w / 2 ? "right" : "left";
+  ctx.fillText("you", m.x + (m.x > w / 2 ? -20 : 20), m.y + 4);
   ctx.restore();
 }
 
 function draw() {
   const dpr = window.devicePixelRatio || 1;
-  if (canvas.width !== canvas.clientWidth * dpr) {
+  if (canvas.width !== canvas.clientWidth * dpr || canvas.height !== canvas.clientHeight * dpr) {
     canvas.width = canvas.clientWidth * dpr;
     canvas.height = canvas.clientHeight * dpr;
   }
@@ -1287,105 +1492,124 @@ function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   // Screen shake: a costly transition rattles the whole scene (triggerShake).
   // Applied as a decaying translate after the clear, so every layer — shells,
-  // edges, nodes, effects, and the pivot — shudders together and settles.
+  // edges, nodes, effects — shudders together and settles.
   const sh = shakeOffset();
   if (sh) ctx.translate(sh.x, sh.y);
   const cur = state && state.session ? state.session.Location : null;
-  syncPivotToCurrent(cur);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const axes = cameraAxes(cam);
 
-  // Reality shells first, so the nested Tegmark-level circles sit behind the
+  // Project every node exactly once per frame and cache the result (p, r,
+  // onScreen) on the node: shells, edges, labels and hit-testing all read it, so
+  // a large map costs one projection per node rather than one per use.
+  for (const n of nodes.values()) {
+    const p = project(n, cam, w, h, axes);
+    n.p = p;
+    n.r = p.visible ? nodeRadius(n.id === cur, p) : 0;
+    n.onScreen = p.visible &&
+      p.x > -CULL_MARGIN && p.x < w + CULL_MARGIN && p.y > -CULL_MARGIN && p.y < h + CULL_MARGIN;
+  }
+
+  drawGrid(axes, w, h);
+  // Reality shells next, so the nested Tegmark-level circles sit behind the
   // edges and nodes as faint context rather than over them.
   drawRealityShells();
 
+  // Edges, batched: each mode has its own hue + dash, and cost owns the heft
+  // (edgeWeight: log-scaled width and opacity), so edges sharing a mode and cost
+  // draw identically. Grouping them into one path per style turns thousands of
+  // stroke calls into a handful. Edges with an end behind the camera, or with
+  // both ends off the same side of the canvas, are culled.
+  const batches = new Map();
   for (const e of edges) {
     const a = nodes.get(e.From), b = nodes.get(e.To);
-    if (!a || !b) continue;
-    const pa = toScreen(a), pb = toScreen(b);
-    // Each mode has its own hue + dash: solid blue for ordinary travel, a
-    // distinct dashed colour for every reality transition. Cost owns the heft:
-    // edgeWeight maps EdgeSnapshot.Cost to a width and opacity (log-scaled), so
-    // expensive exotic jumps read as thick, solid lines and cheap steps as thin,
-    // faint ones — the same cost the hover preview labels, now legible at rest.
-    const st = modeStyle(e.Mode);
-    const w = edgeWeight(e.Cost);
-    ctx.lineWidth = w.width;
-    ctx.strokeStyle = `rgba(${st.rgb},${w.alpha})`;
+    if (!a || !b || !a.p.visible || !b.p.visible) continue;
+    const pa = a.p, pb = b.p;
+    if ((pa.x < 0 && pb.x < 0) || (pa.x > w && pb.x > w) || (pa.y < 0 && pb.y < 0) || (pa.y > h && pb.y > h)) continue;
+    const key = e.Mode + "|" + e.Cost;
+    let batch = batches.get(key);
+    if (!batch) { batch = { mode: e.Mode, cost: e.Cost, segs: [] }; batches.set(key, batch); }
+    batch.segs.push(pa, pb);
+  }
+  for (const batch of batches.values()) {
+    const st = modeStyle(batch.mode);
+    const wt = edgeWeight(batch.cost);
+    ctx.lineWidth = wt.width;
+    ctx.strokeStyle = `rgba(${st.rgb},${wt.alpha})`;
     ctx.setLineDash(st.dash);
     ctx.beginPath();
-    ctx.moveTo(pa.x, pa.y);
-    ctx.lineTo(pb.x, pb.y);
+    for (let i = 0; i < batch.segs.length; i += 2) {
+      ctx.moveTo(batch.segs[i].x, batch.segs[i].y);
+      ctx.lineTo(batch.segs[i + 1].x, batch.segs[i + 1].y);
+    }
     ctx.stroke();
   }
   ctx.setLineDash([]);
 
-  // Route preview: while a reachable node is hovered, trace the physical path a
-  // click would travel over the base edges — brighter, thicker solid segments in
-  // the current-location green — and label each hop with its cost, so the map
-  // answers "how far, and at what price?" before you commit. Drawn under the
+  // Route preview: while a reachable node is hovered (or selected), trace the
+  // physical path a travel would take — brighter, thicker solid segments in the
+  // current-location green — and label each hop with its cost. Drawn under the
   // nodes so they stay legible on top; the totals go in the inspector.
   if (previewPath && previewPath.length) {
     ctx.save();
     ctx.setLineDash([]);
     ctx.lineWidth = 2.5;
-    // The same green the current-location halo uses, so the route reads as "your"
-    // path rather than another mode's edge colour.
     ctx.strokeStyle = "rgba(87,226,165,0.9)";
-    for (const e of previewPath) {
-      const a = nodes.get(e.From), b = nodes.get(e.To);
-      if (!a || !b) continue;
-      const pa = toScreen(a), pb = toScreen(b);
-      ctx.beginPath();
-      ctx.moveTo(pa.x, pa.y);
-      ctx.lineTo(pb.x, pb.y);
-      ctx.stroke();
-    }
     ctx.fillStyle = themeColors.good;
     ctx.font = "11px ui-monospace, monospace";
     ctx.textAlign = "center";
     for (const e of previewPath) {
       const a = nodes.get(e.From), b = nodes.get(e.To);
-      if (!a || !b) continue;
-      const pa = toScreen(a), pb = toScreen(b);
-      ctx.fillText(String(Math.round(e.Cost || 0)), (pa.x + pb.x) / 2, (pa.y + pb.y) / 2 - 4);
+      if (!a || !b || !a.p.visible || !b.p.visible) continue;
+      ctx.beginPath();
+      ctx.moveTo(a.p.x, a.p.y);
+      ctx.lineTo(b.p.x, b.p.y);
+      ctx.stroke();
+      ctx.fillText(String(Math.round(e.Cost || 0)), (a.p.x + b.p.x) / 2, (a.p.y + b.p.y) / 2 - 4);
     }
-    ctx.textAlign = "left";
     ctx.restore();
   }
 
-  // Project every node, then paint far-to-near so nearer nodes overlap farther
-  // ones — the depth cue that sells the 3D rotation. The current location is
-  // forced to the very end so it always paints on top: on an enormous map a
-  // nearer node could otherwise cover it, and you must never lose track of where
-  // you are.
-  const drawn = [...nodes.values()].map((n) => ({ n, p: toScreen(n) }));
+  drawStalks([cur, selectedId, hoveredId], axes, w, h);
+
+  // Paint on-screen nodes far-to-near so nearer nodes overlap farther ones — the
+  // depth cue that sells the 3D rotation. The current location is forced to the
+  // very end so it always paints on top: you must never lose track of where you
+  // are.
+  const drawn = [];
+  for (const n of nodes.values()) if (n.onScreen) drawn.push(n);
   drawn.sort((a, b) => {
-    if (a.n.id === cur) return 1;
-    if (b.n.id === cur) return -1;
+    if (a.id === cur) return 1;
+    if (b.id === cur) return -1;
     return b.p.depth - a.p.depth;
   });
   // Depth range of what's on screen drives the relative fade (see depthAlpha).
   let minDepth = Infinity, maxDepth = -Infinity;
-  for (const { p } of drawn) {
-    if (p.depth < minDepth) minDepth = p.depth;
-    if (p.depth > maxDepth) maxDepth = p.depth;
+  for (const n of drawn) {
+    if (n.p.depth < minDepth) minDepth = n.p.depth;
+    if (n.p.depth > maxDepth) maxDepth = n.p.depth;
   }
-  for (const { n, p } of drawn) {
+  // Label level-of-detail: the nearest LABEL_BUDGET nodes big enough to read,
+  // plus the current, selected and hovered nodes. drawn is far-to-near, so walk
+  // it backwards.
+  const labelled = new Set([cur, selectedId, hoveredId]);
+  for (let i = drawn.length - 1, budget = LABEL_BUDGET; i >= 0 && budget > 0; i--) {
+    if (drawn[i].r >= LABEL_MIN_RADIUS) { labelled.add(drawn[i].id); budget--; }
+  }
+  const now = performance.now();
+  for (const n of drawn) {
+    const p = n.p, r = n.r;
     const isCur = n.id === cur;
-    // Keep a floor on the radius so nodes stay visible (as dots) even when zoomed
-    // right out, instead of shrinking to sub-pixel and vanishing. The current
-    // location gets a much larger floor (CUR_MIN_RADIUS) that never shrinks with
-    // zoom or map size, so however far out you pull an enormous map you can still
-    // find where you are; other nodes keep the small dot floor.
-    const r = Math.max((isCur ? 9 : 6) * view.scale * p.persp, isCur ? CUR_MIN_RADIUS : 1.5);
-    // Fade nodes by depth so a busy map stays readable; the current location
-    // always stays at full opacity so you never lose track of where you are.
-    const nodeAlpha = isCur ? 1 : depthAlpha(p.depth, minDepth, maxDepth);
+    const isSel = n.id === selectedId;
+    // Fade nodes by depth so a busy map stays readable; the current and selected
+    // locations always stay at full opacity.
+    const nodeAlpha = isCur || isSel ? 1 : depthAlpha(p.depth, minDepth, maxDepth);
     ctx.globalAlpha = nodeAlpha;
     // Spawn halo: a faint sphere around a node a reality transition just
     // revealed, fading and swelling over a couple of seconds (spawnHalo) before
     // it clears itself. Drawn behind the node, tinted with the transition colour.
     if (n.spawn) {
-      const halo = spawnHalo(performance.now() - n.spawn);
+      const halo = spawnHalo(now - n.spawn);
       if (halo) {
         ctx.globalAlpha = halo.alpha * nodeAlpha;
         ctx.fillStyle = `rgba(${n.spawnRgb || "255,255,255"},1)`;
@@ -1407,11 +1631,20 @@ function draw() {
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
     ctx.fill();
+    // Selection ring: a bright outline marks the node a click or search picked.
+    if (isSel) {
+      ctx.strokeStyle = themeColors.ink;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (!labelled.has(n.id)) continue;
     ctx.fillStyle = isCur ? themeColors.ink : themeColors.dim;
-    ctx.font = `${12 * Math.max(view.scale * p.persp, 0.7)}px ui-monospace, monospace`;
+    ctx.font = `${Math.round(12 * Math.min(1.5, Math.max(0.85, p.k)))}px ui-monospace, monospace`;
     // Labels grow long fast, so abbreviate them by default; reveal the full name
-    // for the current location and whichever node the pointer is hovering.
-    const showFull = isCur || n.id === hoveredId;
+    // for the current, selected and hovered nodes.
+    const showFull = isCur || isSel || n.id === hoveredId;
     ctx.fillText(showFull ? n.name : abbreviateLabel(n.name), p.x + r + 4, p.y + 4);
     // Depth badge: the nesting-depth number to the left of each nested node, so
     // depth is legible without rotating. Base (depth 0) nodes are left unbadged.
@@ -1425,7 +1658,8 @@ function draw() {
   ctx.globalAlpha = 1;
 
   drawEffects(cur);
-  drawPivot();
+  drawFocusReticle(w, h);
+  drawYouAreHere(cur, axes, w, h);
 }
 
 // drawEffects advances each active transition and hands it to the renderer for
@@ -1437,7 +1671,7 @@ function drawEffects(curId) {
   const now = performance.now();
   const node = curId ? nodes.get(curId) : null;
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  const origin = node ? toScreen(node) : { x: w / 2, y: h / 2 };
+  const origin = screenOf(node);
   for (let i = effects.length - 1; i >= 0; i--) {
     const e = effects[i];
     const t = (now - e.start) / e.duration;
@@ -1515,7 +1749,7 @@ const EFFECT_RENDERERS = {
       ctx.beginPath();
       ctx.strokeStyle = `rgba(${rgb},${(1 - tt) * 0.9})`;
       ctx.lineWidth = 2.5 * (1 - tt) + 0.5;
-      ctx.arc(o.x, o.y, 12 + tt * 130 * view.scale, 0, Math.PI * 2);
+      ctx.arc(o.x, o.y, 12 + tt * 130 * fxScale(), 0, Math.PI * 2);
       ctx.stroke();
     }
   },
@@ -1537,7 +1771,7 @@ const EFFECT_RENDERERS = {
     for (let k = 0; k < 6; k++) {
       const jx = (Math.random() - 0.5) * 26 * fade;
       const jy = (Math.random() - 0.5) * 26 * fade;
-      const r = 10 + t * 120 * view.scale + Math.random() * 22;
+      const r = 10 + t * 120 * fxScale() + Math.random() * 22;
       ctx.beginPath();
       ctx.strokeStyle = `rgba(${rgb},${(0.15 + Math.random() * 0.5) * fade})`;
       ctx.lineWidth = 1 + Math.random() * 2;
@@ -1595,7 +1829,7 @@ const EFFECT_RENDERERS = {
   // settles into a new shape.
   shockwave(t, rgb, o) {
     const fade = 1 - t;
-    const base = 10 + t * 200 * view.scale;
+    const base = 10 + t * 200 * fxScale();
     ctx.strokeStyle = `rgba(${rgb},${0.9 * fade})`;
     ctx.lineWidth = 3 * fade + 0.5;
     ctx.beginPath();
@@ -1612,7 +1846,7 @@ const EFFECT_RENDERERS = {
   // Time shift: a clock hand sweeps a full turn around the origin, tracing a
   // dial as it goes.
   clock(t, rgb, o) {
-    const R = 130 * view.scale;
+    const R = 130 * fxScale();
     const fade = 1 - t;
     ctx.strokeStyle = `rgba(${rgb},${0.35 * fade})`;
     ctx.lineWidth = 1.5;
@@ -1667,7 +1901,7 @@ const EFFECT_RENDERERS = {
       const gather = smooth(Math.max(0, (lt - 0.45) / 0.55));
       const ex = o.x + Math.cos(p.angle) * p.dist * burst;
       const ey = o.y + Math.sin(p.angle) * p.dist * burst;
-      const tgt = p.nodeId && nodes.has(p.nodeId) ? toScreen(nodes.get(p.nodeId)) : o;
+      const tgt = p.nodeId && nodes.has(p.nodeId) ? screenOf(nodes.get(p.nodeId)) : o;
       return {
         x: ex + (tgt.x + p.offX - ex) * gather,
         y: ey + (tgt.y + p.offY - ey) * gather,
@@ -1701,24 +1935,23 @@ const EFFECT_RENDERERS = {
 // ── Interaction ────────────────────────────────────────────────────────────
 
 // nodeAt returns the node under the screen point, matching what the user sees and
-// can act on. Among every node within the hit radius it prefers the nearest
-// *reachable* one (the blue "travel here" nodes), falling back to the nearest node
-// of any kind so unreachable places can still be hovered and inspected. This
-// matters where nodes crowd a single spot — as an auto-generated chain does, since
-// every node in a reality springs to the same layout home — because the old
-// first-in-insertion-order pick often returned the current location (a click on
-// your own node just starts a drag, so it silently "fails to move") or an
-// unreachable node stacked on top (travel refused), even though a reachable node
-// sat right there. "Nearest" is the smallest projected depth — the same
-// front-to-back order draw() paints in — so the pick is the one on top.
+// can act on. It reads the projection draw() cached on each node last frame.
+// Among every node within the hit radius it prefers the nearest *reachable* one
+// (the blue "travel here" nodes), falling back to the nearest node of any kind
+// so unreachable places can still be hovered, inspected and selected. This
+// matters where nodes crowd a single spot, as an auto-generated chain does.
+// "Nearest" is the smallest projected depth — the same front-to-back order
+// draw() paints in — so the pick is the one on top.
 function nodeAt(sx, sy) {
   const cur = state && state.session ? state.session.Location : null;
   let top = null, topDepth = Infinity;
   let reachable = null, reachableDepth = Infinity;
   for (const n of nodes.values()) {
-    const p = toScreen(n);
+    const p = n.p;
+    if (!p || !n.onScreen) continue;
     const dx = sx - p.x, dy = sy - p.y;
-    if (dx * dx + dy * dy > (10 * view.scale + 4) ** 2) continue;
+    const hit = Math.max(n.r + 4, 8);
+    if (dx * dx + dy * dy > hit * hit) continue;
     if (p.depth < topDepth) { topDepth = p.depth; top = n; }
     if (n.reachable && n.id !== cur && p.depth < reachableDepth) {
       reachableDepth = p.depth; reachable = n;
@@ -1727,42 +1960,28 @@ function nodeAt(sx, sy) {
   return reachable || top;
 }
 
+// ── Mouse ────────────────────────────────────────────────────────────────────
+// Galaxy-map controls:
+//   left-drag            orbit about the focus point
+//   right-drag, middle-drag or Shift+drag   pan (grab the map and slide it)
+//   wheel / pinch        zoom toward the cursor
+//   click a node         select it and fly the focus to it
+//   double-click a node  travel there (Enter does the same for the selection)
+// A press only counts as a click if the pointer barely moved, so a drag that
+// starts on a node still orbits or pans instead of selecting.
+const CLICK_SLOP = 4;
 let dragging = null;
 // The node under the pointer, if any. draw() reveals its full (un-abbreviated)
 // label; cleared while dragging and when the pointer leaves the canvas.
 let hoveredId = null;
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("mousedown", (e) => {
-  const hit = nodeAt(e.offsetX, e.offsetY);
-  if (hit && state && hit.id !== state.session.Location) {
-    runMove("travel " + hit.id);
-    return;
-  }
-  // A manual pan/orbit/pivot-move cancels any in-flight auto-framing so the user
-  // always wins.
-  viewAnim = null;
-  // Grabbing the pivot crosshair (within PIVOT_HIT_R) starts a pivot-move drag:
-  // dragging it repositions and pins the rotation centre to a new world point.
-  if (pivotAt(e.offsetX, e.offsetY)) {
-    dragging = { x: e.offsetX, y: e.offsetY, movePivot: true };
-    return;
-  }
-  // A plain drag pans the map; Shift+drag orbits it in 3D about the pivot.
-  dragging = { x: e.offsetX, y: e.offsetY, rotate: e.shiftKey };
-  if (dragging.rotate) {
-    // An orbit leaves both orientation presets behind, so drop the toggle
-    // highlight — it should only be lit while the view matches a preset angle.
-    clearActiveView();
-    // Anchor the orbit on the pivot's current screen position so the crosshair
-    // stays fixed while the scene spins about it.
-    dragging.pivot = pivot;
-    const sp = toScreen(pivot);
-    dragging.x = sp.x;
-    dragging.y = sp.y;
-  }
+  e.preventDefault();
+  // Keyboard flight needs the page, not a text box, to have focus.
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  const pan = e.button === 1 || e.button === 2 || e.shiftKey;
+  dragging = { x0: e.clientX, y0: e.clientY, moved: false, pan, button: e.button };
 });
-// Hint clickability: show a pointer cursor over reachable nodes (the blue
-// "travel here" ones), the default cursor otherwise. Skipped while dragging so
-// panning/rotating keeps its own cursor.
 canvas.addEventListener("mousemove", (e) => {
   if (dragging) {
     if (hoveredId !== null) { hoveredId = null; updatePreview(); renderInspector(); }
@@ -1771,44 +1990,48 @@ canvas.addEventListener("mousemove", (e) => {
   const hit = nodeAt(e.offsetX, e.offsetY);
   const id = hit ? hit.id : null;
   if (id !== hoveredId) { hoveredId = id; updatePreview(); renderInspector(); }
-  // Over the pivot crosshair, hint that it can be grabbed and moved.
-  if (pivotAt(e.offsetX, e.offsetY)) canvas.style.cursor = "move";
-  else canvas.style.cursor = hit && hit.reachable ? "pointer" : "default";
+  const overMarker = youMarker && Math.hypot(e.offsetX - youMarker.x, e.offsetY - youMarker.y) <= YOU_MARKER_HIT_R;
+  canvas.style.cursor = hit || overMarker ? "pointer" : "";
 });
 canvas.addEventListener("mouseleave", () => {
   if (hoveredId !== null) { hoveredId = null; updatePreview(); renderInspector(); }
 });
 window.addEventListener("mousemove", (e) => {
   if (!dragging) return;
-  if (dragging.movePivot) {
-    // Reposition the pivot by unprojecting the cursor onto the view plane through
-    // the origin, then pin it there so it stops following the current location.
-    const rect = canvas.getBoundingClientRect();
-    const p = unproject(e.clientX - rect.left, e.clientY - rect.top, view, canvas.clientWidth, canvas.clientHeight);
-    pivot.x = p.x; pivot.y = p.y; pivot.z = p.z;
-    pivotPinned = true;
-    return;
+  if (!dragging.moved) {
+    if (Math.hypot(e.clientX - dragging.x0, e.clientY - dragging.y0) < CLICK_SLOP) return;
+    dragging.moved = true;
+    camAnim = null; // a manual drag cancels any in-flight automatic flight
+    zoomPending = 0;
+    canvas.classList.add(dragging.pan ? "panning" : "orbiting");
   }
-  if (dragging.rotate) {
-    // Orbit about the pivot: apply the free rotation deltas (horizontal motion
-    // turns yaw, vertical turns pitch), then re-pan so the pivot stays anchored at
-    // its screen position captured at drag start — the map spins about the visible
-    // crosshair, not the canvas centre. The re-pan uses panToScreenOrbit (an
-    // orthographic anchor), not the perspective panToScreen: the latter let the
-    // pivot's perspective factor blow up as the angle swung it toward the focal
-    // plane and threw the map off screen ("flies away when I rotate"). The
-    // orthographic pan is bounded by the on-screen extent, so the orbit stays put.
-    view.rotY += e.movementX * ROTATE_SPEED;
-    view.rotX += e.movementY * ROTATE_SPEED;
-    const pan = panToScreenOrbit(dragging.pivot, view, canvas.clientWidth, canvas.clientHeight, dragging.x, dragging.y);
-    view.ox = pan.ox;
-    view.oy = pan.oy;
+  if (dragging.pan) {
+    setCam(panCamera(cam, e.movementX, e.movementY, canvas.clientHeight));
   } else {
-    view.ox += e.movementX;
-    view.oy += e.movementY;
+    setCam(orbitCamera(cam, e.movementX, e.movementY));
+    clearActiveView();
   }
 });
-window.addEventListener("mouseup", () => { dragging = null; });
+window.addEventListener("mouseup", (e) => {
+  const d = dragging;
+  dragging = null;
+  canvas.classList.remove("panning", "orbiting");
+  if (!d || d.moved || d.button !== 0 || e.target !== canvas) return;
+  // A click: the off-screen "you" arrow re-centres on you; a node selects it;
+  // empty space leaves the selection alone (Esc clears it).
+  if (youMarker && Math.hypot(e.offsetX - youMarker.x, e.offsetY - youMarker.y) <= YOU_MARKER_HIT_R) {
+    locateCurrent();
+    return;
+  }
+  const hit = nodeAt(e.offsetX, e.offsetY);
+  if (hit) selectNode(hit.id);
+});
+canvas.addEventListener("dblclick", (e) => {
+  const hit = nodeAt(e.offsetX, e.offsetY);
+  if (!hit) return;
+  selectNode(hit.id);
+  travelToSelected();
+});
 // Warn before leaving with unsaved mutations, so a branch-heavy session isn't
 // lost to an accidental navigation. Armed only while the server reports dirty.
 window.addEventListener("beforeunload", (e) => {
@@ -1816,21 +2039,100 @@ window.addEventListener("beforeunload", (e) => {
   e.preventDefault();
   e.returnValue = "";
 });
+// Wheel zoom. The delta is used as-is (normalised to pixels) rather than as a
+// fixed step per event, so a trackpad's stream of small deltas zooms smoothly
+// and a mouse wheel's big notches glide (tick() bleeds zoomPending off over a
+// few frames). A trackpad pinch arrives as a ctrl+wheel with small deltas, so it
+// is scaled up to feel direct. The zoom is anchored on the cursor.
+const WHEEL_ZOOM_RATE = 0.0015;   // log-distance per pixel of wheel delta
+const PINCH_ZOOM_RATE = 0.01;
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  viewAnim = null; // manual zoom cancels any in-flight auto-framing
-  const step = e.deltaY < 0 ? 1.1 : 0.9;
-  // clampScale caps zoom-in only — zoom-out is unlimited so a big, sprawling map
-  // can always be pulled right out to fit on screen. Then re-centre the pan on
-  // the pointer so the zoom homes in on whatever is under the cursor, not the
-  // canvas centre. `applied` is the real scale ratio after clamping, so panning
-  // doesn't drift once zoom hits the max.
-  const newScale = clampScale(view.scale * step);
-  const applied = newScale / view.scale;
-  view.ox = zoomOffset(view.ox, e.offsetX, canvas.clientWidth / 2, applied);
-  view.oy = zoomOffset(view.oy, e.offsetY, canvas.clientHeight / 2, applied);
-  view.scale = newScale;
+  let dy = e.deltaY;
+  if (e.deltaMode === 1) dy *= 16;
+  else if (e.deltaMode === 2) dy *= canvas.clientHeight;
+  zoomPending += dy * (e.ctrlKey ? PINCH_ZOOM_RATE : WHEEL_ZOOM_RATE);
+  zoomPending = Math.max(-4, Math.min(4, zoomPending));
+  zoomAnchor = { x: e.offsetX, y: e.offsetY };
 }, { passive: false });
+
+// ── Keyboard ─────────────────────────────────────────────────────────────────
+// Held keys fly the camera (see stepCamera); a few one-shot keys act on the map.
+// Everything is ignored while typing in a text box or with a modifier other
+// than Shift, and while the home confirmation or help dialog owns the keyboard.
+const FLIGHT_KEYS = new Set([
+  "KeyW", "KeyA", "KeyS", "KeyD", "KeyR", "KeyF", "KeyQ", "KeyE", "KeyZ", "KeyX",
+  "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown",
+  "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "ShiftLeft", "ShiftRight",
+]);
+function typingIn(el) {
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+function helpOpen() {
+  const m = document.getElementById("help-modal");
+  return m && !m.classList.contains("hidden");
+}
+window.addEventListener("keydown", (e) => {
+  if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (helpOpen() || (state && state.awaitingHomeConfirm)) return;
+  if (FLIGHT_KEYS.has(e.code)) {
+    keysDown.add(e.code);
+    if (!e.code.startsWith("Shift")) e.preventDefault();
+    return;
+  }
+  switch (e.code) {
+    case "KeyC": e.preventDefault(); locateCurrent(); break;
+    case "Enter": case "NumpadEnter":
+      // Leave Enter alone on a focused button (it presses the button).
+      if (e.target && e.target.tagName === "BUTTON") break;
+      e.preventDefault(); travelToSelected(); break;
+    case "Escape": if (selectedId) { e.preventDefault(); selectNode(null); } break;
+    case "Slash": e.preventDefault(); if (searchInput) { searchInput.focus(); searchInput.select(); } break;
+    case "Period": e.preventDefault(); setFitView(); break;
+  }
+});
+window.addEventListener("keyup", (e) => { keysDown.delete(e.code); });
+// Releasing keys while another window has focus never fires keyup here, so drop
+// everything on blur rather than flying on forever.
+window.addEventListener("blur", () => keysDown.clear());
+
+// ── Search ───────────────────────────────────────────────────────────────────
+// Find a place by name or ID and fly to it (press / to jump to the box). The
+// suggestion list is rebuilt as you type from searchNodes' ranking; Enter
+// selects the best match, focuses the camera on it and hands the keyboard back
+// to the map, so a second Enter travels there.
+const searchInput = document.getElementById("map-search");
+const searchList = document.getElementById("map-search-list");
+if (searchInput) {
+  const refreshSuggestions = () => {
+    if (!searchList) return;
+    const found = searchNodes(nodes.values(), searchInput.value, 12);
+    searchList.innerHTML = found
+      .map((n) => `<option value="${escapeHtml(n.name)}">${escapeHtml(n.id)}</option>`)
+      .join("");
+  };
+  searchInput.addEventListener("input", refreshSuggestions);
+  // Picking a suggestion with the mouse fills the box with that exact name
+  // (firing change, not Enter), so an exact match flies there straight away.
+  searchInput.addEventListener("change", () => {
+    const [best] = searchNodes(nodes.values(), searchInput.value, 1);
+    if (best && best.name.toLowerCase() === searchInput.value.trim().toLowerCase()) {
+      selectNode(best.id);
+      searchInput.blur();
+    }
+  });
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); searchInput.blur(); return; }
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const [best] = searchNodes(nodes.values(), searchInput.value, 1);
+    if (!best) { playSound("blocked"); return; }
+    selectNode(best.id);
+    searchInput.blur();
+  });
+}
 
 // Commands that legitimately don't move the session (they manage the session or
 // map, not the position) are run plainly; everything else goes through runMove so
@@ -1852,6 +2154,7 @@ document.querySelectorAll("button[data-cmd]").forEach((b) => {
 document.getElementById("view-vertical").addEventListener("click", setVerticalView);
 document.getElementById("view-reset").addEventListener("click", setDefaultView);
 document.getElementById("view-fit").addEventListener("click", setFitView);
+document.getElementById("view-locate").addEventListener("click", locateCurrent);
 
 // Reset map: full server-side reset back to the starting realities. Distinct
 // from view-reset (which only moves the camera) — this discards every branch

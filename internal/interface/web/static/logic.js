@@ -821,201 +821,284 @@ export function realityShells(nodes, posOf) {
   return [...math, ...universe, ...timeline].sort((a, b) => a.depth - b.depth);
 }
 
-// project maps a node's world position to screen space. It rotates about the Y
-// (yaw) then X (pitch) axes, then applies a perspective divide so depth reads as
-// size. Pulled out of the canvas so the maths is testable in isolation; app.js's
-// toScreen is a thin wrapper that passes the live view and canvas dimensions.
-export const FOCAL = 900;
+// ── Orbit camera (galaxy-map style navigation) ─────────────────────────────
+//
+// The map is viewed through a free orbit camera, modelled on space-sim galaxy
+// maps: the camera always looks at a *focus point* (cam.target, drawn as the
+// reticle at the canvas centre) from cam.dist away, at a heading (yaw, about the
+// world z axis) and a tilt (pitch). Every interaction moves one of those four
+// things:
+//
+//   - orbit  (left-drag, Q/E, Z/X)   spins yaw/pitch about the focus point
+//   - pan    (right-drag, WASD, R/F) slides the focus point itself
+//   - zoom   (wheel, +/-)            scales dist, anchored under the cursor
+//   - focus  (click a node, search)  flies the focus point onto a node
+//
+// Because pan and keyboard speeds are proportional to dist, one drag or one
+// second of W crosses the same fraction of the screen whether you are zoomed in
+// on a single street or pulled out over thousands of realities, which is what
+// keeps a rapidly-growing map navigable. dist ranges over many orders of
+// magnitude (CAM_MIN_DIST..CAM_MAX_DIST), so zoom is applied multiplicatively.
+//
+// World axes: the layout lives in the x/y plane (the "ground" the keyboard moves
+// across) and z is nesting depth (layerZ), so R/F rise toward base reality and
+// fall into deeper realities. pitch 0 looks straight down the z axis (top-down
+// onto the x/y plane, base reality nearest); pitch -π/2 looks along the plane
+// with depth running down the screen (the Ladder view). Pitch is clamped inside
+// that range so base reality always reads as "up".
+//
+// Camera-space coordinates: x right, y down the screen, z away from the camera.
+// A world point at the focus projects to the canvas centre at depth cam.dist.
 
-export function project(n, view, width, height) {
-  const cy = Math.cos(view.rotY), sy = Math.sin(view.rotY);
-  const cx = Math.cos(view.rotX), sx = Math.sin(view.rotX);
-  const x1 = n.x * cy - n.z * sy;
-  const z1 = n.x * sy + n.z * cy;
-  const y1 = n.y * cx - z1 * sx;
-  const z2 = n.y * sx + z1 * cx;
-  const persp = FOCAL / Math.max(FOCAL + z2, 1);
+export const CAM_FOV = (50 * Math.PI) / 180; // vertical field of view
+export const CAM_NEAR = 1;                   // camera-space depth clip plane
+export const CAM_MIN_DIST = 20;
+export const CAM_MAX_DIST = 5e7;
+export const CAM_PITCH_MIN = -Math.PI / 2 + 0.03; // just short of edge-on
+export const CAM_PITCH_MAX = 0;                    // straight down
+export const ORBIT_SPEED = 0.006;            // radians per dragged pixel
+export const LADDER_VIEW = { yaw: 0, pitch: -1.42 };
+export const ANGLED_VIEW = { yaw: 0.35, pitch: -0.95 };
+
+// focalLength is the projection's focal length in CSS px for a canvas of the
+// given height: a world unit at camera depth z spans focalLength/z pixels.
+export function focalLength(height) {
+  return height / (2 * Math.tan(CAM_FOV / 2));
+}
+
+export function clampDist(d) {
+  if (!Number.isFinite(d)) return CAM_MAX_DIST;
+  return Math.min(CAM_MAX_DIST, Math.max(CAM_MIN_DIST, d));
+}
+
+export function clampPitch(p) {
+  if (!Number.isFinite(p)) return LADDER_VIEW.pitch;
+  return Math.min(CAM_PITCH_MAX, Math.max(CAM_PITCH_MIN, p));
+}
+
+// cameraAxes returns the camera basis in world coordinates: right (screen +x),
+// down (screen +y), forward (into the screen), and ground — the direction on the
+// x/y plane that moves *up* the screen, which is what W/S travel along.
+export function cameraAxes(cam) {
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
   return {
-    x: width / 2 + view.ox + x1 * view.scale * persp,
-    y: height / 2 + view.oy + y1 * view.scale * persp,
-    depth: z2,
-    persp,
+    right: { x: cy, y: sy, z: 0 },
+    down: { x: -sy * cp, y: cy * cp, z: -sp },
+    forward: { x: -sy * sp, y: cy * sp, z: cp },
+    ground: { x: sy, y: -cy, z: 0 },
   };
 }
 
-// ── Camera controls ─────────────────────────────────────────────────────────
-// Rotation is free on both axes: a drag turns yaw (rotY) with horizontal motion
-// and pitch (rotX) with vertical motion, with no limits, so the map can be spun
-// to any orientation the pointer asks for. The drag orbits about the pivot under
-// the cursor (see unproject/panToScreen) rather than the canvas centre.
-// ROTATE_SPEED converts pointer pixels to radians (lower = finer control).
-export const ROTATE_SPEED = 0.006;
+const dot3 = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 
-// clampScale bounds wheel zoom on the way in only. Zooming out is unlimited so
-// a big, sprawling map can always be pulled right out to fit on screen; the
-// ceiling stays so a deep, far-flung reality (e.g. M9/U3/Q2/cons:24, whose
-// centre sits thousands of world units from the origin and whose nodes cluster
-// tightly there) can be zoomed right in on to read and click individual places.
-// Non-positive or non-finite input falls back to a tiny positive epsilon (a
-// degenerate guard against divide-by-zero, not a user-visible limit).
-export const MIN_POSITIVE_SCALE = 1e-9;
-export const MAX_SCALE = 40;
-export function clampScale(scale) {
-  if (!Number.isFinite(scale) || scale <= 0) return MIN_POSITIVE_SCALE;
-  return scale > MAX_SCALE ? MAX_SCALE : scale;
+// toCamera maps a world point into camera space (x right, y down, z depth from
+// the camera). Pass precomputed axes when projecting many points per frame.
+export function toCamera(p, cam, axes = cameraAxes(cam)) {
+  const t = cam.target;
+  const rel = { x: (p.x || 0) - t.x, y: (p.y || 0) - t.y, z: (p.z || 0) - t.z };
+  return {
+    x: dot3(rel, axes.right),
+    y: dot3(rel, axes.down),
+    z: cam.dist + dot3(rel, axes.forward),
+  };
 }
 
-// zoomOffset re-centres the pan so the world point under the cursor stays put
-// while the scale changes — i.e. the wheel zooms toward the pointer instead of
-// the canvas centre. Per axis: `o` is the current pan offset, `cursor` the
-// pointer position and `center` the canvas centre (both CSS px), and `factor` is
-// the scale ratio actually applied (newScale / oldScale, after clamping). It
-// returns the new pan offset. factor === 1 leaves the offset untouched.
-export function zoomOffset(o, cursor, center, factor) {
-  return cursor - center - (cursor - center - o) * factor;
+// project maps a world point to the screen. It returns the screen position, the
+// camera-space depth (used for painter's ordering and the depth fade), k — the
+// on-screen pixels per world unit at that depth, which sizes dots and labels —
+// and visible: false for a point at or behind the near plane, which callers skip
+// (it has no meaningful screen position, so x/y are NaN).
+export function project(p, cam, width, height, axes = cameraAxes(cam)) {
+  const c = toCamera(p, cam, axes);
+  if (!(c.z >= CAM_NEAR)) return { x: NaN, y: NaN, depth: c.z, k: 0, visible: false };
+  const k = focalLength(height) / c.z;
+  return { x: width / 2 + c.x * k, y: height / 2 + c.y * k, depth: c.z, k, visible: true };
 }
 
-// unproject is the inverse of project for points lying on the view plane through
-// the world origin — the plane the camera faces, where the rotated depth z2 is 0
-// and the perspective factor is exactly 1. Given a screen point it returns the
-// world point on that plane, used to find the pivot under the cursor when
-// orbiting. It undoes the pan/scale, then the pitch (rotX) and yaw (rotY)
-// rotations in reverse of project's order.
-export function unproject(sx, sy, view, width, height) {
-  const x1 = (sx - width / 2 - view.ox) / view.scale;
-  const y1 = (sy - height / 2 - view.oy) / view.scale;
-  const cx = Math.cos(view.rotX), sxp = Math.sin(view.rotX);
-  const cy = Math.cos(view.rotY), syp = Math.sin(view.rotY);
-  // Undo the pitch with z2 pinned to 0: inverse-rotate (y1, 0) back to (wy, z1).
-  const wy = y1 * cx;
-  const z1 = -y1 * sxp;
-  // Undo the yaw: inverse-rotate (x1, z1) back to (wx, wz).
-  const wx = x1 * cy + z1 * syp;
-  const wz = -x1 * syp + z1 * cy;
-  return { x: wx, y: wy, z: wz };
+// projectCameraPoint is project() for a point already in camera space (used by
+// the clipped grid/stalk segments). The point must be in front of the near plane.
+export function projectCameraPoint(c, width, height) {
+  const k = focalLength(height) / c.z;
+  return { x: width / 2 + c.x * k, y: height / 2 + c.y * k };
 }
 
-// panToScreen returns the pan offset {ox, oy} that makes world point `p` project
-// to the screen target (tx, ty) under the given rotation/scale. Orbiting uses it
-// to hold the pivot (the point grabbed at drag start) fixed on screen while the
-// rotation changes, so the map spins about the cursor rather than the canvas
-// centre.
-export function panToScreen(p, view, width, height, tx, ty) {
-  const proj = project(p, { ...view, ox: 0, oy: 0 }, width, height);
-  return { ox: tx - proj.x, oy: ty - proj.y };
+// clipSegment clips a camera-space segment against the near plane, returning
+// the visible part as [a, b] or null when it lies wholly behind the camera, so
+// long lines (the grid) can be drawn even when one end swings behind the eye.
+export function clipSegment(a, b, near = CAM_NEAR) {
+  const ina = a.z >= near, inb = b.z >= near;
+  if (ina && inb) return [a, b];
+  if (!ina && !inb) return null;
+  const t = (near - a.z) / (b.z - a.z);
+  const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: near };
+  return ina ? [a, m] : [m, b];
 }
 
-// panToScreenOrbit is panToScreen for the interactive orbit (the shift-drag).
-// It anchors the grabbed pivot *orthographically* — the same rotation as project
-// but with the perspective divide pinned to 1 — instead of through the full
-// perspective projection. This matters because the pivot comes from unproject,
-// which lives on the view plane through the origin where the perspective factor is
-// exactly 1; holding it there under that same assumption keeps the re-pan bounded
-// and continuous. The perspective panToScreen instead lets the pivot's factor blow
-// up as a rotation swings it toward the focal plane (FOCAL + z2 → 0): the pan then
-// scales with that exploding factor and hurls the whole map off screen — the
-// "flies away / swings wildly when I rotate" bug, worst when zoomed out (a deep
-// pivot) at a grazing angle like the Ladder view. The orthographic offset is
-// bounded by the on-screen pixel extent (x1·scale tracks the cursor offset, not
-// the divide), so it can never run away. At the drag's start (rotation unchanged)
-// the pivot's rotated depth is still 0, so this lands it exactly under the cursor,
-// identical to the perspective path; only as the angle changes do they diverge,
-// the pivot drifting sub-pixel under perspective in exchange for never flying off.
-export function panToScreenOrbit(p, view, width, height, tx, ty) {
-  const cy = Math.cos(view.rotY), sy = Math.sin(view.rotY);
-  const cx = Math.cos(view.rotX), sx = Math.sin(view.rotX);
-  const x1 = p.x * cy - p.z * sy;
-  const z1 = p.x * sy + p.z * cy;
-  const y1 = p.y * cx - z1 * sx;
-  return { ox: tx - (width / 2 + x1 * view.scale), oy: ty - (height / 2 + y1 * view.scale) };
+// worldPerPixel is how many world units one screen pixel spans at the focus
+// depth — the conversion behind distance-scaled panning.
+export function worldPerPixel(cam, height) {
+  return cam.dist / focalLength(height);
 }
 
-// fitView computes the scale + pan ({scale, ox, oy}) that frames every node in
-// `nodes` within the canvas at the view's *current* rotation, so a "best fit"
-// button can show as many nodes as possible without changing the viewing angle.
-//
-// It deliberately frames on the *orthographic* rotated coordinates (x1, y1 —
-// before the perspective divide), not the perspective-projected screen points.
-// A big, deep journey pushes some nodes to a large rotated depth (z2); the
-// perspective factor FOCAL/(FOCAL+z2) then blows up (or clamps) for a node at or
-// behind the focal plane, which used to throw a single wild outlier into the
-// bounding box, collapse the scale to its floor, and skew the centre — so the
-// map vanished to a sub-pixel dot parked off-screen. Orthographic extents are
-// bounded and outlier-free, so every node is guaranteed inside the frame.
-//
-// Perspective is then accounted for conservatively: the box half-extents are
-// grown by the largest perspective magnification present among the nodes (near
-// nodes, with z2 < 0, render larger than their orthographic position), so those
-// magnified nodes still fit. The result is centred on the orthographic midpoint,
-// which is where project() also centres at persp≈1. An empty set leaves the map
-// centred at scale 1.
-export const FIT_MARGIN = 0.12;
-// FIT_GROUP_MARGIN frames a single group (the nodes a move just revealed) as the
-// hero: a much larger margin than FIT_MARGIN so the group is centred and sits in
-// the middle ~40% of the canvas rather than filling it, leaving the surrounding
-// old realities visible around the edges for context. Used by frameToGroup.
-export const FIT_GROUP_MARGIN = 0.6;
-// FIT_GROUP_MIN_SPAN is the smallest world-space span frameToGroup frames a
-// revealed group as. A freshly auto-generated cluster is tiny — one node has a
-// zero-size box (which would leave the scale at its default 1, snapping the
-// camera far out from wherever you were zoomed), and a 2–3 node cluster sits
-// within one PHYS_RADIUS (which would pin the scale to MAX_SCALE, zooming in too
-// close). Flooring the box to this span makes such a cluster frame at a steady,
-// moderate zoom instead: zoomed in on the new node(s), but never all the way out
-// or all the way in. Larger groups (a reality reveal) exceed it, so they still
-// fit exactly. Only frameToGroup passes it; the full-map fits use the default 0.
-export const FIT_GROUP_MIN_SPAN = 256;
-export function fitView(nodes, view, width, height, margin = FIT_MARGIN, minSpan = 0) {
-  const arr = [...nodes];
-  if (!arr.length || !(width > 0) || !(height > 0)) {
-    return { scale: 1, ox: 0, oy: 0 };
+// screenToFocusPlane returns the world point under screen (sx, sy) on the plane
+// through the focus point that faces the camera.
+export function screenToFocusPlane(sx, sy, cam, width, height) {
+  const u = worldPerPixel(cam, height);
+  const dx = (sx - width / 2) * u, dy = (sy - height / 2) * u;
+  const { right, down } = cameraAxes(cam);
+  const t = cam.target;
+  return {
+    x: t.x + right.x * dx + down.x * dy,
+    y: t.y + right.y * dx + down.y * dy,
+    z: t.z + right.z * dx + down.z * dy,
+  };
+}
+
+// panCamera drags the map by a screen delta: the focus point moves opposite the
+// pointer in the camera plane, scaled so the content under the pointer tracks
+// it exactly at the focus depth ("grab and drag"), at any zoom.
+export function panCamera(cam, dx, dy, height) {
+  const u = worldPerPixel(cam, height);
+  const { right, down } = cameraAxes(cam);
+  const t = cam.target;
+  return {
+    ...cam,
+    target: {
+      x: t.x - (right.x * dx + down.x * dy) * u,
+      y: t.y - (right.y * dx + down.y * dy) * u,
+      z: t.z - (right.z * dx + down.z * dy) * u,
+    },
+  };
+}
+
+// orbitCamera turns the camera about the focus point by a dragged screen delta:
+// horizontal motion turns the heading (the near side of the map follows the
+// pointer), vertical motion tilts between Ladder (edge-on) and top-down.
+export function orbitCamera(cam, dx, dy, speed = ORBIT_SPEED) {
+  return { ...cam, yaw: cam.yaw + dx * speed, pitch: clampPitch(cam.pitch + dy * speed) };
+}
+
+// zoomCamera scales the camera distance by factor (<1 zooms in), clamped to the
+// dist range, and slides the focus so the world point under the cursor (sx, sy)
+// stays under the cursor — the zoom homes in on whatever you are pointing at.
+export function zoomCamera(cam, factor, sx, sy, width, height) {
+  const dist = clampDist(cam.dist * factor);
+  const applied = dist / cam.dist;
+  const anchor = screenToFocusPlane(sx, sy, cam, width, height);
+  const t = cam.target;
+  return {
+    ...cam,
+    dist,
+    target: {
+      x: t.x + (anchor.x - t.x) * (1 - applied),
+      y: t.y + (anchor.y - t.y) * (1 - applied),
+      z: t.z + (anchor.z - t.z) * (1 - applied),
+    },
+  };
+}
+
+// moveFocus slides the focus point by keyboard intent: forward/strafe across the
+// x/y ground plane relative to the current heading (so W always heads "up the
+// screen"), rise along z (positive rises toward base reality, which sits at
+// lower z). amount is in world units — callers pass speed × dist × dt so key
+// movement is zoom-relative like panning.
+export function moveFocus(cam, forward, strafe, rise, amount) {
+  const { right, ground } = cameraAxes(cam);
+  const t = cam.target;
+  return {
+    ...cam,
+    target: {
+      x: t.x + (ground.x * forward + right.x * strafe) * amount,
+      y: t.y + (ground.y * forward + right.y * strafe) * amount,
+      z: t.z - rise * amount,
+    },
+  };
+}
+
+// frameSphere returns the {target, dist} that fits every point within the view
+// at *any* heading: the focus goes on the points' centroid and the distance is
+// set so their bounding sphere fills the narrower field of view, less margin
+// (the fraction of the screen left empty around it). minRadius floors the
+// sphere so a single node or a tight cluster frames at a steady, moderate zoom
+// instead of diving all the way in. Being view-independent, it can never be
+// thrown by a perspective outlier, and the camera never ends up inside the
+// content. An empty set returns null.
+export const FIT_MARGIN = 0.1;
+export const FIT_GROUP_MARGIN = 0.55;
+export const FIT_GROUP_MIN_RADIUS = 128;
+export function frameSphere(points, width, height, margin = FIT_MARGIN, minRadius = 0) {
+  const arr = [...points];
+  if (!arr.length) return null;
+  let cx = 0, cy = 0, cz = 0;
+  for (const p of arr) { cx += p.x || 0; cy += p.y || 0; cz += p.z || 0; }
+  cx /= arr.length; cy /= arr.length; cz /= arr.length;
+  let r = 0;
+  for (const p of arr) {
+    const d = Math.hypot((p.x || 0) - cx, (p.y || 0) - cy, (p.z || 0) - cz);
+    if (d > r) r = d;
   }
-  const cyaw = Math.cos(view.rotY), syaw = Math.sin(view.rotY);
-  const cpit = Math.cos(view.rotX), spit = Math.sin(view.rotX);
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  let maxPersp = 0;
-  // Also accumulate the perspective-projected offsets so the frame can centre on
-  // where project() actually draws the nodes, not their orthographic midpoint.
-  let sumPX = 0, sumPY = 0;
-  for (const n of arr) {
-    const nx = n.x || 0, ny = n.y || 0, nz = n.z || 0;
-    const x1 = nx * cyaw - nz * syaw;
-    const z1 = nx * syaw + nz * cyaw;
-    const y1 = ny * cpit - z1 * spit;
-    const z2 = ny * spit + z1 * cpit;
-    if (x1 < minX) minX = x1;
-    if (x1 > maxX) maxX = x1;
-    if (y1 < minY) minY = y1;
-    if (y1 > maxY) maxY = y1;
-    const persp = FOCAL / Math.max(FOCAL + z2, 1);
-    if (persp > maxPersp) maxPersp = persp;
-    sumPX += x1 * persp;
-    sumPY += y1 * persp;
+  r = Math.max(r, minRadius, 1);
+  const halfV = CAM_FOV / 2;
+  const aspect = width > 0 && height > 0 ? width / height : 1;
+  const halfH = Math.atan(Math.tan(halfV) * aspect);
+  const half = Math.min(halfV, halfH);
+  const dist = clampDist(r / (Math.sin(half) * Math.max(1 - margin, 0.05)));
+  return { target: { x: cx, y: cy, z: cz }, dist };
+}
+
+// gridSpacing picks the reference grid's cell size for a camera distance: a
+// power of ten in (dist/40, dist/4], so the grid keeps a similar on-screen
+// density at every zoom and snaps between scales as you zoom.
+export function gridSpacing(dist) {
+  const d = Math.max(dist, 1e-6);
+  return Math.pow(10, Math.floor(Math.log10(d * 0.25)));
+}
+
+// angleLerp interpolates between two angles along the shorter way round, so a
+// camera flight never spins the long way to reach a preset heading.
+export function angleLerp(a, b, t) {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
+}
+
+// edgeIndicator places the off-screen "you are here" marker. Given a direction
+// from the canvas centre (dx, dy — for a point behind the camera, its
+// camera-space x/y), it returns the point on the canvas border, inset by pad,
+// along that ray, plus the ray's angle. Callers only use it for points that are
+// off screen; a zero direction returns null.
+export function edgeIndicator(dx, dy, width, height, pad = 24) {
+  if (!(Math.abs(dx) > 0 || Math.abs(dy) > 0)) return null;
+  const ox = width / 2, oy = height / 2;
+  const sx = dx !== 0 ? (width / 2 - pad) / Math.abs(dx) : Infinity;
+  const sy = dy !== 0 ? (height / 2 - pad) / Math.abs(dy) : Infinity;
+  const s = Math.min(sx, sy);
+  return { x: ox + dx * s, y: oy + dy * s, angle: Math.atan2(dy, dx) };
+}
+
+// searchNodes ranks nodes against a free-text query for the map's search box:
+// an exact name or ID match first, then a name/ID prefix, then a word prefix
+// inside the name, then any substring; ties go to the shorter (more specific)
+// name. Case-insensitive. Each node needs {id, name}. Returns at most limit.
+export function searchNodes(nodes, query, limit = 20) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return [];
+  const scored = [];
+  for (const n of nodes) {
+    const name = String(n.name || "").toLowerCase();
+    const id = String(n.id || "").toLowerCase();
+    let score;
+    if (name === q || id === q) score = 0;
+    else if (name.startsWith(q) || id.startsWith(q)) score = 1;
+    else if (name.split(/[\s()\-_/.:@]+/).some((w) => w && w.startsWith(q))) score = 2;
+    else if (name.includes(q) || id.includes(q)) score = 3;
+    else continue;
+    scored.push({ n, score, len: name.length });
   }
-  // Grow the box by the strongest magnification so magnified near nodes still
-  // fit; guard against a degenerate/non-finite factor. Then floor each extent to
-  // minSpan so a tiny or single-node group (frameToGroup) frames at a steady,
-  // moderate zoom rather than collapsing to the default scale or maxing out.
-  const grow = Number.isFinite(maxPersp) && maxPersp > 1 ? maxPersp : 1;
-  const boxW = Math.max((maxX - minX) * grow, minSpan);
-  const boxH = Math.max((maxY - minY) * grow, minSpan);
-  const availW = width * (1 - margin), availH = height * (1 - margin);
-  let scale = 1;
-  if (boxW > 0 || boxH > 0) {
-    const sx = boxW > 0 ? availW / boxW : Infinity;
-    const sy = boxH > 0 ? availH / boxH : Infinity;
-    scale = clampScale(Math.min(sx, sy));
-  }
-  // Centre on the mean *projected* position (perspective included), so a group
-  // seen at a steep pitch — where a node's screen-y is y1*scale*persp, not just
-  // y1*scale — lands on the canvas centre. Centring on the orthographic midpoint
-  // (persp ignored) drifted deeper groups off the bottom as journeys stacked up.
-  // A mean is used rather than the box midpoint so no single far node (large,
-  // unstable persp) can throw the centre off. Falls back to the orthographic
-  // midpoint if the sums are non-finite.
-  const px = Number.isFinite(sumPX) ? sumPX / arr.length : (minX + maxX) / 2;
-  const py = Number.isFinite(sumPY) ? sumPY / arr.length : (minY + maxY) / 2;
-  return { scale, ox: -px * scale, oy: -py * scale };
+  scored.sort((a, b) => a.score - b.score || a.len - b.len);
+  return scored.slice(0, limit).map((s) => s.n);
 }
 
 // depthAlpha maps a node's projected depth to an opacity so nodes further from

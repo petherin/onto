@@ -40,13 +40,6 @@ import {
   NODE_UNREACHABLE,
   layerZ,
   LAYER_GAP,
-  clampScale,
-  MIN_POSITIVE_SCALE,
-  MAX_SCALE,
-  zoomOffset,
-  unproject,
-  panToScreen,
-  panToScreenOrbit,
   hashString,
   axisLevel,
   realityCenter,
@@ -76,11 +69,33 @@ import {
   SPAWN_HALO_MS,
   SPAWN_HALO_ALPHA,
   project,
-  FOCAL,
-  fitView,
+  CAM_FOV,
+  CAM_NEAR,
+  CAM_MIN_DIST,
+  CAM_MAX_DIST,
+  CAM_PITCH_MIN,
+  CAM_PITCH_MAX,
+  LADDER_VIEW,
+  focalLength,
+  clampDist,
+  clampPitch,
+  cameraAxes,
+  toCamera,
+  clipSegment,
+  worldPerPixel,
+  screenToFocusPlane,
+  panCamera,
+  orbitCamera,
+  zoomCamera,
+  moveFocus,
+  frameSphere,
   FIT_MARGIN,
   FIT_GROUP_MARGIN,
-  FIT_GROUP_MIN_SPAN,
+  FIT_GROUP_MIN_RADIUS,
+  gridSpacing,
+  angleLerp,
+  edgeIndicator,
+  searchNodes,
   depthAlpha,
   MIN_DEPTH_ALPHA,
   abbreviateLabel,
@@ -562,46 +577,9 @@ test("spawnHalo: honours an explicit duration", () => {
 });
 
 
-const identityView = { scale: 1, ox: 0, oy: 0, rotX: 0, rotY: 0 };
 const approx = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} !~= ${b}`);
-
-test("project: origin node maps to the canvas centre plus offsets", () => {
-  const p = project({ x: 0, y: 0, z: 0 }, identityView, 800, 600);
-  approx(p.x, 400);
-  approx(p.y, 300);
-  approx(p.depth, 0);
-  approx(p.persp, 1);
-});
-
-test("project: perspective divides x-offset by depth", () => {
-  // At z = FOCAL the perspective factor is exactly 0.5.
-  const p = project({ x: 100, y: 0, z: FOCAL }, identityView, 800, 600);
-  approx(p.persp, 0.5);
-  approx(p.depth, FOCAL);
-  approx(p.x, 400 + 100 * 0.5);
-});
-
-test("project: a 90° yaw swaps x into depth", () => {
-  const view = { ...identityView, rotY: Math.PI / 2 };
-  // x becomes z1 (depth); the on-screen x contribution collapses to ~0.
-  const p = project({ x: 100, y: 0, z: 0 }, view, 800, 600);
-  approx(p.depth, 100, 1e-6);
-  approx(p.x, 400, 1e-6);
-});
-
-test("project: pan offset and scale shift/scale about the canvas centre", () => {
-  // Locks the contract the startup-centring fix relies on: the origin lands at
-  // width/2+ox, height/2+oy, and displacement scales by view.scale. toScreen
-  // must pass the CSS-pixel size so this centre matches the dpr-scaled context.
-  const view = { scale: 2, ox: 30, oy: -20, rotX: 0, rotY: 0 };
-  const origin = project({ x: 0, y: 0, z: 0 }, view, 800, 600);
-  approx(origin.x, 400 + 30);
-  approx(origin.y, 300 - 20);
-
-  const off = project({ x: 10, y: 5, z: 0 }, view, 800, 600);
-  approx(off.x, 400 + 30 + 10 * 2);
-  approx(off.y, 300 - 20 + 5 * 2);
-});
+// A camera looking straight down onto the x/y plane at the origin.
+const topDown = (over = {}) => ({ target: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, dist: 900, ...over });
 
 test("depthAlpha: the nearest node is fully opaque, the farthest is floored", () => {
   approx(depthAlpha(-80, -80, 80), 1);
@@ -617,8 +595,8 @@ test("depthAlpha: a flat set (no depth spread) stays fully opaque", () => {
 });
 
 test("depthAlpha: a distant node is dimmer than a near one across the same range", () => {
-  const near = project({ x: 0, y: 0, z: -80 }, identityView, 800, 600);
-  const far = project({ x: 0, y: 0, z: 80 }, identityView, 800, 600);
+  const near = project({ x: 0, y: 0, z: -80 }, topDown(), 800, 600);
+  const far = project({ x: 0, y: 0, z: 80 }, topDown(), 800, 600);
   const lo = Math.min(near.depth, far.depth), hi = Math.max(near.depth, far.depth);
   assert.ok(depthAlpha(far.depth, lo, hi) < depthAlpha(near.depth, lo, hi));
 });
@@ -663,90 +641,6 @@ test("escapeHtml: neutralises markup so values can't inject HTML", () => {
 test("escapeHtml: coerces non-string input to a string", () => {
   assert.equal(escapeHtml(42), "42");
   assert.equal(escapeHtml(0), "0");
-});
-
-test("clampScale: caps zoom-in only, zoom-out is unlimited", () => {
-  assert.equal(clampScale(1), 1);
-  assert.equal(clampScale(0.0001), 0.0001, "tiny scales pass through — no zoom-out floor");
-  assert.equal(clampScale(1e-12), 1e-12, "arbitrarily far out is allowed");
-  assert.equal(clampScale(0), MIN_POSITIVE_SCALE, "zero is guarded, not floored");
-  assert.equal(clampScale(-5), MIN_POSITIVE_SCALE, "negatives are guarded, not floored");
-  assert.equal(clampScale(99), MAX_SCALE, "zoom-in still capped");
-  assert.equal(clampScale(NaN), MIN_POSITIVE_SCALE);
-});
-
-test("zoomOffset: is a no-op when the scale doesn't change", () => {
-  assert.equal(zoomOffset(30, 550, 400, 1), 30);
-  assert.equal(zoomOffset(-80, 120, 400, 1), -80);
-});
-
-test("zoomOffset: keeps the world point under the cursor fixed on screen", () => {
-  // Reconstruct the projection's 1-D screen mapping: screen = center + o + X*scale.
-  const center = 400, cursor = 550, o = 30, oldScale = 1, newScale = 2.5;
-  const content = (cursor - center - o) / oldScale; // world X under the cursor
-  const newO = zoomOffset(o, cursor, center, newScale / oldScale);
-  const screenAfter = center + newO + content * newScale;
-  assert.ok(Math.abs(screenAfter - cursor) < 1e-9, "content under the cursor must not move");
-});
-
-test("zoomOffset: works when zooming out as well", () => {
-  const center = 300, cursor = 90, o = 15, oldScale = 2, newScale = 0.5;
-  const content = (cursor - center - o) / oldScale;
-  const newO = zoomOffset(o, cursor, center, newScale / oldScale);
-  assert.ok(Math.abs((center + newO + content * newScale) - cursor) < 1e-9);
-});
-
-test("unproject: round-trips with project (screen → world → screen)", () => {
-  // unproject returns the world point on the origin view plane; projecting it
-  // back must land on the original screen point.
-  const view = { scale: 1.4, ox: 25, oy: -18, rotX: 0.6, rotY: -0.4 };
-  const w = unproject(510, 220, view, 800, 600);
-  const p = project(w, view, 800, 600);
-  assert.ok(Math.abs(p.x - 510) < 1e-9 && Math.abs(p.y - 220) < 1e-9);
-});
-
-test("panToScreen: places a world point exactly under the screen target", () => {
-  const view = { scale: 2, ox: 0, oy: 0, rotX: 0.3, rotY: 0.9 };
-  const p = { x: 12, y: -7, z: 40 };
-  const pan = panToScreen(p, view, 800, 600, 510, 220);
-  const proj = project(p, { ...view, ...pan }, 800, 600);
-  assert.ok(Math.abs(proj.x - 510) < 1e-9 && Math.abs(proj.y - 220) < 1e-9);
-});
-
-test("panToScreenOrbit: at the drag start it lands the grabbed pivot exactly under the cursor", () => {
-  // The orbit anchor. At drag start the rotation is unchanged, so the pivot (from
-  // unproject) still has rotated depth 0 and perspective factor 1 — the orthographic
-  // anchor and the perspective projection agree, so the pivot sits exactly under the
-  // cursor. Tested at the near-edge-on Ladder angle, where the fly-away used to bite.
-  const cursorX = 520, cursorY = 250;
-  const view = { scale: 1.2, ox: 40, oy: -30, rotX: -1.42, rotY: 0 };
-  const pivot = unproject(cursorX, cursorY, view, 800, 600);
-  const pan = panToScreenOrbit(pivot, view, 800, 600, cursorX, cursorY);
-  const proj = project(pivot, { ...view, ...pan }, 800, 600);
-  assert.ok(Math.abs(proj.x - cursorX) < 1e-9 && Math.abs(proj.y - cursorY) < 1e-9);
-});
-
-test("panToScreenOrbit: the pan stays bounded through a pitch sweep that sends the perspective pan flying", () => {
-  // The "flies away when I rotate" regression. Zoomed out (small scale) at the
-  // grazing Ladder angle, a pivot grabbed away from centre sits deep in world space.
-  // Sweeping the pitch swings it across the focal plane, where the perspective
-  // panToScreen's factor (FOCAL/(FOCAL+z2)) blows up and hurls the pan tens of
-  // thousands of pixels off screen. The orthographic panToScreenOrbit is bounded by
-  // the on-screen extent, so it never runs away.
-  const W = 800, H = 600;
-  const view = { scale: 0.05, ox: 40, oy: -30, rotX: -1.42, rotY: 0 };
-  const cursorX = 700, cursorY = 120;
-  const pivot = unproject(cursorX, cursorY, view, W, H);
-  let orbitMax = 0, perspMax = 0;
-  for (let d = -1.5; d <= 1.5 + 1e-9; d += 0.05) {
-    const rot = { ...view, rotX: view.rotX + d };
-    const o = panToScreenOrbit(pivot, rot, W, H, cursorX, cursorY);
-    const p = panToScreen(pivot, rot, W, H, cursorX, cursorY);
-    orbitMax = Math.max(orbitMax, Math.abs(o.ox), Math.abs(o.oy));
-    perspMax = Math.max(perspMax, Math.abs(p.ox), Math.abs(p.oy));
-  }
-  assert.ok(orbitMax < 5000, `orbit pan stayed bounded (was ${orbitMax})`);
-  assert.ok(perspMax > 50000, `perspective pan blew up (was ${perspMax})`);
 });
 
 test("hashString is deterministic and non-negative", () => {
@@ -1124,7 +1018,7 @@ test("realityShells: computed from projected screen positions, nodes stay inside
   // one averaged depth would tip an off-depth node out under perspective. Feeding
   // realityShells the projected screen positions (as drawRealityShells does) makes
   // every node land inside its ring by construction, whatever the rotation.
-  const view = { rotX: 0.6, rotY: 1.1, scale: 1.4, ox: 0, oy: 0 };
+  const view = { target: { x: 150, y: 30, z: 60 }, yaw: 1.1, pitch: -0.6, dist: 900 };
   const W = 800, H = 600;
   const world = new Map([
     ["a", { x: 0, y: 0, z: 0 }],
@@ -1187,173 +1081,246 @@ test("shell colours match their reality transition's edge colour", () => {
   assert.equal(SHELL_STYLE.timeline.rgb, modeStyle("timeline").rgb);
 });
 
-const IDENTITY_VIEW = { rotX: 0, rotY: 0, scale: 1, ox: 0, oy: 0 };
+// ── Orbit camera ────────────────────────────────────────────────────────────
 
-test("fitView returns a centred, unit-scale frame for an empty set", () => {
-  assert.deepEqual(fitView([], IDENTITY_VIEW, 800, 600), { scale: 1, ox: 0, oy: 0 });
+const W = 800, H = 600;
+const approxPt = (p, q, eps = 1e-6) => {
+  approx(p.x, q.x, eps);
+  approx(p.y, q.y, eps);
+  if ("z" in q) approx(p.z, q.z, eps);
+};
+
+test("project: the focus point lands at the canvas centre at depth dist", () => {
+  const cam = topDown({ target: { x: 120, y: -40, z: 160 }, yaw: 0.7, pitch: -0.9, dist: 500 });
+  const p = project(cam.target, cam, W, H);
+  assert.ok(p.visible);
+  approx(p.x, W / 2);
+  approx(p.y, H / 2);
+  approx(p.depth, 500);
+  approx(p.k, focalLength(H) / 500);
 });
 
-test("fitView centres the bounding box of the nodes", () => {
-  // Two nodes symmetric about the origin on a flat (z=0) map, at identity
-  // rotation, already centre on the canvas — so the pan is zero.
-  const nodes = [
-    { x: -100, y: -50, z: 0 },
-    { x: 100, y: 50, z: 0 },
-  ];
-  const fit = fitView(nodes, IDENTITY_VIEW, 800, 600);
-  assert.ok(Math.abs(fit.ox) < 1e-9);
-  assert.ok(Math.abs(fit.oy) < 1e-9);
-  assert.ok(fit.scale > 0);
+test("project: top-down, x runs right and y runs down the screen", () => {
+  const cam = topDown();
+  const k = focalLength(H) / cam.dist;
+  const right = project({ x: 10, y: 0, z: 0 }, cam, W, H);
+  const down = project({ x: 0, y: 10, z: 0 }, cam, W, H);
+  approx(right.x, W / 2 + 10 * k);
+  approx(right.y, H / 2);
+  approx(down.x, W / 2);
+  approx(down.y, H / 2 + 10 * k);
 });
 
-test("fitView pans an off-centre cluster back to the middle", () => {
-  const nodes = [
-    { x: 200, y: 200, z: 0 },
-    { x: 260, y: 240, z: 0 },
-  ];
-  const w = 800, h = 600;
-  const fit = fitView(nodes, IDENTITY_VIEW, w, h);
-  // Applying the returned frame, the cluster's midpoint should land on centre.
-  const framed = { ...IDENTITY_VIEW, scale: fit.scale, ox: fit.ox, oy: fit.oy };
-  const pa = project(nodes[0], framed, w, h);
-  const pb = project(nodes[1], framed, w, h);
-  const midX = (pa.x + pb.x) / 2, midY = (pa.y + pb.y) / 2;
-  assert.ok(Math.abs(midX - w / 2) < 1e-6);
-  assert.ok(Math.abs(midY - h / 2) < 1e-6);
+test("project: top-down, base reality (lower z) is nearer than deeper realities", () => {
+  const cam = topDown();
+  const base = project({ x: 0, y: 0, z: 0 }, cam, W, H);
+  const deep = project({ x: 0, y: 0, z: 160 }, cam, W, H);
+  assert.ok(base.depth < deep.depth);
+  assert.ok(base.k > deep.k, "nearer points draw larger");
 });
 
-test("fitView frames a wide spread within the margin", () => {
-  const nodes = [
-    { x: -4000, y: 0, z: 0 },
-    { x: 4000, y: 0, z: 0 },
-  ];
-  const w = 800, h = 600;
-  const fit = fitView(nodes, IDENTITY_VIEW, w, h);
-  const framed = { ...IDENTITY_VIEW, scale: fit.scale, ox: fit.ox, oy: fit.oy };
-  const pa = project(nodes[0], framed, w, h);
-  const pb = project(nodes[1], framed, w, h);
-  const spanX = Math.abs(pb.x - pa.x);
-  // The span fits inside the available width (canvas minus the margin padding).
-  assert.ok(spanX <= w * (1 - FIT_MARGIN) + 1e-6);
+test("project: in the Ladder view deeper realities sit lower on the screen", () => {
+  const cam = topDown({ ...LADDER_VIEW });
+  const base = project({ x: 0, y: 0, z: 0 }, cam, W, H);
+  const deep = project({ x: 0, y: 0, z: 240 }, cam, W, H);
+  assert.ok(deep.y > base.y + 100, "depth reads as a ladder running down the screen");
 });
 
-test("fitView keeps a deep, rotated journey on screen (regression)", () => {
-  // Mimics a long journey: nodes spread across x/y and deep in z (nesting), seen
-  // through a tilted, yawed view. Some rotate to a large depth where the naive
-  // perspective-projected fit produced a wild outlier, collapsed the scale, and
-  // parked the whole map off-screen. Every node must land inside the canvas.
-  const w = 900, h = 640;
-  const view = { rotX: 0.5, rotY: 0.35, scale: 1, ox: 0, oy: 0 };
-  const nodes = [];
-  for (let i = 0; i < 26; i++) {
-    nodes.push({
-      x: (i - 13) * 160 + (i % 3) * 40,
-      y: ((i * 37) % 400) - 200,
-      z: (i % 8) * 110, // layerZ-style nesting depth up to ~770
-    });
-  }
-  const fit = fitView(nodes, view, w, h);
-  assert.ok(fit.scale > 0 && Number.isFinite(fit.scale));
-  const framed = { ...view, scale: fit.scale, ox: fit.ox, oy: fit.oy };
-  for (const n of nodes) {
-    const p = project(n, framed, w, h);
-    assert.ok(p.x >= -1 && p.x <= w + 1, `x on screen: ${p.x}`);
-    assert.ok(p.y >= -1 && p.y <= h + 1, `y on screen: ${p.y}`);
+test("project: a point behind the camera is reported invisible, not mirrored", () => {
+  const cam = topDown({ dist: 100 });
+  const p = project({ x: 50, y: 50, z: -500 }, cam, W, H);
+  assert.equal(p.visible, false);
+  assert.ok(Number.isNaN(p.x) && Number.isNaN(p.y));
+  assert.ok(p.depth < CAM_NEAR);
+});
+
+test("cameraAxes: the basis is orthonormal at any heading and tilt", () => {
+  for (const [yaw, pitch] of [[0, 0], [0.7, -0.4], [-2.1, -1.4], [3, -0.01]]) {
+    const { right, down, forward, ground } = cameraAxes({ yaw, pitch });
+    const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+    for (const v of [right, down, forward, ground]) approx(dot(v, v), 1);
+    approx(dot(right, down), 0);
+    approx(dot(right, forward), 0);
+    approx(dot(down, forward), 0);
+    approx(ground.z, 0, 1e-12);
+    approx(dot(ground, right), 0);
   }
 });
 
-test("FIT_GROUP_MARGIN frames a group as a centred hero, leaving room around it", () => {
-  // Framing a just-revealed group (frameToGroup uses fitView with the larger
-  // FIT_GROUP_MARGIN) must centre the group and keep it well inside the canvas,
-  // so the surrounding older realities stay visible around the edges.
-  assert.ok(FIT_GROUP_MARGIN > FIT_MARGIN, "the group margin must exceed the fit-everything margin");
-  const group = [
-    { x: -60, y: -40, z: 0 },
-    { x: 60, y: 40, z: 0 },
-  ];
-  const w = 800, h = 600;
-  const fit = fitView(group, IDENTITY_VIEW, w, h, FIT_GROUP_MARGIN);
-  const framed = { ...IDENTITY_VIEW, scale: fit.scale, ox: fit.ox, oy: fit.oy };
-  const pa = project(group[0], framed, w, h);
-  const pb = project(group[1], framed, w, h);
-  // Centred on the canvas.
-  assert.ok(Math.abs((pa.x + pb.x) / 2 - w / 2) < 1e-6, "group must centre horizontally");
-  assert.ok(Math.abs((pa.y + pb.y) / 2 - h / 2) < 1e-6, "group must centre vertically");
-  // The group spans only the inner (1 - margin) of the canvas, leaving context
-  // room around it — so it reads as a focused hero, not a full-bleed fill.
-  const spanX = Math.abs(pb.x - pa.x);
-  assert.ok(spanX <= w * (1 - FIT_GROUP_MARGIN) + 1e-6, "group must sit within the group margin");
+test("toCamera: world → camera is a rigid motion (distances preserved)", () => {
+  const cam = topDown({ target: { x: 3, y: 4, z: 5 }, yaw: 1.3, pitch: -0.8, dist: 250 });
+  const a = { x: 10, y: -20, z: 30 }, b = { x: -40, y: 15, z: 90 };
+  const ca = toCamera(a, cam), cb = toCamera(b, cam);
+  approx(Math.hypot(ca.x - cb.x, ca.y - cb.y, ca.z - cb.z), Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z));
 });
 
-test("fitView centres a deep group at a steep pitch on the canvas (no bottom drift)", () => {
-  // Regression: at the near-top-down vertical view, screen-y is y1*scale*persp,
-  // not just y1*scale. Centring on the orthographic midpoint (persp ignored) left
-  // deeper groups sitting progressively lower until, after a few journeys, they
-  // slid off the bottom. A group deep in z, framed at that pitch, must still land
-  // with its projected centre on the canvas centre.
-  const w = 900, h = 640;
-  const view = { rotX: -1.42, rotY: 0, scale: 1, ox: 0, oy: 0 };
-  const group = [
-    { x: -40, y: 600, z: 520 },
-    { x: 40, y: 660, z: 520 },
-    { x: 0, y: 630, z: 560 },
-  ];
-  const fit = fitView(group, view, w, h, FIT_GROUP_MARGIN);
-  const framed = { ...view, scale: fit.scale, ox: fit.ox, oy: fit.oy };
-  let cx = 0, cy = 0;
-  for (const n of group) { const p = project(n, framed, w, h); cx += p.x; cy += p.y; }
-  cx /= group.length; cy /= group.length;
-  assert.ok(Math.abs(cx - w / 2) < 1e-6, `deep group must centre horizontally, got ${cx}`);
-  assert.ok(Math.abs(cy - h / 2) < 1e-6, `deep group must centre vertically, got ${cy}`);
+test("clipSegment: keeps a fully visible segment, drops a hidden one, trims a crossing one", () => {
+  const a = { x: 0, y: 0, z: 10 }, b = { x: 10, y: 0, z: 20 };
+  assert.deepEqual(clipSegment(a, b), [a, b]);
+  assert.equal(clipSegment({ x: 0, y: 0, z: -5 }, { x: 1, y: 1, z: 0 }), null);
+  const [p, q] = clipSegment({ x: 0, y: 0, z: -9 }, { x: 10, y: 0, z: 11 });
+  approx(p.z, CAM_NEAR);
+  approx(p.x, 5);
+  assert.deepEqual(q, { x: 10, y: 0, z: 11 });
 });
 
-test("FIT_GROUP_MIN_SPAN keeps a single generated node at a steady, moderate zoom (regression)", () => {
-  // Regression for auto-generation framing: a one-node cluster has a zero-size
-  // box, so fitView with no floor leaves the scale at its default 1 — snapping the
-  // camera far out from wherever the traveller was zoomed. Flooring the box to
-  // FIT_GROUP_MIN_SPAN instead zooms in on the node at a bounded, moderate scale
-  // (never all the way in to MAX_SCALE), and still centres it.
-  const w = 1280, h = 800;
-  const group = [{ x: 120, y: 90, z: 0 }];
-
-  const noFloor = fitView(group, IDENTITY_VIEW, w, h, FIT_GROUP_MARGIN);
-  assert.equal(noFloor.scale, 1, "an unfloored single-node box collapses to the default scale");
-
-  const floored = fitView(group, IDENTITY_VIEW, w, h, FIT_GROUP_MARGIN, FIT_GROUP_MIN_SPAN);
-  assert.ok(floored.scale > noFloor.scale, "the floor zooms in on the node rather than snapping out");
-  assert.ok(floored.scale < MAX_SCALE, "but never all the way in — not too close");
-  assert.ok(Number.isFinite(floored.scale) && floored.scale > 0);
-
-  const framed = { ...IDENTITY_VIEW, scale: floored.scale, ox: floored.ox, oy: floored.oy };
-  const p = project(group[0], framed, w, h);
-  assert.ok(Math.abs(p.x - w / 2) < 1e-6, "the single node centres horizontally");
-  assert.ok(Math.abs(p.y - h / 2) < 1e-6, "the single node centres vertically");
+test("clampDist / clampPitch: keep the camera in range and survive junk input", () => {
+  assert.equal(clampDist(1), CAM_MIN_DIST);
+  assert.equal(clampDist(1e12), CAM_MAX_DIST);
+  assert.equal(clampDist(1234), 1234);
+  assert.equal(clampDist(NaN), CAM_MAX_DIST);
+  assert.equal(clampPitch(1), CAM_PITCH_MAX);
+  assert.equal(clampPitch(-3), CAM_PITCH_MIN);
+  assert.equal(clampPitch(-0.5), -0.5);
+  assert.equal(clampPitch(NaN), LADDER_VIEW.pitch);
 });
 
-test("FIT_GROUP_MIN_SPAN stops a tight cluster from maxing the zoom, but leaves a wide reveal untouched", () => {
-  const w = 1280, h = 800;
+test("panCamera: the content under the pointer follows it exactly, at any zoom", () => {
+  for (const dist of [50, 900, 2e6]) {
+    const cam = topDown({ target: { x: 7, y: -3, z: 40 }, yaw: 0.9, pitch: -1.1, dist });
+    const grabbed = screenToFocusPlane(300, 250, cam, W, H);
+    const moved = panCamera(cam, 37, -21, H);
+    const p = project(grabbed, moved, W, H);
+    approx(p.x, 337, 1e-6);
+    approx(p.y, 229, 1e-6);
+  }
+});
 
-  // A tight auto-generated cluster (all within a PHYS_RADIUS of each other) maxes
-  // the scale without a floor — zoomed in far too close. The floor pulls it back.
-  // Kept a few world units across so the required scale sits well above MAX_SCALE
-  // and still clamps to it regardless of how high the ceiling is set.
-  const tight = [
-    { x: 0, y: 0, z: 0 },
-    { x: 4, y: 0, z: 0 },
-    { x: 0, y: 4, z: 0 },
-  ];
-  const tightNoFloor = fitView(tight, IDENTITY_VIEW, w, h, FIT_GROUP_MARGIN);
-  assert.equal(tightNoFloor.scale, MAX_SCALE, "an unfloored tight cluster pins the scale to the ceiling");
-  const tightFloored = fitView(tight, IDENTITY_VIEW, w, h, FIT_GROUP_MARGIN, FIT_GROUP_MIN_SPAN);
-  assert.ok(tightFloored.scale < MAX_SCALE, "the floor keeps a tight cluster from zooming in too close");
+test("panCamera: the same drag covers the same share of the screen at every zoom", () => {
+  const near = panCamera(topDown({ dist: 100 }), 50, 0, H);
+  const far = panCamera(topDown({ dist: 100000 }), 50, 0, H);
+  approx(far.target.x / near.target.x, 1000, 1e-6);
+  approx(near.target.x, -50 * worldPerPixel(topDown({ dist: 100 }), H));
+});
 
-  // A genuinely wide reveal exceeds the floor, so it is a no-op — the group still
-  // fits exactly as it would without a floor.
-  const wide = [
-    { x: -4000, y: 0, z: 0 },
-    { x: 4000, y: 0, z: 0 },
+test("zoomCamera: the world point under the cursor stays under the cursor", () => {
+  const cam = topDown({ target: { x: 20, y: 10, z: 80 }, yaw: -0.5, pitch: -0.7, dist: 800 });
+  const anchor = screenToFocusPlane(620, 140, cam, W, H);
+  for (const f of [0.5, 0.9, 1.7]) {
+    const z = zoomCamera(cam, f, 620, 140, W, H);
+    approx(z.dist, 800 * f);
+    const p = project(anchor, z, W, H);
+    approx(p.x, 620, 1e-6);
+    approx(p.y, 140, 1e-6);
+  }
+});
+
+test("zoomCamera: zoom at the centre keeps the focus; clamped zoom doesn't drift", () => {
+  const cam = topDown({ target: { x: 5, y: 6, z: 7 }, dist: CAM_MIN_DIST });
+  const z = zoomCamera(cam, 0.5, W / 2, H / 2, W, H);
+  approxPt(z.target, cam.target);
+  const clamped = zoomCamera(cam, 0.5, 700, 100, W, H);
+  assert.equal(clamped.dist, CAM_MIN_DIST);
+  approxPt(clamped.target, cam.target);
+});
+
+test("zoomCamera: zoom-out reaches far enough to frame an enormous map", () => {
+  let cam = topDown();
+  for (let i = 0; i < 200; i++) cam = zoomCamera(cam, 1.25, W / 2, H / 2, W, H);
+  assert.equal(cam.dist, CAM_MAX_DIST);
+});
+
+test("orbitCamera: turns the heading and clamps the tilt, leaving the focus alone", () => {
+  const cam = topDown({ target: { x: 1, y: 2, z: 3 }, pitch: -0.5 });
+  const o = orbitCamera(cam, 100, 0, 0.01);
+  approx(o.yaw, 1);
+  approx(o.pitch, -0.5);
+  assert.deepEqual(o.target, cam.target);
+  assert.equal(orbitCamera(cam, 0, 10000).pitch, CAM_PITCH_MAX);
+  assert.equal(orbitCamera(cam, 0, -10000).pitch, CAM_PITCH_MIN);
+});
+
+test("orbitCamera: dragging right swings the near side of the map to the right", () => {
+  const cam = topDown({ ...LADDER_VIEW });
+  // In the Ladder view +y in the layout plane faces the camera.
+  const front = { x: 0, y: 200, z: 0 };
+  const before = project(front, cam, W, H);
+  const after = project(front, orbitCamera(cam, 30, 0), W, H);
+  assert.ok(after.x > before.x);
+});
+
+test("moveFocus: W heads up the screen, D heads right, R rises toward base reality", () => {
+  for (const yaw of [0, 1, -2.5]) {
+    const cam = topDown({ yaw, pitch: -0.6 });
+    const fwd = moveFocus(cam, 1, 0, 0, 10);
+    const centreOfOld = project(cam.target, fwd, W, H);
+    assert.ok(centreOfOld.y > H / 2, "moving forward slides the old focus down the screen");
+    approx(fwd.target.z, 0);
+    const right = moveFocus(cam, 0, 1, 0, 10);
+    assert.ok(project(cam.target, right, W, H).x < W / 2);
+    const up = moveFocus(cam, 0, 0, 1, 10);
+    approx(up.target.z, -10);
+    approx(up.target.x, 0);
+  }
+});
+
+test("frameSphere: an empty set has nothing to frame", () => {
+  assert.equal(frameSphere([], W, H), null);
+});
+
+test("frameSphere: centres on the centroid and keeps every point on screen at any angle", () => {
+  const pts = [
+    { x: -400, y: 30, z: 0 }, { x: 900, y: -200, z: 80 }, { x: 100, y: 700, z: 400 },
+    { x: 20, y: 40, z: 1600 }, { x: -50, y: -900, z: 240 },
   ];
-  const wideNoFloor = fitView(wide, IDENTITY_VIEW, w, h, FIT_GROUP_MARGIN);
-  const wideFloored = fitView(wide, IDENTITY_VIEW, w, h, FIT_GROUP_MARGIN, FIT_GROUP_MIN_SPAN);
-  assert.ok(Math.abs(wideFloored.scale - wideNoFloor.scale) < 1e-9, "the floor must not shrink a wide reveal");
+  const fit = frameSphere(pts, W, H);
+  approxPt(fit.target, { x: 114, y: -66, z: 464 });
+  for (const [yaw, pitch] of [[0, 0], [0.8, -0.7], [2.4, -1.5], [-1.2, -0.2]]) {
+    const cam = { target: fit.target, dist: fit.dist, yaw, pitch };
+    for (const p of pts) {
+      const s = project(p, cam, W, H);
+      assert.ok(s.visible, "never behind the camera");
+      assert.ok(s.x >= 0 && s.x <= W && s.y >= 0 && s.y <= H, `on screen at yaw ${yaw} pitch ${pitch}`);
+    }
+  }
+});
+
+test("frameSphere: a lone node frames at the minimum radius, a wider margin backs off", () => {
+  const one = frameSphere([{ x: 5, y: 5, z: 0 }], W, H, FIT_GROUP_MARGIN, FIT_GROUP_MIN_RADIUS);
+  const tight = frameSphere([{ x: 5, y: 5, z: 0 }, { x: 6, y: 5, z: 0 }], W, H, FIT_GROUP_MARGIN, FIT_GROUP_MIN_RADIUS);
+  approx(one.dist, tight.dist);
+  assert.ok(one.dist > CAM_MIN_DIST * 5, "a single node never dives all the way in");
+  const pts = [{ x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 0 }];
+  assert.ok(frameSphere(pts, W, H, FIT_GROUP_MARGIN).dist > frameSphere(pts, W, H, FIT_MARGIN).dist);
+});
+
+test("gridSpacing: a power of ten that keeps tens of cells across the view", () => {
+  for (const d of [20, 900, 12345, 5e7]) {
+    const s = gridSpacing(d);
+    approx(Math.log10(s) % 1, 0, 1e-9);
+    assert.ok(d / s >= 4 && d / s < 40, `dist ${d} → spacing ${s}`);
+  }
+});
+
+test("angleLerp: takes the short way round", () => {
+  approx(angleLerp(0.1, 2 * Math.PI - 0.1, 0.5), 0);
+  approx(angleLerp(0, 1, 0.25), 0.25);
+  approx(angleLerp(3, -3, 1), 3 + (2 * Math.PI - 6));
+});
+
+test("edgeIndicator: pins the marker to the border along the direction of travel", () => {
+  const right = edgeIndicator(1000, 0, W, H, 20);
+  approx(right.x, W - 20);
+  approx(right.y, H / 2);
+  approx(right.angle, 0);
+  const corner = edgeIndicator(-10, -10, W, H, 20);
+  approx(corner.y, 20);
+  assert.ok(corner.x > 20, "a diagonal hits the nearer (top) border first on a wide canvas");
+  assert.equal(edgeIndicator(0, 0, W, H), null);
+});
+
+test("searchNodes: exact beats prefix beats word-prefix beats substring", () => {
+  const nodes = [
+    { id: "station@Q1", name: "Station (Q1)" },
+    { id: "park", name: "City Park" },
+    { id: "parking", name: "Parking" },
+    { id: "spark", name: "Spark" },
+    { id: "park2", name: "Park" },
+  ];
+  // "Park" and the ID "park" are both exact; the shorter name wins the tie.
+  assert.deepEqual(searchNodes(nodes, "park").map((n) => n.id), ["park2", "park", "parking", "spark"]);
+  assert.deepEqual(searchNodes(nodes, "q1").map((n) => n.id), ["station@Q1"]);
+  assert.deepEqual(searchNodes(nodes, "STAT").map((n) => n.id), ["station@Q1"]);
+  assert.deepEqual(searchNodes(nodes, "   "), []);
+  assert.equal(searchNodes(nodes, "a", 2).length, 2);
 });
