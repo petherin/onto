@@ -85,6 +85,10 @@ you are looking at one street or thousands of realities.
 | double-click a node / Enter | go to the selected node: travel there, or run whatever chain of reality transitions (and then travel) reaches it, one step at a time |
 | double-click a ghost / Enter | make that forward move (`shift`, `jump`, `drift`, `simulate`, `universe`, `mathematical`); the observe and time ghosts open a small picker first |
 | M (or the "moves" button) | show / hide the ghost moves |
+| one-finger drag (touch) | orbit |
+| two-finger drag (touch) | pan |
+| pinch (touch) | zoom about the point between your fingers |
+| tap / double-tap (touch) | select / go there or make the ghost's move (same as click / double-click) |
 | L (or the "log" button) | expand / collapse the log drawer |
 | W A S D / arrow keys | move the focus across the map |
 | R / F | rise toward base reality / sink into deeper realities |
@@ -111,6 +115,13 @@ place. Every "back" command is just a double-click on the reality you came
 from: the map works out the steps with `requiredTransition` and runs them as
 ordinary commands, so they cost, animate and log exactly as if you had typed
 them.
+
+**Phones and tablets** — the map takes touch input (see the table above) and
+the page itself never scrolls or zooms under your fingers. On a narrow screen
+the header tightens up, the map keys fold away (the ? help carries the colour
+key), and the touch hint and colour key fade out once you start using the map.
+To try it from a phone, run `make web` on your computer and open
+`http://<your computer's local IP>:8090` on the same Wi-Fi.
 
 **Header and log** — the header holds the session and view actions (home, new
 quest, save, reset map, moves, fit, find me). Under the map is a log drawer:

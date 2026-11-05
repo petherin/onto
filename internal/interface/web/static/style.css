@@ -206,7 +206,7 @@ body { display: flex; flex-direction: column; }
 main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 #stage { position: relative; flex: 1; min-width: 0; min-height: 0; }
-#map { width: 100%; height: 100%; display: block; cursor: grab; }
+#map { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #map.orbiting { cursor: grabbing; }
 #map.panning { cursor: move; }
 
@@ -502,3 +502,55 @@ button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
   .toolbar .btn-label { display: none; }
   .toolbar .btn-icon { margin-left: 0; }
 }
+
+/* ── Touch and phone layout ──────────────────────────────────────────────────
+   Taps on buttons fire immediately rather than waiting to see if they are the
+   start of a double-tap page zoom. */
+html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* The touch hint replaces the keyboard one on a touch-only device. */
+.hint-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .hint-touch { display: block; }
+  #hint { display: none; }
+  /* Bigger targets for fingers. */
+  .toolbar button, .mute, .theme, .labels, .help-btn, .console-toggle { min-height: 34px; }
+}
+
+/* Phone width: the reality badges get a full-width row of their own under the
+   address and chips (rather than being squeezed into a one-badge column), the
+   map keys fold away (the ? help explains every colour), and the floating
+   panels shrink so the map keeps most of the screen. */
+@media (max-width: 700px) {
+  #hud { padding: 8px 10px; gap: 6px; }
+  .hud-axes-row { flex-wrap: wrap; gap: 6px 10px; }
+  .hud-axes-row .axes { order: 10; flex: 1 0 100%; gap: 4px; }
+  .brand { max-width: none; flex: 1 1 0; min-width: 0; }
+  .hud-axes-row .cost { gap: 4px; }
+  .mute, .theme, .help-btn { padding: 6px 8px; }
+  .badge { padding: 2px 7px; font-size: 11px; }
+  .cost-label { display: none; }
+  .cost-value { font-size: 15px; }
+  .labels { display: none; }
+  .objective { font-size: 11px; }
+  .hud-tools-row .toolbar { margin-left: 0; flex-wrap: wrap; }
+  .legend-transitions, .legend-shells { display: none; }
+  .legend { right: 8px; bottom: 8px; max-width: 60%; font-size: 10px; padding: 6px 8px; }
+  .hint { left: 8px; bottom: 8px; max-width: 38%; font-size: 10px; }
+  /* The touch hint and colour key are a first-look aid on a small screen: they
+     fade out once you start using the map (app.js sets body.map-touched). The
+     colour key stays available in the ? help. */
+  .legend, .hint { transition: opacity 0.4s; }
+  body.map-touched .legend, body.map-touched .hint { opacity: 0; pointer-events: none; }
+  .inspector { left: 8px; top: 8px; max-width: calc(64% - 16px); padding: 8px 10px; font-size: 11px; }
+  .insp-addr { display: none; }
+  .map-search-wrap { top: 8px; left: auto; right: 8px; transform: none; width: 36%; }
+  .console { height: 40vh; }
+  .move-pop .observer-input, .move-pop .time-input { width: 150px; }
+}
+
+/* The node-colour key inside the ? help (it mirrors the map's bottom-right
+   legend, which a phone fades away). */
+.help-key { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; font-size: 12px; }
+.help-key .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; display: inline-block; }
+.help-key .ghost-dot { background: transparent; border: 1.5px dashed var(--dim); width: 8px; height: 8px; }
+.help-key .legend-item { white-space: normal; }

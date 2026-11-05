@@ -83,6 +83,10 @@
           <button id="time-go" type="submit" title="Move to this date and time (cost 100)">time ⏱</button>
         </form>
       </div>
+      <div class="hint hint-touch">
+        <b>drag</b> orbit · <b>two-finger drag</b> pan · <b>pinch</b> zoom ·
+        <b>tap</b> select · <b>double-tap</b> go there · dashed <b>ghosts</b> are new realities
+      </div>
       <div id="hint" class="hint">
         <b>drag</b> orbit · <b>right-drag</b>/<b>Shift+drag</b> pan · <b>scroll</b> zoom ·
         <b>click</b> select · <b>double-click</b>/<b>Enter</b> go there (travels or transitions) · dashed <b>ghosts</b> are new realities<br />
@@ -128,10 +132,21 @@
           return you simply pick the date you came from. <code>home</code> undoes everything.
           On the map you rarely need to type these: double-click any node and the
           map works out the transitions (and travel) to get there, and the dashed
-          <b>ghost</b> nodes around you are the realities each forward command would
-          create, sitting exactly where they will appear.
+          <b>ghost</b> nodes ringed around you are the realities each forward command
+          would create, each tethered toward where it will appear.
           Colours match the transition links on the map, and costs are what each hop
           spends against your energy pool when a game is in force (each move then regains a flat amount).</p>
+        <h3>Reading the map</h3>
+        <div class="help-key">
+          <span class="legend-item"><i class="dot" style="background:#57e2a5"></i>you are here</span>
+          <span class="legend-item"><i class="dot" style="background:#6ea8ff"></i>reachable by ordinary travel</span>
+          <span class="legend-item"><i class="dot" style="background:#ff5fb0"></i>your reality in another quantum branch</span>
+          <span class="legend-item"><i class="dot" style="background:#535d82"></i>no travel route from here</span>
+          <span class="legend-item"><i class="dot ghost-dot"></i>a new reality one move away (double-click / double-tap)</span>
+        </div>
+        <p>Double-click (or double-tap) any node to go there: the map runs the
+          transitions and travel it takes. On a touch screen, drag to orbit, drag
+          with two fingers to pan, and pinch to zoom.</p>
         <div id="help-axes" class="help-axes"></div>
         <h3>Playing the game</h3>
         <p>When a game is in force you start with a regenerating <b>energy</b> pool that every
