@@ -6,15 +6,20 @@
 package web
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/petherin/onto/internal/application/facade"
 )
@@ -73,40 +78,54 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(sub)))
 	mux.Handle("/api/", api)
-	return corsMiddleware(mux)
+	return mux
 }
 
-// corsMiddleware adds CORS headers so the SPA can call this API from a different
-// origin. In the split MiniStack layout the SPA is served from S3 (onto.world)
-// while the API runs on ECS behind an ALB (api.onto.world), so the browser makes
-// cross-origin requests and needs these headers (and a preflight answer for the
-// JSON POSTs). The allowed origin defaults to "*" and can be pinned to a single
-// origin with ONTO_ALLOWED_ORIGIN. Same-origin dev (make web) is unaffected.
-func corsMiddleware(next http.Handler) http.Handler {
-	origin := os.Getenv("ONTO_ALLOWED_ORIGIN")
-	if origin == "" {
-		origin = "*"
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Access-Control-Allow-Origin", origin)
-		h.Add("Vary", "Origin")
-		h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		h.Set("Access-Control-Allow-Headers", "Content-Type")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
+// shutdownGrace bounds how long a shutdown waits for in-flight requests before
+// saving. It is kept well inside the few seconds a host such as Fly.io allows
+// between its stop signal and a hard kill.
+const shutdownGrace = 3 * time.Second
 
-// Run starts the server on addr and blocks. It saves any unsaved mutations
-// best-effort when the process is interrupted (handled by the caller).
+// Run starts the server on addr and blocks until it fails or the process is
+// told to stop (SIGINT or SIGTERM — how Ctrl+C, Docker and Fly.io's
+// auto-stop all end it). On a stop it finishes in-flight requests and then
+// saves any unsaved progress, so an idle machine being stopped never loses the
+// game.
 func Run(app *facade.App, addr string) error {
-	s := NewServer(app)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
 	log.Printf("Onto web running at %s", browsableURL(addr))
-	return http.ListenAndServe(addr, s.Handler())
+	return serve(ctx, NewServer(app), ln)
+}
+
+// serve runs s on ln until ctx is cancelled, then shuts down gracefully and
+// saves unsaved mutations (SaveIfDirty). It returns a serve error, or a save
+// error, if either happens.
+func serve(ctx context.Context, s *Server, ln net.Listener) error {
+	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.Serve(ln) }()
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.app.SaveIfDirty(); err != nil {
+		return fmt.Errorf("saving on shutdown: %w", err)
+	}
+	log.Print("Onto web stopped; progress saved")
+	return nil
 }
 
 // browsableURL turns a net/http listen address into a clickable URL. A

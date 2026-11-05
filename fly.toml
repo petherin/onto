@@ -1,0 +1,54 @@
+# Fly.io deployment for the Onto browser Reality Map (cmd/web).
+#
+# One small machine runs the single-binary web server; a 1 GB volume at /data
+# holds the saved universe (ONTO_DATA_FILE). The machine stops itself when idle
+# (saving first — the server saves on SIGINT/SIGTERM) and starts again on the
+# next visit.
+#
+# Keep it to ONE machine: the server holds a single game in memory, so a second
+# machine would be a second, separate game (and a volume can only attach to one
+# machine anyway). First-time setup and deploys: see "Cloud deployment" in
+# README.md, or `make fly-setup` then `make deploy`.
+
+# App names are global on Fly.io — change this to something unique to you
+# (it becomes https://<app>.fly.dev).
+app = "onto-reality-map"
+# Pick the region nearest you: `fly platform regions`. lhr is London.
+primary_region = "lhr"
+
+# Fly sends this on stop; the server handles it by saving, then exiting.
+kill_signal = "SIGINT"
+kill_timeout = "10s"
+
+[build]
+  dockerfile = "deploy/web/Dockerfile"
+
+[env]
+  ONTO_WEB_ADDR = ":8090"
+  ONTO_DATA_FILE = "/data/locations.json"
+  # Game settings (see the environment table in README.md) can go here too,
+  # e.g. ONTO_GAME = "0" to turn game mode off.
+
+[[mounts]]
+  source = "onto_data"
+  destination = "/data"
+  initial_size = "1gb"
+
+[http_service]
+  internal_port = 8090
+  force_https = true
+  # Stop when nobody is using it, start again on the next request.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/api/state"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

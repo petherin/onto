@@ -3,9 +3,10 @@ GOLANGCI_LINT_BIN := $(shell go env GOPATH)/bin/golangci-lint
 DLV_BIN := $(shell go env GOPATH)/bin/dlv
 DEBUG_PORT := 2345
 
-# Standalone CLI game in a container (deploy/cli). Distinct from the MiniStack
-# AWS simulation (MINISTACK_COMPOSE, below). --project-directory . in the docker-*
-# targets resolves its build context, ./data mount, and .env against the repo root.
+# Standalone CLI game in a container (deploy/cli). --project-directory . in the
+# docker-* targets resolves its build context, ./data mount, and .env against the
+# repo root. The browser version's image is deploy/web/Dockerfile (docker-web,
+# and the Fly.io deploy below).
 CLI_COMPOSE := deploy/cli/docker-compose.yml
 
 ## ── Run ──────────────────────────────────────────────────────────────────────
@@ -59,76 +60,30 @@ docker-build:          ## Build the CLI game Docker image
 docker-clean:          ## Stop and remove any leftover CLI containers, anonymous volumes, and networks
 	docker compose -f $(CLI_COMPOSE) --project-directory . down --volumes --remove-orphans
 
-## ── MiniStack (local AWS: S3 + ECS/ALB + Route53 via Terraform) ───────────────
+## ── Deploy (Fly.io) ──────────────────────────────────────────────────────────
+# fly.toml (repo root) describes the deployment; these wrap the flyctl commands.
+# Requires flyctl (https://fly.io/docs/flyctl/install/) and `fly auth login`.
 
-MINISTACK_COMPOSE := deploy/ministack/docker-compose.yml
-MINISTACK_HOSTS   := onto.world api.onto.world
-API_IMAGE         := onto-api:local
+FLY_APP    := $(shell sed -n 's/^app = "\(.*\)"/\1/p' fly.toml)
+FLY_REGION := $(shell sed -n 's/^primary_region = "\(.*\)"/\1/p' fly.toml)
 
-TF_LOCAL := deploy/terraform/envs/local
-TF_AWS   := deploy/terraform/envs/aws
-# MiniStack creds + checksum settings (its S3 rejects the SDK's default CRC64NVME).
-TF_LOCAL_ENV := AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_DEFAULT_REGION=eu-west-1 \
-	AWS_REQUEST_CHECKSUM_CALCULATION=WHEN_REQUIRED AWS_RESPONSE_CHECKSUM_VALIDATION=WHEN_REQUIRED
+.PHONY: fly-setup
+fly-setup:             ## One-time: create the Fly.io app named in fly.toml and its 1 GB data volume
+	fly apps create $(FLY_APP)
+	fly volumes create onto_data --app $(FLY_APP) --region $(FLY_REGION) --size 1 --yes
 
-.PHONY: ministack
-ministack: ministack-hosts ministack-up ministack-provision  ## One command: mock the domain in /etc/hosts, start MiniStack/StackPort/edge, build the image, terraform apply the whole stack
-	@echo ""
-	@echo "Onto is up:"
-	@echo "  SPA        → http://onto.world/"
-	@echo "  API        → http://api.onto.world/api/state"
-	@echo "  StackPort  → http://localhost:8080/   (browse MiniStack resources)"
+.PHONY: deploy
+deploy:                ## Build and deploy the browser version to Fly.io (https://<app>.fly.dev)
+	fly deploy --ha=false
 
-.PHONY: ministack-up
-ministack-up:          ## Start MiniStack, the StackPort UI, and the local edge proxy
-	docker compose -f $(MINISTACK_COMPOSE) up -d
+.PHONY: fly-logs
+fly-logs:              ## Tail the deployed app's logs
+	fly logs --app $(FLY_APP)
 
-.PHONY: ministack-image
-ministack-image:       ## Build the API image MiniStack's ECS RunTask starts
-	docker build -f deploy/ministack/Dockerfile.api -t $(API_IMAGE) .
-
-.PHONY: ministack-provision
-ministack-provision: ministack-image  ## Build the API image and terraform apply (S3 + ECS/ALB + Route53) on MiniStack
-	cd $(TF_LOCAL) && $(TF_LOCAL_ENV) terraform init -input=false
-	cd $(TF_LOCAL) && $(TF_LOCAL_ENV) terraform apply -auto-approve -input=false
-
-.PHONY: ministack-down
-ministack-down:        ## Tear down: terraform destroy, remove ECS containers, stop MiniStack + edge
-	-cd $(TF_LOCAL) && $(TF_LOCAL_ENV) terraform destroy -auto-approve -input=false
-	-docker ps -aq --filter 'name=ministack-ecs-' | xargs -r docker rm -f
-	docker compose -f $(MINISTACK_COMPOSE) down --remove-orphans
-
-## ── AWS (real deployment via Terraform) ───────────────────────────────────────
-
-.PHONY: tf-aws-init
-tf-aws-init:           ## terraform init for the real AWS environment (deploy/terraform/envs/aws)
-	cd $(TF_AWS) && terraform init -input=false
-
-.PHONY: tf-aws-plan
-tf-aws-plan:           ## terraform plan for real AWS (supply vars via terraform.tfvars or -var)
-	cd $(TF_AWS) && terraform plan
-
-.PHONY: tf-aws-apply
-tf-aws-apply:          ## terraform apply for real AWS
-	cd $(TF_AWS) && terraform apply
-
-.PHONY: ministack-hosts
-ministack-hosts:       ## Add onto.world / api.onto.world → 127.0.0.1 to /etc/hosts (needs sudo)
-	@for h in $(MINISTACK_HOSTS); do \
-		if grep -qE "^127\.0\.0\.1[[:space:]].*$$h( |$$)" /etc/hosts; then \
-			echo "$$h already in /etc/hosts"; \
-		else \
-			echo "Adding $$h to /etc/hosts (sudo)"; \
-			echo "127.0.0.1 $$h" | sudo tee -a /etc/hosts >/dev/null; \
-		fi; \
-	done
-
-.PHONY: ministack-hosts-remove
-ministack-hosts-remove: ## Remove the onto.world / api.onto.world entries from /etc/hosts (needs sudo)
-	@for h in $(MINISTACK_HOSTS); do \
-		echo "Removing $$h from /etc/hosts (sudo)"; \
-		sudo sed -i.bak "/^127\.0\.0\.1[[:space:]][[:space:]]*$$h$$/d" /etc/hosts; \
-	done
+.PHONY: docker-web
+docker-web:            ## Build and run the deployable web image locally on :8090 (saves to a Docker volume)
+	docker build -f deploy/web/Dockerfile -t onto-web .
+	docker run --rm -p 8090:8090 -v onto-web-data:/data onto-web
 
 ## ── Test ─────────────────────────────────────────────────────────────────────
 

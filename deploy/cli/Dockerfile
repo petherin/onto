@@ -1,6 +1,6 @@
 # CLI image: builds and runs the interactive terminal game (cmd/cli). This is the
-# standalone containerised CLI — unrelated to the MiniStack AWS simulation under
-# deploy/ministack (which runs the web/API on S3 + ECS/ALB).
+# standalone containerised CLI; the browser version's image is
+# deploy/web/Dockerfile (deployed to Fly.io by fly.toml).
 #
 # Build context is the repository root:
 #   docker build -f deploy/cli/Dockerfile -t onto:local .

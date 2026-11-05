@@ -1,12 +1,16 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/petherin/onto/internal/application/facade"
 	"github.com/petherin/onto/internal/bootstrap"
@@ -324,4 +328,35 @@ func TestState_GameFieldsSerialized(t *testing.T) {
 	assert.Equal(t, "home", won.Session.Location)
 	// The four-shift run is optimal (cost equals par), so it earns full marks.
 	assert.Equal(t, 3, won.Session.Stars, "an at-par win earns three stars")
+}
+
+// TestServe_SavesOnShutdown covers the graceful stop a host sends (SIGINT /
+// SIGTERM cancel the context in Run): serve finishes, then writes unsaved
+// progress to the data file, so stopping an idle machine never loses the game.
+func TestServe_SavesOnShutdown(t *testing.T) {
+	s := newTestServer(t)
+	dataFile := os.Getenv("ONTO_DATA_FILE")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, s, ln) }()
+
+	var st stateDTO
+	postJSON(t, "http://"+ln.Addr().String()+"/api/execute", `{"command":"shift"}`, &st)
+	require.True(t, st.Dirty, "a shift leaves unsaved changes")
+	_, statErr := os.Stat(dataFile)
+	require.True(t, os.IsNotExist(statErr), "nothing is written before the stop")
+
+	cancel()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("serve did not stop")
+	}
+	data, err := os.ReadFile(dataFile)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "Q1", "the shifted-to branch was saved")
+	assert.False(t, s.app.IsDirty())
 }

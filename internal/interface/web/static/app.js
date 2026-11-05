@@ -287,17 +287,11 @@ let logCount = 0;
 // the save-button indicator and the beforeunload guard.
 let dirty = false;
 
-// API_BASE lets the SPA and API live on different origins. It's empty by default
-// (config.js), so calls stay relative for same-origin dev (make web); when the
-// SPA is served from S3 and the API from ECS/ALB, provisioning sets
-// window.ONTO_API_BASE to the API's absolute URL (e.g. http://api.onto.world).
-const API_BASE = (typeof window !== "undefined" && window.ONTO_API_BASE) || "";
-
 async function api(path, body) {
   const opts = body
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
     : {};
-  const res = await fetch(API_BASE + path, opts);
+  const res = await fetch(path, opts);
   if (!res.ok) throw new Error(`${path} responded ${res.status}`);
   return res.json();
 }
@@ -1085,8 +1079,7 @@ function ensureAudio() {
 // CC0 "weird explosion" layered under the mathematical-structure cue (playSound).
 // It's fired once from ensureAudio and cached, so the sample is decoded before a
 // transition fires; a failure just leaves the synthesised cue to play alone. The
-// URL is relative to the SPA, so it resolves against the static bundle's origin
-// (never ONTO_API_BASE) whether same-origin or split-deployed.
+// URL is relative, served from the embedded static bundle like the page itself.
 async function loadMathExplosion() {
   if (mathExplosionBuffer) return;
   try {
