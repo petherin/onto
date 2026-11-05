@@ -2327,26 +2327,127 @@ window.addEventListener("mouseup", (e) => {
   dragging = null;
   canvas.classList.remove("panning", "orbiting");
   if (!d || d.moved || d.button !== 0 || e.target !== canvas) return;
-  // A click: the off-screen "you" arrow re-centres on you; a node selects it;
-  // empty space leaves the selection alone (Esc clears it).
-  if (youMarker && Math.hypot(e.offsetX - youMarker.x, e.offsetY - youMarker.y) <= YOU_MARKER_HIT_R) {
+  clickAt(e.offsetX, e.offsetY);
+});
+canvas.addEventListener("dblclick", (e) => actAt(e.offsetX, e.offsetY));
+// clickAt is a click (or a touch tap) at a canvas point: the off-screen "you"
+// arrow re-centres on you; a ghost or node selects it; empty space leaves the
+// selection alone (Esc clears it).
+function clickAt(x, y) {
+  if (youMarker && Math.hypot(x - youMarker.x, y - youMarker.y) <= YOU_MARKER_HIT_R) {
     locateCurrent();
     return;
   }
-  const ghost = ghostAt(e.offsetX, e.offsetY);
+  const ghost = ghostAt(x, y);
   if (movePop && (!ghost || ghost.mode !== movePop)) closeMovePop();
   if (ghost) { selectGhost(ghost.mode); return; }
-  const hit = nodeAt(e.offsetX, e.offsetY);
+  const hit = nodeAt(x, y);
   if (hit) selectNode(hit.id);
-});
-canvas.addEventListener("dblclick", (e) => {
-  const ghost = ghostAt(e.offsetX, e.offsetY);
+}
+// actAt is a double-click (or double-tap) at a canvas point: make a ghost's
+// move, or go to the node (journeyTo via travelToSelected).
+function actAt(x, y) {
+  const ghost = ghostAt(x, y);
   if (ghost) { selectGhost(ghost.mode); activateGhost(ghost); return; }
-  const hit = nodeAt(e.offsetX, e.offsetY);
+  const hit = nodeAt(x, y);
   if (!hit) return;
   selectNode(hit.id);
   travelToSelected();
-});
+}
+
+// ── Touch ────────────────────────────────────────────────────────────────────
+// Phone and tablet controls, mirroring the mouse:
+//   one-finger drag        orbit about the focus point
+//   two-finger drag        pan
+//   pinch                  zoom about the point between the fingers
+//   tap                    select (same as a click)
+//   double-tap             go to / make the move the first tap selected (as a double-click)
+// The canvas has touch-action: none and every handler cancels the event, so the
+// browser neither scrolls nor zooms the page nor synthesises mouse events. A
+// gesture that ever had two fingers down never counts as a tap.
+const TAP_SLOP = 10;            // px a finger may wander and still tap
+const DOUBLE_TAP_MS = 320;      // max gap between the taps of a double-tap
+const DOUBLE_TAP_SLOP = 30;     // px between the two taps of a double-tap
+let touchGesture = null;        // {x0, y0, moved, multi, last: {x, y}, pinch}
+let lastTap = null;             // {t, x, y} of the previous tap
+function touchPoint(t) {
+  const r = canvas.getBoundingClientRect();
+  return { x: t.clientX - r.left, y: t.clientY - r.top };
+}
+// pinchState is the midpoint and finger spread of the first two touches.
+function pinchState(touches) {
+  const a = touchPoint(touches[0]), b = touchPoint(touches[1]);
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
+}
+function stopAutoCamera() {
+  camAnim = null;
+  zoomPending = 0;
+}
+canvas.addEventListener("touchstart", (e) => {
+  e.preventDefault();
+  unlockAudio();
+  // First touch on the map: let the phone layout fade the hint and colour key.
+  document.body.classList.add("map-touched");
+  if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  if (e.touches.length === 1) {
+    const p = touchPoint(e.touches[0]);
+    touchGesture = { x0: p.x, y0: p.y, moved: false, multi: false, last: p, pinch: null };
+  } else if (touchGesture) {
+    touchGesture.multi = true;
+    touchGesture.pinch = pinchState(e.touches);
+  }
+}, { passive: false });
+canvas.addEventListener("touchmove", (e) => {
+  e.preventDefault();
+  const g = touchGesture;
+  if (!g) return;
+  if (e.touches.length >= 2) {
+    const now = pinchState(e.touches);
+    const was = g.pinch || now;
+    stopAutoCamera();
+    // Pan by the midpoint's travel, then zoom about the new midpoint by how
+    // much the fingers spread, so the map stays pinned under both fingers.
+    setCam(panCamera(cam, now.x - was.x, now.y - was.y, canvas.clientHeight));
+    setCam(zoomCamera(cam, was.d / now.d, now.x, now.y, canvas.clientWidth, canvas.clientHeight));
+    g.pinch = now;
+    g.moved = true;
+    return;
+  }
+  const p = touchPoint(e.touches[0]);
+  if (!g.moved && Math.hypot(p.x - g.x0, p.y - g.y0) < TAP_SLOP) return;
+  if (!g.moved) { g.moved = true; stopAutoCamera(); }
+  // After a pinch, the finger left on the glass resumes orbiting from where it
+  // is now rather than jumping by the whole pinch.
+  if (g.pinch) { g.pinch = null; g.last = p; return; }
+  setCam(orbitCamera(cam, p.x - g.last.x, p.y - g.last.y));
+  g.last = p;
+}, { passive: false });
+canvas.addEventListener("touchend", (e) => {
+  e.preventDefault();
+  const g = touchGesture;
+  if (!g) return;
+  if (e.touches.length > 0) {
+    // One finger lifted from a pinch: carry on with the one that remains.
+    g.pinch = e.touches.length >= 2 ? pinchState(e.touches) : null;
+    if (e.touches.length === 1) g.last = touchPoint(e.touches[0]);
+    return;
+  }
+  touchGesture = null;
+  if (g.moved || g.multi) return;
+  const now = performance.now();
+  const p = { x: g.x0, y: g.y0 };
+  if (lastTap && now - lastTap.t < DOUBLE_TAP_MS && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < DOUBLE_TAP_SLOP) {
+    // The first tap selected the target and started flying the camera to it,
+    // so by now it has moved on screen: act on that selection rather than on
+    // whatever sits under the second tap.
+    lastTap = null;
+    if (selectedGhost || selectedId) travelToSelected();
+    return;
+  }
+  lastTap = { t: now, x: p.x, y: p.y };
+  clickAt(p.x, p.y);
+}, { passive: false });
+canvas.addEventListener("touchcancel", () => { touchGesture = null; });
 // selectGhost picks a ghost move (clearing any node selection) so the inspector
 // describes it and Enter makes it. The camera stays put: the ghost is always
 // right beside you.
