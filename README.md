@@ -596,161 +596,55 @@ The domain defines the types and interfaces; every other layer depends on it, ne
 
 ## Cloud deployment
 
-Onto can run as a split cloud stack — the static SPA on **S3**, the Go API on
-**ECS/Fargate** behind an **ALB**, fronted by **Route53** on the domain
-`onto.world` — described entirely in Terraform under `deploy/terraform/`:
+The browser version is a single Go binary (`cmd/web`) that serves both the
+Reality Map page and its JSON API, so one small container is the whole app. It
+deploys to [Fly.io](https://fly.io), described by two files:
 
-```
-onto.world      → SPA       (S3, via CloudFront on AWS / nginx edge locally)
-api.onto.world  → JSON API  (ALB → ECS task running cmd/web)
-```
+| File | What it describes |
+|---|---|
+| `fly.toml` | The app: one `shared-cpu-1x` / 256 MB machine, HTTPS on `https://<app>.fly.dev`, a health check on `/api/state`, a 1 GB volume mounted at `/data`, and stop-when-idle / start-on-request |
+| `deploy/web/Dockerfile` | The image: builds `cmd/web`, runs it as an unprivileged user, and saves the universe to `/data/locations.json` (`ONTO_DATA_FILE`) |
 
-The SPA and API live on different origins, so the API sends permissive CORS
-headers (`internal/interface/web`) and the SPA reads its API base from a
-generated `config.js`. One shared module drives two environments:
+**Saving.** The server saves unsaved progress whenever it is told to stop
+(SIGINT or SIGTERM), which is how Fly stops an idle machine, so explored
+realities survive restarts and redeploys on the volume. As with `make web`
+locally, only the *map* is saved: a restarted server puts you back home with
+full energy and a fresh quest. If that matters, set `min_machines_running = 1`
+in `fly.toml` so the machine never stops (it then runs, and bills, all the time).
 
-```
-deploy/terraform/
-├── modules/onto/   # SHARED — S3, ECS, ALB, Route53 (all parameterised)
-├── envs/local/     # MiniStack: endpoint overrides + run-task/edge shims
-└── envs/aws/       # real AWS: HTTPS/ACM, CloudFront, IAM role, security groups
-```
+**One machine, one game.** The server holds a single game in memory, shared by
+everyone who opens the URL, and anyone can press *reset map*. Keep it to one
+machine (`fly deploy --ha=false`, which `make deploy` uses); a second machine
+would be a second, separate game, and the volume can only attach to one machine
+anyway. Sharing the URL publicly would need per-player sessions first.
 
-Everything declarative lives in the shared module; the two environments differ
-only where MiniStack and AWS genuinely diverge:
+### First deploy
 
-| Concern | Local (MiniStack) | AWS |
-|---|---|---|
-| Provider | endpoints → `localhost:4566`, fake creds | real credentials |
-| ECS runtime | `run-task` + register-target shim (its service is phantom) | native `aws_ecs_service` |
-| DNS / TLS | nginx edge, plain HTTP | existing Route53 zone, HTTPS via ACM (80→443) |
-| SPA delivery | edge proxies S3 path-style | CloudFront + Origin Access Control |
-| Network / IAM | default VPC, none | default VPC + security groups + Fargate role |
+Requires [flyctl](https://fly.io/docs/flyctl/install/) and a Fly.io account.
 
-### Local (MiniStack)
+1. Edit `fly.toml`: set `app` to a name of your own (names are global on Fly.io;
+   it becomes `https://<app>.fly.dev`) and `primary_region` to the region
+   nearest you (`fly platform regions`).
+2. Run:
 
-Requires Docker and Terraform. [MiniStack](https://ministack.org) (a local AWS
-emulator) plus a small nginx edge stand in for the two things AWS gives for free
-that it can't: a DNS resolver and host-based routing. A
-[StackPort](https://stackport.cloud) UI is bundled in for browsing what MiniStack
-holds (S3 objects, the ECS task, the ALB, the Route53 zone).
+   ```bash
+   fly auth login
+   make fly-setup   # once: creates the app and its 1 GB data volume
+   make deploy      # builds the image on Fly's builders and starts it
+   ```
 
-`make ministack` is the whole thing in **one command** — it maps the domains into
-`/etc/hosts` if they aren't already (sudo), starts MiniStack + StackPort + the
-edge, builds the API image, and `terraform apply`s the S3/ECS/ALB/Route53 stack:
+3. Open `https://<app>.fly.dev`.
 
-```bash
-make ministack        # one command: hosts + up + build + apply
-# http://onto.world/              — SPA + API (via the nginx edge)
-# http://api.onto.world/api/state — JSON API directly
-# http://localhost:8080/          — StackPort (browse MiniStack's resources)
-# http://localhost:4566           — MiniStack emulator endpoint
-make ministack-down   # terraform destroy + stop everything
-```
+After that, `make deploy` ships each new version, and `make fly-logs` tails the
+logs. To try the exact image locally first: `make docker-web` (needs Docker),
+then open <http://localhost:8090>.
 
-The `/etc/hosts` step needs sudo, and it's the first thing `make ministack` does —
-if it fails (no sudo rights, or you cancel the prompt) the run stops before
-anything starts. It only affects browser access to the two split-domain names: add
-them yourself (`127.0.0.1 onto.world` and `127.0.0.1 api.onto.world`) or re-run
-`make ministack-hosts`. StackPort (`:8080`) and MiniStack (`:4566`) go through
-`localhost` and work regardless, and the single-origin dev path (`make web` on
-`http://localhost:8090`) needs no `/etc/hosts` changes at all.
+### Settings
 
-### Real AWS
-
-Scope is deliberately minimal: it consumes the account's default VPC/subnets and
-creates only the app resources, two security groups, and a Fargate execution
-role. The **only manual step is registering `onto.world`** in the Route53
-console — that auto-creates the hosted zone, which Terraform then consumes (via a
-data source) and issues + DNS-validates both ACM certificates against (a regional
-cert for the ALB and, since CloudFront requires it, a us-east-1 cert for the
-apex). After registering, supply just an ECR image and apply:
-
-```bash
-cp deploy/terraform/envs/aws/terraform.tfvars.example \
-   deploy/terraform/envs/aws/terraform.tfvars      # set image
-make tf-aws-init && make tf-aws-plan && make tf-aws-apply
-```
-
-Everything after the domain purchase is hands-off. The first apply can take a few
-minutes (ACM waiting on DNS validation, and CloudFront distribution creation is
-slow by nature).
-
-### Deployment checklist — remaining work to go live
-
-The Terraform under `deploy/terraform/envs/aws/` already describes the whole
-runtime stack (S3 + CloudFront + Origin Access Control, ALB + ECS/Fargate
-service, both ACM certificates, the Route53 records, the security groups, and the
-`onto-ecs-execution` Fargate role). What's left splits into a **one-time
-bootstrap** you do by hand and the **ongoing build + deploy** that GitHub Actions
-runs on every merge to `main`.
-
-**1. Bootstrap once (manual)**
-
-The chicken-and-egg pieces CI can't create before it can authenticate or store
-state:
-- [ ] **AWS account + region.** Have an account; `region` defaults to `eu-west-1`.
-- [ ] **Domain.** Register `onto.world` in the **Route53 console** (inherently
-      manual). Registration auto-creates the hosted zone that
-      `data "aws_route53_zone" "onto"` consumes and ACM validates against. Using a
-      different domain? Register it and set `domain` / `api_domain` /
-      `api_base_url`; if it's registered outside Route53, create a hosted zone and
-      point the registrar's NS records at it.
-- [ ] **Remote Terraform state.** Local state won't work from ephemeral runners —
-      create an S3 state bucket + DynamoDB lock table and add a `backend "s3"`
-      block to `providers.tf`.
-- [ ] **GitHub OIDC + deploy role.** Add a GitHub OIDC provider and an IAM role
-      trusted for this repo, with permissions for S3, CloudFront, ACM, Route53,
-      ECS, EC2 (VPC/subnet reads + security groups), ELB, ECR, and IAM (it creates
-      `onto-ecs-execution`). Actions assumes it via
-      `aws-actions/configure-aws-credentials` — no long-lived keys.
-- [ ] **ECR repository.** CI pushes here before the first apply, so it must exist
-      first. Terraform does **not** create it today — either add an
-      `aws_ecr_repository` resource or create `onto-api` by hand in bootstrap.
-
-**2. Ongoing — GitHub Actions (build + deploy on merge to `main`)**
-
-The current workflow (`.github/workflows/ci.yml`) only tests, lints, and tags.
-Add a `deploy` job, gated on the existing `test` / `lint` jobs, that:
-- [ ] assumes the deploy role via OIDC (`aws-actions/configure-aws-credentials`
-      with `role-to-assume`);
-- [ ] logs into ECR (`aws-actions/amazon-ecr-login`), builds `--platform
-      linux/amd64` (Fargate's default arch), and pushes the image tagged with the
-      commit SHA;
-- [ ] applies Terraform against `envs/aws`, passing the image as
-      `-var image=<repo>:<sha>` (so the tag isn't committed to `terraform.tfvars`)
-      — **or** just rolls the service with
-      `aws ecs update-service --force-new-deployment` when only the image changed;
-- [ ] on SPA changes, `aws s3 sync`s the static assets and issues a CloudFront
-      invalidation (`/*`).
-- [ ] Store non-secret config as repo **variables** (account ID, region, role ARN,
-      ECR repo); OIDC removes the need for any AWS keys as secrets.
-
-**3. First apply**
-- [ ] The very first `terraform apply` (run locally against the new remote
-      backend, or as a one-off CI run) is slow — ACM waits on DNS validation and
-      CloudFront creation takes minutes. Confirm the `urls` output resolves over
-      HTTPS.
-
-**4. Local fallback (no CI)**
-
-Everything above can still be driven by hand — useful for the first apply or
-break-glass:
-- [ ] Make credentials available via the standard chain (`aws configure` /
-      `AWS_PROFILE`); `providers.tf` hard-codes none.
-- [ ] Build + push the image (`docker build --platform linux/amd64 -f
-      deploy/ministack/Dockerfile.api -t
-      <acct>.dkr.ecr.<region>.amazonaws.com/onto-api:<tag> .`, then `docker
-      push`), set `image` in `terraform.tfvars`, and run `make tf-aws-init &&
-      make tf-aws-plan && make tf-aws-apply`.
-
-**5. Operational odds and ends**
-- [ ] No `make tf-aws-destroy` target yet — tear down with
-      `cd deploy/terraform/envs/aws && terraform destroy` (add a target if useful).
-- [ ] Budget: the ALB, CloudFront, the Fargate task, and the Route53 hosted zone
-      bill continuously even at idle; ACM certificates are free.
-- [ ] Before real traffic, consider raising `desired_count` and adding ECS
-      autoscaling (defaults to a single task).
+Game settings are environment variables (see the table under
+[Getting started](#getting-started)). Put them in the `[env]` block of
+`fly.toml` (e.g. `ONTO_GAME = "0"`) and redeploy. Fly.io pricing changes over
+time; check their pricing page before deploying.
 
 ## Roadmap
 
