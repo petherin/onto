@@ -465,6 +465,76 @@ export function requiredTransition(session, node) {
   return null;
 }
 
+// journeyStep is the single command that moves `session` one step closer to
+// `node`: the reality transition requiredTransition names (one hop of it — a
+// "shift ×2" is two "shift" steps), "travel <id>" once the realities match and
+// ordinary travel reaches it, or null when there is nothing to do (already
+// there) or no way to get there. A double-click on any node repeats it until the
+// node is reached, so every "back" command is a click on the reality you left.
+export function journeyStep(session, node) {
+  if (!session || !node) return null;
+  if (session.Location === node.id) return null;
+  const t = requiredTransition(session, node);
+  if (t) return { command: t.command.replace(/ ×\d+$/, ""), mode: t.mode };
+  if (node.reachable) return { command: "travel " + node.id, mode: "travel" };
+  return null;
+}
+
+// ── Forward moves (ghost nodes) ────────────────────────────────────────────
+// Each forward reality transition lands in a place the layout already knows:
+// the same location, one level further out along that transition's axis
+// (AXIS_DIR), one nesting layer deeper. forwardMoves builds, for the current
+// location's NodeSnapshot, a synthetic snapshot of where every forward move
+// would land, so the map can draw a "ghost" node there before the reality
+// exists. Double-clicking the ghost runs the command, and the real node appears
+// in the same spot. Observe and time take a value (a perspective, a date), so
+// they are flagged needsInput and placed at their axis's first step; time has
+// no layout direction (it never moves a reality's centre), so its ghost sits
+// directly behind the current node one layer down.
+export const MOVE_ICON = {
+  universe: "🌌", timeline: "⤴", quantum: "⟳", math: "📐",
+  simulation: "⤵", consensus: "🌀", observer: "👁", time: "⏱",
+};
+const FORWARD_PREFIX = { Universe: "U", Timeline: "T", Quantum: "Q", Mathematics: "M" };
+export function forwardMoves(node) {
+  if (!node) return [];
+  return TRANSITIONS.map((t) => {
+    const snap = { ...node };
+    const base = AXIS_BASE[t.axis];
+    if (t.axis in FORWARD_PREFIX) {
+      snap[t.axis] = FORWARD_PREFIX[t.axis] + (axisLevel(node[t.axis], base) + 1);
+    } else if (t.axis === "Simulation" || t.axis === "Consensus") {
+      snap[t.axis] = (Number(node[t.axis]) || 0) + 1;
+    } else if (t.axis === "Observer") {
+      snap.Observer = "observer" + (axisLevel(node.Observer, DEFAULTS.Observer) + 1);
+    }
+    return {
+      mode: t.mode,
+      label: t.label,
+      command: t.command,
+      cost: t.costValue,
+      what: t.what,
+      icon: MOVE_ICON[t.mode] || "•",
+      needsInput: t.mode === "observer" || t.mode === "time",
+      depth: (Number(node.Depth) || 0) + 1,
+      snapshot: snap,
+    };
+  });
+}
+
+// ghostHidden reports whether a ghost should give way to a real node: a node
+// already sits at the ghost's layout home on the same layer (that reality was
+// visited before), so the real node — double-clickable via journeyStep — stands
+// in for it. Parametric moves (observe, time) always stay, since each value
+// leads somewhere different.
+export function ghostHidden(ghost, nodes, eps = 1) {
+  if (ghost.needsInput) return false;
+  for (const n of nodes) {
+    if ((n.depth || 0) === ghost.depth && Math.abs(n.tx - ghost.tx) < eps && Math.abs(n.ty - ghost.ty) < eps) return true;
+  }
+  return false;
+}
+
 // ── Physical route preview ─────────────────────────────────────────────────
 // The set of travel modes the `travel` command permits — the solid-blue,
 // same-reality edges. It mirrors universe.TravelModeVO.IsPhysical() in the Go
