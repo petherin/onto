@@ -509,9 +509,13 @@ button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
 html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 /* The touch hint replaces the keyboard one on a touch-only device. */
 .hint-touch { display: none; }
+/* Wording that differs by input: "double-click" with a mouse, "double-tap" on touch. */
+.say-touch { display: none; }
 @media (hover: none) and (pointer: coarse) {
   .hint-touch { display: block; }
   #hint { display: none; }
+  .say-touch { display: inline; }
+  .say-mouse { display: none; }
   /* Bigger targets for fingers. */
   .toolbar button, .mute, .theme, .labels, .help-btn, .console-toggle { min-height: 34px; }
 }

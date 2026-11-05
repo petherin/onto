@@ -66,6 +66,16 @@ import {
 } from "./logic.js";
 
 const canvas = document.getElementById("map");
+// TOUCH_UI is true when the main input is a finger (phones, tablets): the same
+// media query the CSS uses to swap in the touch hint. It only picks the words
+// the inspector uses ("tap" / "double-tap"); both input kinds always work.
+// NARROW_MAX is the canvas width (CSS px) at or below which the boot view
+// centres on you rather than on the whole map; it matches the CSS phone layout.
+const NARROW_MAX = 700;
+const TOUCH_UI = typeof matchMedia === "function" && matchMedia("(hover: none) and (pointer: coarse)").matches;
+const TAP = TOUCH_UI ? "tap" : "click";
+const DOUBLE = TOUCH_UI ? "double-tap" : "double-click";
+const DOUBLE_OR_ENTER = TOUCH_UI ? "double-tap" : "double-click or Enter";
 const ctx = canvas.getContext("2d");
 const brandEl = document.getElementById("brand");
 const axesEl = document.getElementById("axes");
@@ -390,9 +400,18 @@ function apply(s) {
   }
   // The first population (boot, or after a reset map) snaps straight to a frame
   // of the whole map at the current angle rather than flying in from nowhere.
+  // On a narrow (phone) screen it instead centres on where you are, at the
+  // zoom that fits the map: framing the whole map's bounding sphere in a tall,
+  // thin view leaves you and your ring of moves squeezed against the bottom
+  // overlays, with an empty band above.
   if (!hadNodes && nodes.size) {
     const fit = fitAllGoal();
-    if (fit.target) { camAnim = null; cam.target = fit.target; cam.dist = fit.dist; }
+    const here = nodes.get(s.session.Location);
+    if (fit.target) {
+      camAnim = null;
+      cam.target = canvas.clientWidth <= NARROW_MAX && here ? { x: here.x, y: here.y, z: here.z } : fit.target;
+      cam.dist = fit.dist;
+    }
   }
   if (hadNodes) {
     if (added.length) frameToGroup(added);
@@ -678,7 +697,7 @@ function renderInspector() {
   } else if (info.reachable) {
     // Hovering a node that isn't selected yet: a click selects it. The selected
     // node itself travels on double-click or Enter.
-    const hint = info.id === selectedId ? "double-click or Enter to travel" : "click to select · double-click to travel";
+    const hint = info.id === selectedId ? `${DOUBLE_OR_ENTER} to travel` : `${TAP} to select · ${DOUBLE} to travel`;
     status = `<span class="insp-status go">${hint}</span>`;
     // Surface the previewed route's totals: hop count, summed travel cost, and
     // distance in km — the same figures the CLI `route` command reports.
@@ -694,7 +713,7 @@ function renderInspector() {
       status =
         '<span class="insp-status">needs</span>' +
         `<span class="cmd-chip" style="border-color:rgba(${st.rgb},0.5);color:rgb(${st.rgb})">${escapeHtml(t.command)}</span>` +
-        `<span class="insp-status dim">to reach this ${escapeHtml(t.label)} · double-click to go</span>`;
+        `<span class="insp-status dim">to reach this ${escapeHtml(t.label)} · ${DOUBLE} to go</span>`;
     } else {
       status = '<span class="insp-status blocked">no route from here</span>';
     }
@@ -711,7 +730,7 @@ function renderInspector() {
 function renderGhostInspector(g) {
   const st = modeStyle(g.mode);
   const chip = `<span class="cmd-chip" style="border-color:rgba(${st.rgb},0.5);color:rgb(${st.rgb})">${escapeHtml(g.command)}</span>`;
-  const act = g.needsInput ? "double-click to choose" : g.mode === selectedGhost ? "double-click or Enter to go" : "double-click to go";
+  const act = g.needsInput ? `${DOUBLE} to choose` : g.mode === selectedGhost ? `${DOUBLE_OR_ENTER} to go` : `${DOUBLE} to go`;
   const status = ghostAffordable(g)
     ? `${chip}<span class="insp-status">cost ${g.cost}</span><span class="insp-status go">${act}</span>`
     : `${chip}<span class="insp-status blocked">needs ${g.cost} energy</span>`;
@@ -1639,16 +1658,16 @@ const GHOST_STEP = (30 * Math.PI) / 180;
 // GHOST_AIM is how far (as a fraction of the step) along the real move the
 // direction probe is taken: close enough to you to stay in front of the camera.
 const GHOST_AIM = 0.05;
-// drawGhosts paints the forward moves as a ring around the current location,
+// layoutGhosts places the forward moves as a ring around the current location,
 // whatever the zoom. A real reality step is several times the physical ring and
 // mostly runs into the screen, so ghosts at their true spots would sit off
 // screen or pile up; instead each ghost's true on-screen direction is measured
 // (toward the layout home its reality will take), the ghosts are sorted by it
 // and spread evenly around that mean direction, and each gets a dashed tether in
-// the transition's colour and dash. Unaffordable moves are drawn fainter, the
-// hovered or selected one brighter. The screen position is cached on each ghost
-// for labels and hit-testing.
-function drawGhosts(cur, axes, w, h) {
+// the transition's colour and dash (drawGhosts; unaffordable moves fainter, the
+// hovered or selected one brighter). The screen position is cached on each
+// ghost for node-label placement, ghost labels and hit-testing.
+function layoutGhosts(cur, axes, w, h) {
   const from = cur ? nodes.get(cur) : null;
   for (const g of ghosts) { g.p = null; g.r = 0; }
   if (!ghostsOn || !from || !from.onScreen || (state && state.awaitingHomeConfirm)) return;
@@ -1675,13 +1694,22 @@ function drawGhosts(cur, axes, w, h) {
   live.sort((a, b) => rel(a) - rel(b));
   // The ring tightens as you zoom out (your node shrinks) so it stays local.
   const ring = from.r + Math.max(20, Math.min(GHOST_GAP, from.r * 1.6)) + GHOST_RADIUS;
-  ctx.save();
   live.forEach((g, i) => {
     const ang = mean + (i - (live.length - 1) / 2) * GHOST_STEP;
     const ux = Math.cos(ang), uy = Math.sin(ang);
     g.p = { x: from.p.x + ux * ring, y: from.p.y + uy * ring, depth: from.p.depth - 1, ux, uy };
     g.r = GHOST_RADIUS;
-    const p = g.p;
+  });
+}
+// drawGhosts paints the ghosts layoutGhosts placed: a dashed tether from you
+// and a dashed hollow node with the transition's icon.
+function drawGhosts(cur) {
+  const from = cur ? nodes.get(cur) : null;
+  if (!from || !from.p) return;
+  ctx.save();
+  for (const g of ghosts) {
+    if (!g.p) continue;
+    const p = g.p, ux = p.ux, uy = p.uy;
     const st = modeStyle(g.mode);
     const hot = g.mode === hoveredGhost || g.mode === selectedGhost;
     ctx.globalAlpha = (ghostAffordable(g) ? 1 : 0.35) * (hot ? 1 : 0.75);
@@ -1714,28 +1742,26 @@ function drawGhosts(cur, axes, w, h) {
     ctx.textBaseline = "middle";
     ctx.fillStyle = `rgb(${st.rgb})`;
     ctx.fillText(g.icon, p.x, p.y + 1);
-  });
+  }
   ctx.restore();
 }
-// drawGhostLabels names each ghost with its command and cost ("shift · 20"),
-// drawn after the nodes so it stays readable. To keep a zoomed-out map clear,
+// planGhostLabels decides which ghosts are named with their command and cost
+// ("shift · 20") and where; it runs before node labels are placed, so a node
+// name gives way to a ghost's label rather than printing over it. To keep a zoomed-out map clear,
 // the ring is only fully labelled while it has focus (a ghost or your node
 // hovered or selected, or you are zoomed in); otherwise only the hovered or
 // selected ghost is. Labels that would collide are dropped, except that one.
 // GHOST_LABEL_NODE_R: once your node is drawn at least this big (zoomed in)
 // there is room to label every ghost; further out only a focused ring is labelled.
 const GHOST_LABEL_NODE_R = 20;
-function drawGhostLabels() {
-  if (!ghostsOn) return;
+function planGhostLabels() {
+  const plan = [];
+  if (!ghostsOn) return plan;
   const cur = state && state.session ? state.session.Location : null;
   const from = cur ? nodes.get(cur) : null;
   const focused = hoveredGhost || selectedGhost || hoveredId === cur || selectedId === cur || (from && from.r >= GHOST_LABEL_NODE_R);
   const placed = [];
   const order = [...ghosts].sort((a, b) => (b.mode === hoveredGhost || b.mode === selectedGhost) - (a.mode === hoveredGhost || a.mode === selectedGhost));
-  ctx.save();
-  ctx.font = "11px ui-monospace, monospace";
-  ctx.textBaseline = "alphabetic";
-  ctx.textAlign = "left";
   for (const g of order) {
     if (!g.p || g.hidden) continue;
     const hot = g.mode === hoveredGhost || g.mode === selectedGhost;
@@ -1748,10 +1774,21 @@ function drawGhostLabels() {
     const box = { x: lx, y: g.p.y - 7, w: tw, h: 13 };
     if (!hot && placed.some((b) => labelsOverlap(b, box))) continue;
     placed.push(box);
+    plan.push({ g, text, box, hot });
+  }
+  return plan;
+}
+// drawGhostLabels paints the labels planGhostLabels kept.
+function drawGhostLabels(plan) {
+  ctx.save();
+  ctx.font = "11px ui-monospace, monospace";
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  for (const { g, text, box, hot } of plan) {
     const st = modeStyle(g.mode);
     ctx.globalAlpha = (ghostAffordable(g) ? 1 : 0.4) * (hot ? 1 : 0.75);
     ctx.fillStyle = `rgb(${st.rgb})`;
-    ctx.fillText(text, lx, g.p.y + 4);
+    ctx.fillText(text, box.x, g.p.y + 4);
   }
   ctx.restore();
 }
@@ -1857,7 +1894,6 @@ function draw() {
     ctx.restore();
   }
 
-  drawGhosts(cur, axes, w, h);
   drawStalks([cur, selectedId, hoveredId], axes, w, h);
 
   // Paint on-screen nodes far-to-near so nearer nodes overlap farther ones — the
@@ -1886,6 +1922,13 @@ function draw() {
   // dropped ones find room.
   const labelled = new Set();
   const placed = [];
+  // The ghost ring is laid out first so node labels steer clear of it: each
+  // ghost's dot and label box is pre-placed. (Your own, selected and hovered
+  // nodes' labels are forced, so they still always show.)
+  layoutGhosts(cur, axes, w, h);
+  const ghostLabels = planGhostLabels();
+  for (const g of ghosts) if (g.p) placed.push({ x: g.p.x - g.r, y: g.p.y - g.r, w: 2 * g.r, h: 2 * g.r });
+  for (const l of ghostLabels) placed.push(l.box);
   const fontPx = (n) => Math.round(12 * Math.min(1.5, Math.max(0.85, n.p.k)));
   const tryLabel = (n, force) => {
     if (!n || !n.onScreen || labelled.has(n.id)) return false;
@@ -1963,7 +2006,10 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
-  drawGhostLabels(w, h);
+  // Ghosts paint over the nodes: they are the moves you can make right now and
+  // win the hit test, so a neighbour's dot must never hide one.
+  drawGhosts(cur);
+  drawGhostLabels(ghostLabels);
   drawEffects(cur);
   drawFocusReticle(w, h);
   placeMovePop();
