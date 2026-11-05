@@ -53,8 +53,9 @@ I go?" at a glance:
 |---|---|
 | 🟢 green | you are here |
 | 🔵 blue | reachable now by ordinary `travel` — double-click to go |
-| 🩷 pink | your reality in another quantum branch — needs `shift` or `shift back`, not travel |
-| ⚫ grey | exists, but no physical route from here |
+| 🩷 pink | your reality in another quantum branch — double-click and the map runs the `shift` / `shift back` for you |
+| ⚫ grey | exists, but no physical route from here (double-click still works if a chain of reality transitions reaches it) |
+| ◌ dashed ghost | a reality that doesn't exist yet — one per forward transition, ringed around you; double-click to make it |
 
 Reachability is computed on the backend (`navigation.ReachableFrom`) and exposed
 per node, so the colouring reflects real routing rather than a client-side guess.
@@ -81,7 +82,10 @@ you are looking at one street or thousands of realities.
 | right-drag / middle-drag / Shift+drag | pan (grab the map and slide it) |
 | scroll / pinch | zoom toward the cursor (no practical zoom-out limit) |
 | click a node | select it and fly the focus to it (the inspector shows how to get there) |
-| double-click a node / Enter | travel to the selected node |
+| double-click a node / Enter | go to the selected node: travel there, or run whatever chain of reality transitions (and then travel) reaches it, one step at a time |
+| double-click a ghost / Enter | make that forward move (`shift`, `jump`, `drift`, `simulate`, `universe`, `mathematical`); the observe and time ghosts open a small picker first |
+| M (or the "moves" button) | show / hide the ghost moves |
+| L (or the "log" button) | expand / collapse the log drawer |
 | W A S D / arrow keys | move the focus across the map |
 | R / F | rise toward base reality / sink into deeper realities |
 | Q / E · Z / X | turn · tilt |
@@ -95,8 +99,23 @@ A faint grid on the focus point's layer gives a sense of motion over empty
 space, and dashed drop-lines from the current, selected and hovered nodes show
 how far above or below that layer they sit. To stay responsive as the map
 grows, only nodes and edges on screen are drawn, edges are batched by style, and
-only the nearest legible nodes get labels (zoom in to see more). The right-hand
-panel mirrors every command as a button (plus Fit and Find me), free-text entry, an observer picker, and a time picker.
+only the nearest legible nodes get labels (zoom in to see more).
+
+**Moving through reality on the map** — there is no panel of transition
+buttons. Every forward transition is a dashed *ghost* node in a ring around
+you, in that transition's colour, with its command and cost (`shift · 20`).
+The ring is ordered by, and each tether points along, the direction that
+reality will really appear in. Moves your energy can't cover are dimmed, and a
+ghost disappears once its reality exists, because the real node then takes its
+place. Every "back" command is just a double-click on the reality you came
+from: the map works out the steps with `requiredTransition` and runs them as
+ordinary commands, so they cost, animate and log exactly as if you had typed
+them.
+
+**Header and log** — the header holds the session and view actions (home, new
+quest, save, reset map, moves, fit, find me). Under the map is a log drawer:
+collapsed, it shows the latest response above the free-text command line;
+expanded (L), it shows the whole log and can be resized by dragging its top edge.
 
 **In Docker** (requires Docker):
 

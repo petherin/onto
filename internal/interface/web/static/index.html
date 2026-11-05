@@ -25,7 +25,19 @@
       <button id="labels" class="labels" type="button" title="Button labels">Aa🙂</button>
       <button id="help-btn" class="help-btn" type="button" title="What is all this? Reality transitions explained">?</button>
     </div>
-    <div id="objective" class="objective" title="Objective"></div>
+    <div class="hud-row hud-tools-row">
+      <div id="objective" class="objective" title="Objective"></div>
+      <div class="controls toolbar" id="toolbar">
+        <button data-cmd="home" title="Return home: unwind every reality change (observer, consensus, simulation, time, quantum, timeline, universe, structure), then travel back. Shows the plan and cost first."><span class="btn-label">home</span><span class="btn-icon">🏠</span></button>
+        <button data-cmd="quest" id="quest-btn" title="Roll a fresh random quest from the objective pool"><span class="btn-label">new quest</span><span class="btn-icon">🎲</span></button>
+        <button data-cmd="save" id="save-btn" class="save" title="Persist the current universe graph to disk"><span class="btn-label">save</span><span class="btn-icon">💾</span><span class="save-dot"></span></button>
+        <button id="reset-map" class="reset-map" title="Remove every explored reality and return to the starting map"><span class="btn-label">reset map</span><span class="btn-icon">⌫</span></button>
+        <span class="toolbar-sep"></span>
+        <button id="moves-btn" class="moves-btn" title="Show / hide the reality moves around you (M)"><span class="btn-label">moves</span><span class="btn-icon">✧</span></button>
+        <button id="view-fit" title="Keep the current angle but zoom and pan so every node fits on screen (.)"><span class="btn-label">fit</span><span class="btn-icon">⤢</span></button>
+        <button id="view-locate" title="Fly the camera back to where you are (C)"><span class="btn-label">find me</span><span class="btn-icon">⌖</span></button>
+      </div>
+    </div>
   </header>
 
   <main>
@@ -35,8 +47,9 @@
       <div id="legend" class="legend">
         <span class="legend-item"><i class="dot" style="background:#57e2a5"></i>you are here</span>
         <span class="legend-item"><i class="dot" style="background:#6ea8ff"></i>travel here</span>
-        <span class="legend-item"><i class="dot" style="background:#ff5fb0"></i>quantum branch (shift / shift back)</span>
+        <span class="legend-item"><i class="dot" style="background:#ff5fb0"></i>quantum branch</span>
         <span class="legend-item"><i class="dot" style="background:#535d82"></i>no route from here</span>
+        <span class="legend-item"><i class="dot ghost-dot"></i>new reality (double-click)</span>
       </div>
       <div id="legend-transitions" class="legend legend-transitions"></div>
       <div id="legend-shells" class="legend legend-shells"></div>
@@ -44,98 +57,42 @@
         <input id="map-search" class="map-search" list="map-search-list" placeholder="find a place…  ( / )" autocomplete="off" spellcheck="false" title="Search the map by name or ID; Enter flies there" />
         <datalist id="map-search-list"></datalist>
       </div>
+      <div id="move-pop" class="move-pop hidden">
+        <form id="move-pop-observe" class="move-pop-form" autocomplete="off">
+          <input id="observer-input" class="observer-input" list="observer-list" placeholder="observer, e.g. Bat" title="Type any observer perspective" />
+          <datalist id="observer-list">
+            <option value="Bat"></option>
+            <option value="Dog"></option>
+            <option value="Cat"></option>
+            <option value="Bee"></option>
+            <option value="Eagle"></option>
+            <option value="Owl"></option>
+            <option value="Snake"></option>
+            <option value="Octopus"></option>
+            <option value="Dolphin"></option>
+            <option value="Mantis Shrimp"></option>
+            <option value="Spider"></option>
+            <option value="Machine"></option>
+            <option value="Alien"></option>
+            <option value="Child"></option>
+          </datalist>
+          <button id="observe-go" type="submit" title="Change to this observer perspective (cost 2)">observe 👁</button>
+        </form>
+        <form id="move-pop-time" class="move-pop-form" autocomplete="off">
+          <input id="time-input" class="time-input" type="datetime-local" step="1" title="Pick any date and time to move to" />
+          <button id="time-go" type="submit" title="Move to this date and time (cost 100)">time ⏱</button>
+        </form>
+      </div>
       <div id="hint" class="hint">
         <b>drag</b> orbit · <b>right-drag</b>/<b>Shift+drag</b> pan · <b>scroll</b> zoom ·
-        <b>click</b> select · <b>double-click</b>/<b>Enter</b> travel<br />
+        <b>click</b> select · <b>double-click</b>/<b>Enter</b> go there (travels or transitions) · dashed <b>ghosts</b> are new realities<br />
         <b>WASD</b> move · <b>R/F</b> up/down realities · <b>Q/E</b> turn · <b>Z/X</b> tilt · <b>+/−</b> zoom ·
-        <b>C</b> find me · <b>.</b> fit · <b>/</b> search · hold <b>Shift</b> for speed
+        <b>C</b> find me · <b>.</b> fit · <b>M</b> moves · <b>/</b> search · <b>L</b> log · hold <b>Shift</b> for speed
       </div>
     </section>
 
-    <div id="resizer" class="resizer" title="Drag to resize the panel"></div>
-
-    <aside id="side">
-      <div class="controls">
-        <section class="panel">
-          <div class="panel-grid">
-            <div class="control-group">
-              <button data-cmd="shift" title="Jump forward to the next quantum branch (cost 20)"><span class="btn-label">shift</span><span class="btn-icon">⟳</span></button>
-              <button data-cmd="shift back" title="Return to the previous quantum branch (cost 20)"><span class="btn-label">back</span><span class="btn-icon">↩</span></button>
-            </div>
-            <div class="control-group">
-              <button data-cmd="jump" title="Jump drive: thread a wormhole to a distant Hubble volume sharing your geography but not your history (cost 800)"><span class="btn-label">jump</span><span class="btn-icon">⤴</span></button>
-              <button data-cmd="jump back" title="Return to the previous Hubble volume (cost 800)"><span class="btn-label">back</span><span class="btn-icon">↩</span></button>
-            </div>
-            <div class="control-group">
-              <button data-cmd="drift" title="Enter the next consensus divergence (cost 5)"><span class="btn-label">drift</span><span class="btn-icon">🌀</span></button>
-              <button data-cmd="align" title="Return one level toward shared consensus (cost 5)"><span class="btn-label">align</span><span class="btn-icon">🎯</span></button>
-            </div>
-            <div class="control-group">
-              <button data-cmd="simulate" title="Enter the next nested simulation layer (cost 10)"><span class="btn-label">simulate</span><span class="btn-icon">⤵</span></button>
-              <button data-cmd="simulate back" title="Exit one simulation layer toward base reality (cost 50)"><span class="btn-label">back</span><span class="btn-icon">↩</span></button>
-            </div>
-            <div class="control-group">
-              <button data-cmd="universe" title="Shift forward to the next bubble universe (cost 5000)"><span class="btn-label">universe</span><span class="btn-icon">🌌</span></button>
-              <button data-cmd="universe back" title="Return to the previous bubble universe (cost 5000)"><span class="btn-label">back</span><span class="btn-icon">↩</span></button>
-            </div>
-            <div class="control-group">
-              <button data-cmd="mathematical" title="Shift forward to the next mathematical structure (cost 50000)"><span class="btn-label">mathematical</span><span class="btn-icon">📐</span></button>
-              <button data-cmd="mathematical back" title="Return to the previous mathematical structure (cost 50000)"><span class="btn-label">back</span><span class="btn-icon">↩</span></button>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="panel-grid">
-            <div class="control-group observer-group">
-              <input id="observer-input" class="observer-input" list="observer-list" placeholder="observer, e.g. Bat" title="Type any observer perspective, then press observe" />
-              <datalist id="observer-list">
-                <option value="Bat"></option>
-                <option value="Dog"></option>
-                <option value="Cat"></option>
-                <option value="Bee"></option>
-                <option value="Eagle"></option>
-                <option value="Owl"></option>
-                <option value="Snake"></option>
-                <option value="Octopus"></option>
-                <option value="Dolphin"></option>
-                <option value="Mantis Shrimp"></option>
-                <option value="Spider"></option>
-                <option value="Machine"></option>
-                <option value="Alien"></option>
-                <option value="Child"></option>
-              </datalist>
-              <button id="observe-go" title="Change to the observer perspective typed on the left (cost 2)"><span class="btn-label">observe</span><span class="btn-icon">👁</span></button>
-              <button data-cmd="observe back" title="Return to the previous observer perspective (cost 2)"><span class="btn-label">back</span><span class="btn-icon">↩</span></button>
-            </div>
-            <div class="control-group time-group">
-              <input id="time-input" class="time-input" type="datetime-local" step="1" title="Pick any date and time to move to" />
-              <button id="time-go" title="Move to the date and time picked on the left (cost 100)"><span class="btn-label">time</span><span class="btn-icon">⏱</span></button>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="panel-grid">
-            <div class="control-group journey-group">
-              <button data-cmd="home" title="Return home: unwind every reality change (observer, consensus, simulation, time, quantum, timeline, universe, structure), then travel back. Shows the plan and cost first."><span class="btn-label">home</span><span class="btn-icon">🏠</span></button>
-              <button data-cmd="quest" id="quest-btn" title="Roll a fresh random quest from the objective pool"><span class="btn-label">new quest</span><span class="btn-icon">🎲</span></button>
-              <button data-cmd="save" id="save-btn" class="save" title="Persist the current universe graph to disk"><span class="btn-label">save</span><span class="btn-icon">💾</span><span class="save-dot"></span></button>
-              <button id="reset-map" class="reset-map" title="Remove every explored reality and return to the starting map"><span class="btn-label">reset map</span><span class="btn-icon">⌫</span></button>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="panel-grid">
-            <div class="control-group view-group">
-              <button id="view-fit" title="Keep the current angle but zoom and pan so every node fits on screen (.)"><span class="btn-label">fit</span><span class="btn-icon">⤢</span></button>
-              <button id="view-locate" title="Fly the camera back to where you are (C)"><span class="btn-label">find me</span><span class="btn-icon">⌖</span></button>
-            </div>
-          </div>
-        </section>
-      </div>
-
+    <section id="console" class="console collapsed">
+      <div id="console-resizer" class="console-resizer" title="Drag to resize the log"></div>
       <div id="log" class="log"></div>
 
       <div id="confirm" class="confirm hidden">
@@ -145,9 +102,10 @@
       </div>
 
       <form id="cmdform" class="cmdform" autocomplete="off">
+        <button id="console-toggle" class="console-toggle" type="button" title="Expand / collapse the log (L)">log ▴</button>
         <input id="cmd" name="cmd" placeholder="type a command, e.g. help, look, travel park" />
       </form>
-    </aside>
+    </section>
   </main>
 
   <div id="help-modal" class="help-modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
@@ -168,6 +126,10 @@
           <code>simulate back</code>, <code>observe back</code>, and <code>align</code> for
           consensus. Time is the exception: <code>time</code> moves you to any date, so to
           return you simply pick the date you came from. <code>home</code> undoes everything.
+          On the map you rarely need to type these: double-click any node and the
+          map works out the transitions (and travel) to get there, and the dashed
+          <b>ghost</b> nodes around you are the realities each forward command would
+          create, sitting exactly where they will appear.
           Colours match the transition links on the map, and costs are what each hop
           spends against your energy pool when a game is in force (each move then regains a flat amount).</p>
         <div id="help-axes" class="help-axes"></div>

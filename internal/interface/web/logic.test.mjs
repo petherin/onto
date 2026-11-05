@@ -30,6 +30,10 @@ import {
   TRANSITION_LEGEND,
   AXIS_MODE,
   requiredTransition,
+  journeyStep,
+  forwardMoves,
+  ghostHidden,
+  MOVE_ICON,
   BACK_COMMAND,
   isPhysical,
   PHYSICAL_MODES,
@@ -1452,4 +1456,45 @@ test("searchNodes: exact beats prefix beats word-prefix beats substring", () => 
   assert.deepEqual(searchNodes(nodes, "STAT").map((n) => n.id), ["station@Q1"]);
   assert.deepEqual(searchNodes(nodes, "   "), []);
   assert.equal(searchNodes(nodes, "a", 2).length, 2);
+});
+
+test("journeyStep: one hop of the required transition, then travel", () => {
+  const sess = { Location: "home", Mathematics: "Classical", Universe: "Origin", Timeline: "Prime", Quantum: "Q0", Simulation: 0, Consensus: 0, Observer: "Human" };
+  const q2 = { id: "home-q2", reachable: false, Mathematics: "Classical", Universe: "Origin", Timeline: "Prime", Quantum: "Q2", Simulation: 0, Consensus: 0, Observer: "Human" };
+  assert.deepEqual(journeyStep(sess, q2), { command: "shift", mode: "quantum" });
+  assert.deepEqual(journeyStep({ ...sess, Quantum: "Q3" }, q2), { command: "shift back", mode: "quantum" });
+  assert.deepEqual(journeyStep({ ...sess, Quantum: "Q2" }, { ...q2, reachable: true }), { command: "travel home-q2", mode: "travel" });
+  assert.equal(journeyStep({ ...sess, Quantum: "Q2" }, q2), null, "same reality but no route");
+  assert.equal(journeyStep({ ...sess, Location: "home-q2" }, q2), null, "already there");
+  assert.deepEqual(journeyStep(sess, { ...q2, Quantum: "Q0", Consensus: 0, Observer: "Bat" }), { command: "observe Bat", mode: "observer" });
+});
+
+test("forwardMoves: one ghost per transition, one level out and one layer down", () => {
+  const cur = { ID: "home", Location: "Home", Mathematics: "Classical", Universe: "U1", Timeline: "Prime", Quantum: "Q2", Simulation: 1, Consensus: 0, Observer: "Human", Depth: 4 };
+  const moves = forwardMoves(cur);
+  assert.equal(moves.length, TRANSITIONS.length);
+  const by = Object.fromEntries(moves.map((m) => [m.mode, m]));
+  assert.equal(by.quantum.snapshot.Quantum, "Q3");
+  assert.equal(by.universe.snapshot.Universe, "U2");
+  assert.equal(by.timeline.snapshot.Timeline, "T1");
+  assert.equal(by.math.snapshot.Mathematics, "M1");
+  assert.equal(by.simulation.snapshot.Simulation, 2);
+  assert.equal(by.consensus.snapshot.Consensus, 1);
+  assert.equal(by.quantum.depth, 5);
+  assert.equal(by.quantum.command, "shift");
+  assert.equal(by.quantum.icon, MOVE_ICON.quantum);
+  assert.ok(by.observer.needsInput && by.time.needsInput && !by.quantum.needsInput);
+  // The ghost lands where a real Q3 node would be laid out.
+  assert.deepEqual(layoutTarget(by.quantum.snapshot), layoutTarget({ ...cur, Quantum: "Q3" }));
+  // Only the bumped axis changes.
+  assert.equal(by.quantum.snapshot.Universe, "U1");
+  assert.deepEqual(forwardMoves(null), []);
+});
+
+test("ghostHidden: a real node at the ghost's home replaces it, parametric moves stay", () => {
+  const ghost = { tx: 10, ty: 20, depth: 1, needsInput: false };
+  assert.equal(ghostHidden(ghost, [{ tx: 10.2, ty: 19.9, depth: 1 }]), true);
+  assert.equal(ghostHidden(ghost, [{ tx: 10, ty: 20, depth: 2 }]), false);
+  assert.equal(ghostHidden(ghost, [{ tx: 40, ty: 20, depth: 1 }]), false);
+  assert.equal(ghostHidden({ ...ghost, needsInput: true }, [{ tx: 10, ty: 20, depth: 1 }]), false);
 });

@@ -16,6 +16,9 @@ import {
   impactVoices,
   SHATTER_MIN_INTENSITY,
   requiredTransition,
+  journeyStep,
+  forwardMoves,
+  ghostHidden,
   physicalRoute,
   routeTotals,
   effectSpec,
@@ -134,6 +137,21 @@ let zoomAnchor = null;
 // the inspector describes it, and Enter / double-click travels there.
 let selectedId = null;
 
+// Ghost moves: one dashed placeholder node per forward reality transition,
+// drawn where that transition's new reality would appear (forwardMoves). They
+// replace the old side panel of transition buttons: double-click a ghost to
+// make the move. Each is {mode, label, command, cost, icon, needsInput, depth,
+// tx, ty, x, y, z, hidden, p, r}. hoveredGhost / selectedGhost hold a ghost's
+// mode; a ghost selection and a node selection never coexist. ghostsOn is the
+// show/hide toggle (M or the "moves" button), remembered per browser.
+let ghosts = [];
+let hoveredGhost = null;
+let selectedGhost = null;
+let ghostsOn = true;
+try { ghostsOn = localStorage.getItem("onto.moves") !== "0"; } catch { /* storage blocked */ }
+// movePop is the ghost whose value popover (observe / time) is open, or null.
+let movePop = null;
+
 // flyTo starts a camera flight. Omitted goal fields keep their current value.
 function flyTo({ target, nodeId, dist, yaw, pitch }, dur = 650) {
   zoomPending = 0;
@@ -212,18 +230,47 @@ function locateCurrent() {
 // (hover still takes priority). null clears the selection.
 function selectNode(id) {
   selectedId = id && nodes.has(id) ? id : null;
+  if (selectedId) { selectedGhost = null; closeMovePop(); }
   if (selectedId) frameToNode(selectedId);
   updatePreview();
   renderInspector();
 }
-// travelToSelected travels to the selected node when ordinary travel can reach
-// it; otherwise it gives the blocked cue (the inspector already says why).
+// travelToSelected goes to the selected node (or runs the selected ghost's
+// move). A node is reached by journeyTo, which chains whatever reality
+// transitions and travel it needs; when there is no way there it gives the
+// blocked cue (the inspector already says why).
 function travelToSelected() {
+  if (selectedGhost) { const g = ghostByMode(selectedGhost); if (g) activateGhost(g); return; }
   const cur = state && state.session ? state.session.Location : null;
   const n = selectedId ? nodes.get(selectedId) : null;
   if (!n || n.id === cur) return;
-  if (n.reachable) runMove("travel " + n.id);
-  else playSound("blocked");
+  journeyTo(n.id);
+}
+// JOURNEY_MAX_STEPS bounds a double-click journey so a target that keeps
+// receding (or a server quirk) can never loop forever.
+const JOURNEY_MAX_STEPS = 24;
+let journeyBusy = false;
+// journeyTo repeats journeyStep — one reality transition at a time, then
+// ordinary travel — until the node is reached. Each step is a normal command,
+// so it costs, animates and logs exactly as if typed. It stops, with the
+// blocked cue, as soon as a step is refused (e.g. not enough energy) or there
+// is no way on.
+async function journeyTo(id) {
+  if (journeyBusy) return;
+  journeyBusy = true;
+  try {
+    for (let i = 0; i < JOURNEY_MAX_STEPS; i++) {
+      const sess = state && state.session;
+      const n = nodes.get(id);
+      if (!sess || !n || sess.Location === id || state.awaitingHomeConfirm) return;
+      const step = journeyStep(sess, n.info);
+      if (!step) { playSound("blocked"); return; }
+      await run(step.command);
+      if (!sessionMoved(sess, state && state.session)) { playSound("blocked"); return; }
+    }
+  } finally {
+    journeyBusy = false;
+  }
 }
 let logCount = 0;
 // Mirrors stateDTO.Dirty: true when the session has unsaved mutations. Drives
@@ -286,6 +333,7 @@ function apply(s) {
   state = s;
   const hadNodes = nodes.size > 0;
   const added = syncNodes(s.graph);
+  syncGhosts(s);
   renderHUD(s.session);
   renderLog(s);
   // The location and edges may have changed, so recompute any hovered preview
@@ -327,6 +375,12 @@ function apply(s) {
   // start from an empty cache, hadNodes === false) so the deliberate boot framing
   // stands rather than being overridden.
   const locChanged = !prev || prev.Location !== s.session.Location;
+  // The ghosts belong to the old location, so forget any ghost hover/selection.
+  if (locChanged && (hoveredGhost || selectedGhost)) {
+    hoveredGhost = null;
+    selectedGhost = null;
+    renderInspector();
+  }
   // Drop a selection that no longer exists (a reset map) or that you have just
   // arrived at, so the inspector goes back to describing where you are.
   if (selectedId && (!nodes.has(selectedId) || selectedId === s.session.Location)) {
@@ -408,6 +462,54 @@ function syncNodes(graph) {
     }
   }
   return added;
+}
+
+// syncGhosts rebuilds the ghost moves around the current location from its
+// NodeSnapshot (forwardMoves). Each ghost's home (tx, ty) is the layout home a
+// real node in that reality would take — including its reality spheres'
+// sideways offset — one nesting layer deeper. drawGhosts aims each ghost's
+// tether at that spot. A ghost whose reality already exists gives way to
+// the real node (ghostHidden). The selection and popover are dropped if their
+// ghost has gone.
+function syncGhosts(s) {
+  const cur = s.session && s.session.Location;
+  const snap = graphNodes.find((n) => n.ID === cur);
+  const anchor = cur ? nodes.get(cur) : null;
+  ghosts = [];
+  if (snap && anchor) {
+    for (const m of forwardMoves(snap)) {
+      const home = layoutTarget(m.snapshot);
+      const tx = home.x + shellOffsetX(shellKeys(m.snapshot), shellOffsets);
+      const ty = home.y;
+      const g = { ...m, tx, ty, tz: layerZ(m.depth) };
+      g.hidden = ghostHidden(g, nodes.values());
+      ghosts.push(g);
+    }
+  }
+  if (selectedGhost && !ghostByMode(selectedGhost)) selectedGhost = null;
+  if (hoveredGhost && !ghostByMode(hoveredGhost)) hoveredGhost = null;
+  if (movePop && !ghostByMode(movePop)) closeMovePop();
+}
+// ghostByMode finds the visible ghost for a transition mode (null when the
+// ghosts are hidden or that one has given way to a real node).
+function ghostByMode(mode) {
+  if (!ghostsOn) return null;
+  return ghosts.find((g) => g.mode === mode && !g.hidden) || null;
+}
+// ghostAffordable reports whether the session's energy covers the move. With no
+// energy pool in force every move is affordable.
+function ghostAffordable(g) {
+  const sess = state && state.session;
+  if (!sess || !sess.HasEnergy) return true;
+  return (sess.RemainingEnergy ?? sess.Energy ?? 0) >= g.cost;
+}
+// activateGhost makes a ghost's move: a plain command runs straight away, while
+// observe and time open the small value popover beside the ghost first.
+function activateGhost(g) {
+  if (g.needsInput) { openMovePop(g.mode); return; }
+  closeMovePop();
+  selectedGhost = null;
+  runMove(g.command);
 }
 
 function badge(label, value, active, extraClass = "") {
@@ -499,9 +601,18 @@ function renderLog(s) {
     div.className = "entry";
     div.textContent = s.response;
     logEl.appendChild(div);
-    logEl.scrollTop = logEl.scrollHeight;
+    scrollLog();
     if (++logCount > 40) logEl.removeChild(logEl.firstChild);
   }
+}
+
+// scrollLog keeps the newest response in view: the bottom of the whole log
+// when the console is open, or the start of the latest entry when it is
+// collapsed to a short preview (so a long answer reads from its first line).
+function scrollLog() {
+  const last = logEl.lastElementChild;
+  if (consoleEl && consoleEl.classList.contains("collapsed") && last) logEl.scrollTop = last.offsetTop;
+  else logEl.scrollTop = logEl.scrollHeight;
 }
 
 // nodeInfo distils a NodeSnapshot into the fields the inspector reads: display
@@ -554,6 +665,8 @@ function updatePreview() {
 function renderInspector() {
   if (!inspectorEl) return;
   const sess = state && state.session;
+  const ghost = ghostByMode(hoveredGhost) || (!hoveredId ? ghostByMode(selectedGhost) : null);
+  if (ghost) { renderGhostInspector(ghost); return; }
   const curId = sess && sess.Location;
   const targetId = hoveredId || selectedId || curId;
   const node = targetId ? nodes.get(targetId) : null;
@@ -581,7 +694,7 @@ function renderInspector() {
       status =
         '<span class="insp-status">needs</span>' +
         `<span class="cmd-chip" style="border-color:rgba(${st.rgb},0.5);color:rgb(${st.rgb})">${escapeHtml(t.command)}</span>` +
-        `<span class="insp-status dim">to reach this ${escapeHtml(t.label)}</span>`;
+        `<span class="insp-status dim">to reach this ${escapeHtml(t.label)} · double-click to go</span>`;
     } else {
       status = '<span class="insp-status blocked">no route from here</span>';
     }
@@ -590,6 +703,21 @@ function renderInspector() {
   const addr = info.address ? `<div class="insp-addr" title="onto address">${escapeHtml(info.address)}</div>` : "";
   inspectorEl.innerHTML =
     `<div class="insp-title">${escapeHtml(info.name)}</div>` + desc + addr +
+    `<div class="insp-foot">${status}</div>`;
+}
+
+// renderGhostInspector describes a ghost move: what the transition is, the
+// command it runs and its cost, and whether your energy covers it.
+function renderGhostInspector(g) {
+  const st = modeStyle(g.mode);
+  const chip = `<span class="cmd-chip" style="border-color:rgba(${st.rgb},0.5);color:rgb(${st.rgb})">${escapeHtml(g.command)}</span>`;
+  const act = g.needsInput ? "double-click to choose" : g.mode === selectedGhost ? "double-click or Enter to go" : "double-click to go";
+  const status = ghostAffordable(g)
+    ? `${chip}<span class="insp-status">cost ${g.cost}</span><span class="insp-status go">${act}</span>`
+    : `${chip}<span class="insp-status blocked">needs ${g.cost} energy</span>`;
+  inspectorEl.innerHTML =
+    `<div class="insp-title">${escapeHtml(g.icon)} new ${escapeHtml(g.label)} reality</div>` +
+    `<div class="insp-desc">${escapeHtml(g.what || "")}</div>` +
     `<div class="insp-foot">${status}</div>`;
 }
 
@@ -1502,6 +1630,145 @@ function drawYouAreHere(cur, axes, w, h) {
   ctx.restore();
 }
 
+// GHOST_RADIUS is a ghost's on-screen radius; GHOST_GAP the clear space
+// between your node's rim and the ring of ghosts; GHOST_STEP the angle between
+// neighbouring ghosts on that ring.
+const GHOST_RADIUS = 11;
+const GHOST_GAP = 46;
+const GHOST_STEP = (30 * Math.PI) / 180;
+// GHOST_AIM is how far (as a fraction of the step) along the real move the
+// direction probe is taken: close enough to you to stay in front of the camera.
+const GHOST_AIM = 0.05;
+// drawGhosts paints the forward moves as a ring around the current location,
+// whatever the zoom. A real reality step is several times the physical ring and
+// mostly runs into the screen, so ghosts at their true spots would sit off
+// screen or pile up; instead each ghost's true on-screen direction is measured
+// (toward the layout home its reality will take), the ghosts are sorted by it
+// and spread evenly around that mean direction, and each gets a dashed tether in
+// the transition's colour and dash. Unaffordable moves are drawn fainter, the
+// hovered or selected one brighter. The screen position is cached on each ghost
+// for labels and hit-testing.
+function drawGhosts(cur, axes, w, h) {
+  const from = cur ? nodes.get(cur) : null;
+  for (const g of ghosts) { g.p = null; g.r = 0; }
+  if (!ghostsOn || !from || !from.onScreen || (state && state.awaitingHomeConfirm)) return;
+  const live = [];
+  let sx = 0, sy = 0;
+  for (const g of ghosts) {
+    if (g.hidden) continue;
+    const probe = project({
+      x: from.x + (g.tx - from.tx) * GHOST_AIM,
+      y: from.y + (g.ty - from.ty) * GHOST_AIM,
+      z: from.z + (g.tz - layerZ(from.depth)) * GHOST_AIM,
+    }, cam, w, h, axes);
+    let dx = probe.visible ? probe.x - from.p.x : 0;
+    let dy = probe.visible ? probe.y - from.p.y : 1;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-6) { dx = 0; dy = 1; } else { dx /= len; dy /= len; }
+    g.angle = Math.atan2(dy, dx);
+    sx += dx; sy += dy;
+    live.push(g);
+  }
+  if (!live.length) return;
+  const mean = Math.hypot(sx, sy) > 1e-6 ? Math.atan2(sy, sx) : Math.PI / 2;
+  const rel = (g) => { let d = g.angle - mean; while (d > Math.PI) d -= 2 * Math.PI; while (d <= -Math.PI) d += 2 * Math.PI; return d; };
+  live.sort((a, b) => rel(a) - rel(b));
+  // The ring tightens as you zoom out (your node shrinks) so it stays local.
+  const ring = from.r + Math.max(20, Math.min(GHOST_GAP, from.r * 1.6)) + GHOST_RADIUS;
+  ctx.save();
+  live.forEach((g, i) => {
+    const ang = mean + (i - (live.length - 1) / 2) * GHOST_STEP;
+    const ux = Math.cos(ang), uy = Math.sin(ang);
+    g.p = { x: from.p.x + ux * ring, y: from.p.y + uy * ring, depth: from.p.depth - 1, ux, uy };
+    g.r = GHOST_RADIUS;
+    const p = g.p;
+    const st = modeStyle(g.mode);
+    const hot = g.mode === hoveredGhost || g.mode === selectedGhost;
+    ctx.globalAlpha = (ghostAffordable(g) ? 1 : 0.35) * (hot ? 1 : 0.75);
+    ctx.setLineDash(st.dash.length ? st.dash : [3, 4]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = `rgba(${st.rgb},0.55)`;
+    ctx.beginPath();
+    ctx.moveTo(from.p.x + ux * (from.r + 3), from.p.y + uy * (from.r + 3));
+    ctx.lineTo(p.x - ux * g.r, p.y - uy * g.r);
+    ctx.stroke();
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = hot ? 2 : 1.4;
+    ctx.fillStyle = hot ? `rgba(${st.rgb},0.28)` : themeColors.bg;
+    ctx.strokeStyle = `rgba(${st.rgb},0.95)`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, g.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (g.mode === selectedGhost) {
+      ctx.setLineDash([]);
+      ctx.strokeStyle = themeColors.ink;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, g.r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.font = "12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = `rgb(${st.rgb})`;
+    ctx.fillText(g.icon, p.x, p.y + 1);
+  });
+  ctx.restore();
+}
+// drawGhostLabels names each ghost with its command and cost ("shift · 20"),
+// drawn after the nodes so it stays readable. To keep a zoomed-out map clear,
+// the ring is only fully labelled while it has focus (a ghost or your node
+// hovered or selected, or you are zoomed in); otherwise only the hovered or
+// selected ghost is. Labels that would collide are dropped, except that one.
+// GHOST_LABEL_NODE_R: once your node is drawn at least this big (zoomed in)
+// there is room to label every ghost; further out only a focused ring is labelled.
+const GHOST_LABEL_NODE_R = 20;
+function drawGhostLabels() {
+  if (!ghostsOn) return;
+  const cur = state && state.session ? state.session.Location : null;
+  const from = cur ? nodes.get(cur) : null;
+  const focused = hoveredGhost || selectedGhost || hoveredId === cur || selectedId === cur || (from && from.r >= GHOST_LABEL_NODE_R);
+  const placed = [];
+  const order = [...ghosts].sort((a, b) => (b.mode === hoveredGhost || b.mode === selectedGhost) - (a.mode === hoveredGhost || a.mode === selectedGhost));
+  ctx.save();
+  ctx.font = "11px ui-monospace, monospace";
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  for (const g of order) {
+    if (!g.p || g.hidden) continue;
+    const hot = g.mode === hoveredGhost || g.mode === selectedGhost;
+    if (!hot && !focused) continue;
+    const text = `${g.command} · ${g.cost}`;
+    // Labels sit on the outer side of the ring so they never cover your node.
+    const tw = text.length * 6.6;
+    const right = g.p.ux >= -0.2;
+    const lx = right ? g.p.x + g.r + 4 : g.p.x - g.r - 4 - tw;
+    const box = { x: lx, y: g.p.y - 7, w: tw, h: 13 };
+    if (!hot && placed.some((b) => labelsOverlap(b, box))) continue;
+    placed.push(box);
+    const st = modeStyle(g.mode);
+    ctx.globalAlpha = (ghostAffordable(g) ? 1 : 0.4) * (hot ? 1 : 0.75);
+    ctx.fillStyle = `rgb(${st.rgb})`;
+    ctx.fillText(text, lx, g.p.y + 4);
+  }
+  ctx.restore();
+}
+// ghostAt returns the visible ghost under a screen point (the nearest one when
+// several overlap), using the projection drawGhosts cached last frame.
+function ghostAt(sx, sy) {
+  let best = null, bestDepth = Infinity;
+  for (const g of ghosts) {
+    if (!g.p || g.hidden) continue;
+    const hit = Math.max(g.r + 3, 9);
+    const dx = sx - g.p.x, dy = sy - g.p.y;
+    if (dx * dx + dy * dy > hit * hit) continue;
+    if (g.p.depth < bestDepth) { bestDepth = g.p.depth; best = g; }
+  }
+  return best;
+}
+
 function draw() {
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== canvas.clientWidth * dpr || canvas.height !== canvas.clientHeight * dpr) {
@@ -1590,6 +1857,7 @@ function draw() {
     ctx.restore();
   }
 
+  drawGhosts(cur, axes, w, h);
   drawStalks([cur, selectedId, hoveredId], axes, w, h);
 
   // Paint on-screen nodes far-to-near so nearer nodes overlap farther ones — the
@@ -1695,8 +1963,10 @@ function draw() {
   }
   ctx.globalAlpha = 1;
 
+  drawGhostLabels(w, h);
   drawEffects(cur);
   drawFocusReticle(w, h);
+  placeMovePop();
   drawYouAreHere(cur, axes, w, h);
 }
 
@@ -2022,17 +2292,20 @@ canvas.addEventListener("mousedown", (e) => {
 });
 canvas.addEventListener("mousemove", (e) => {
   if (dragging) {
-    if (hoveredId !== null) { hoveredId = null; updatePreview(); renderInspector(); }
+    if (hoveredId !== null || hoveredGhost !== null) { hoveredId = null; hoveredGhost = null; updatePreview(); renderInspector(); }
     return;
   }
-  const hit = nodeAt(e.offsetX, e.offsetY);
+  // Ghosts sit on top of the map, so they win the hit test over nodes.
+  const ghost = ghostAt(e.offsetX, e.offsetY);
+  const hit = ghost ? null : nodeAt(e.offsetX, e.offsetY);
   const id = hit ? hit.id : null;
-  if (id !== hoveredId) { hoveredId = id; updatePreview(); renderInspector(); }
+  const gm = ghost ? ghost.mode : null;
+  if (id !== hoveredId || gm !== hoveredGhost) { hoveredId = id; hoveredGhost = gm; updatePreview(); renderInspector(); }
   const overMarker = youMarker && Math.hypot(e.offsetX - youMarker.x, e.offsetY - youMarker.y) <= YOU_MARKER_HIT_R;
-  canvas.style.cursor = hit || overMarker ? "pointer" : "";
+  canvas.style.cursor = hit || ghost || overMarker ? "pointer" : "";
 });
 canvas.addEventListener("mouseleave", () => {
-  if (hoveredId !== null) { hoveredId = null; updatePreview(); renderInspector(); }
+  if (hoveredId !== null || hoveredGhost !== null) { hoveredId = null; hoveredGhost = null; updatePreview(); renderInspector(); }
 });
 window.addEventListener("mousemove", (e) => {
   if (!dragging) return;
@@ -2060,15 +2333,30 @@ window.addEventListener("mouseup", (e) => {
     locateCurrent();
     return;
   }
+  const ghost = ghostAt(e.offsetX, e.offsetY);
+  if (movePop && (!ghost || ghost.mode !== movePop)) closeMovePop();
+  if (ghost) { selectGhost(ghost.mode); return; }
   const hit = nodeAt(e.offsetX, e.offsetY);
   if (hit) selectNode(hit.id);
 });
 canvas.addEventListener("dblclick", (e) => {
+  const ghost = ghostAt(e.offsetX, e.offsetY);
+  if (ghost) { selectGhost(ghost.mode); activateGhost(ghost); return; }
   const hit = nodeAt(e.offsetX, e.offsetY);
   if (!hit) return;
   selectNode(hit.id);
   travelToSelected();
 });
+// selectGhost picks a ghost move (clearing any node selection) so the inspector
+// describes it and Enter makes it. The camera stays put: the ghost is always
+// right beside you.
+function selectGhost(mode) {
+  selectedId = null;
+  selectedGhost = mode;
+  if (movePop && movePop !== mode) closeMovePop();
+  updatePreview();
+  renderInspector();
+}
 // Warn before leaving with unsaved mutations, so a branch-heavy session isn't
 // lost to an accidental navigation. Armed only while the server reports dirty.
 window.addEventListener("beforeunload", (e) => {
@@ -2125,7 +2413,13 @@ window.addEventListener("keydown", (e) => {
       // Leave Enter alone on a focused button (it presses the button).
       if (e.target && e.target.tagName === "BUTTON") break;
       e.preventDefault(); travelToSelected(); break;
-    case "Escape": if (selectedId) { e.preventDefault(); selectNode(null); } break;
+    case "Escape":
+      if (movePop) { e.preventDefault(); closeMovePop(); }
+      else if (selectedGhost) { e.preventDefault(); selectedGhost = null; renderInspector(); }
+      else if (selectedId) { e.preventDefault(); selectNode(null); }
+      break;
+    case "KeyM": e.preventDefault(); toggleGhosts(); break;
+    case "KeyL": e.preventDefault(); toggleConsole(); break;
     case "Slash": e.preventDefault(); if (searchInput) { searchInput.focus(); searchInput.select(); } break;
     case "Period": e.preventDefault(); setFitView(); break;
   }
@@ -2210,30 +2504,83 @@ document.getElementById("cmdform").addEventListener("submit", (e) => {
   if (v) run(v);
 });
 
-// Time picker: the datetime-local value is wall-clock local time; convert it to
-// a UTC RFC3339 timestamp (dropping milliseconds) so it matches the format the
+// ── Ghost value popover (observe / time) ────────────────────────────────────
+// Observe and time need a value, so double-clicking their ghost opens a small
+// form pinned beside it (placeMovePop keeps it there as the camera moves).
+const movePopEl = document.getElementById("move-pop");
+const observeForm = document.getElementById("move-pop-observe");
+const timeForm = document.getElementById("move-pop-time");
+const observerInput = document.getElementById("observer-input");
+const timeInput = document.getElementById("time-input");
+function openMovePop(mode) {
+  movePop = mode;
+  selectedGhost = mode;
+  observeForm.classList.toggle("hidden", mode !== "observer");
+  timeForm.classList.toggle("hidden", mode !== "time");
+  movePopEl.classList.remove("hidden");
+  placeMovePop();
+  const input = mode === "observer" ? observerInput : timeInput;
+  input.focus();
+  if (mode === "observer") input.select();
+  renderInspector();
+}
+function closeMovePop() {
+  if (!movePop) return;
+  movePop = null;
+  movePopEl.classList.add("hidden");
+  if (movePopEl.contains(document.activeElement)) document.activeElement.blur();
+}
+// placeMovePop pins the open popover under its ghost, or closes it when the
+// ghost has gone off screen (or been hidden).
+function placeMovePop() {
+  if (!movePop) return;
+  const g = ghostByMode(movePop);
+  if (!g || !g.p) { closeMovePop(); return; }
+  movePopEl.style.left = g.p.x + "px";
+  movePopEl.style.top = (g.p.y + g.r) + "px";
+}
+// Time: the datetime-local value is wall-clock local time; convert it to a UTC
+// RFC3339 timestamp (dropping milliseconds) so it matches the format the
 // facade's `time <RFC3339>` command expects.
-const timeGoBtn = document.getElementById("time-go");
-timeGoBtn.addEventListener("click", () => {
-  const v = document.getElementById("time-input").value;
+timeForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = timeInput.value;
   if (!v) return;
   const d = new Date(v);
   if (isNaN(d.getTime())) return;
-  runMove("time " + d.toISOString().replace(/\.\d{3}Z$/, "Z"), timeGoBtn);
+  const btn = document.getElementById("time-go");
+  closeMovePop();
+  runMove("time " + d.toISOString().replace(/\.\d{3}Z$/, "Z"), btn);
 });
-
-// Observer picker: send whatever perspective the user typed (free-form, e.g.
-// Bat, Dog, Machine); the facade creates the branch on demand. Enter submits.
-const observerInput = document.getElementById("observer-input");
-const observeGoBtn = document.getElementById("observe-go");
-function runObserve() {
+// Observe: send whatever perspective was typed (free-form, e.g. Bat, Dog,
+// Machine); the facade creates the branch on demand.
+observeForm.addEventListener("submit", (e) => {
+  e.preventDefault();
   const v = observerInput.value.trim();
-  if (v) runMove("observe " + v, observeGoBtn);
-}
-observeGoBtn.addEventListener("click", runObserve);
-observerInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") { e.preventDefault(); runObserve(); }
+  if (!v) return;
+  closeMovePop();
+  runMove("observe " + v);
 });
+for (const f of [observeForm, timeForm]) {
+  f.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMovePop(); }
+  });
+}
+
+// ── Moves toggle ─────────────────────────────────────────────────────────────
+const movesBtn = document.getElementById("moves-btn");
+function renderMovesBtn() {
+  if (movesBtn) movesBtn.classList.toggle("off", !ghostsOn);
+}
+function toggleGhosts() {
+  ghostsOn = !ghostsOn;
+  try { localStorage.setItem("onto.moves", ghostsOn ? "1" : "0"); } catch { /* storage blocked */ }
+  if (!ghostsOn) { hoveredGhost = null; selectedGhost = null; closeMovePop(); }
+  renderMovesBtn();
+  renderInspector();
+}
+if (movesBtn) movesBtn.addEventListener("click", toggleGhosts);
+renderMovesBtn();
 
 // Home confirmation: buttons plus y / n / Esc shortcuts, active only while the
 // server reports it is awaiting confirmation.
@@ -2245,13 +2592,25 @@ window.addEventListener("keydown", (e) => {
   else if (e.key === "n" || e.key === "N" || e.key === "Escape") { e.preventDefault(); run("n"); }
 });
 
-// Right-pane resizer: drag the handle to set the sidebar width. The canvas
-// re-fits itself in draw() on the next frame, so no explicit resize is needed.
-(function initResizer() {
-  const resizer = document.getElementById("resizer");
-  const side = document.getElementById("side");
-  const MIN = 240;      // keep the controls usable
-  const MAP_MIN = 320;  // always leave room for the map
+// ── Console drawer ───────────────────────────────────────────────────────────
+// The log, home confirmation and command line live in a drawer under the map.
+// Collapsed it shows just the latest response; expanded (L, or the "log"
+// button) it shows the whole log at a height set by dragging its top edge.
+const consoleEl = document.getElementById("console");
+const consoleToggle = document.getElementById("console-toggle");
+function setConsoleOpen(open) {
+  consoleEl.classList.toggle("collapsed", !open);
+  consoleToggle.textContent = open ? "log ▾" : "log ▴";
+  try { localStorage.setItem("onto.console", open ? "1" : "0"); } catch { /* storage blocked */ }
+  scrollLog();
+}
+function toggleConsole() { setConsoleOpen(consoleEl.classList.contains("collapsed")); }
+consoleToggle.addEventListener("click", toggleConsole);
+try { setConsoleOpen(localStorage.getItem("onto.console") === "1"); } catch { setConsoleOpen(false); }
+(function initConsoleResizer() {
+  const resizer = document.getElementById("console-resizer");
+  const MIN = 120;      // keep a few log lines
+  const MAP_MIN = 240;  // always leave room for the map
   let active = false;
   resizer.addEventListener("mousedown", (e) => {
     e.preventDefault();
@@ -2261,9 +2620,9 @@ window.addEventListener("keydown", (e) => {
   });
   window.addEventListener("mousemove", (e) => {
     if (!active) return;
-    const want = window.innerWidth - e.clientX;
-    const max = window.innerWidth - MAP_MIN;
-    side.style.width = Math.max(MIN, Math.min(max, want)) + "px";
+    const bottom = consoleEl.getBoundingClientRect().bottom;
+    const max = bottom - document.querySelector("main").getBoundingClientRect().top - MAP_MIN;
+    consoleEl.style.height = Math.max(MIN, Math.min(max, bottom - e.clientY)) + "px";
   });
   window.addEventListener("mouseup", () => {
     if (!active) return;
