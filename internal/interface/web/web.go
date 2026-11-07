@@ -107,7 +107,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	// Outermost first: security headers on every response, then the password
 	// (when set), then the API guards (same-site, JSON, size, rate).
-	var h http.Handler = s.protectAPI(mux)
+	h := s.protectAPI(mux)
 	if s.password != "" {
 		h = s.requirePassword(h)
 	}
