@@ -10,6 +10,7 @@ import { cam, cancelCamAnim, fitAllGoal, frameToGroup, frameToNode } from "./cam
 import { activateGhost, ghostByMode, syncGhosts } from "./ghosts.js";
 import { triggerEffect } from "./effects.js";
 import { playSound } from "./audio.js";
+import { renderScene, sceneTransition } from "./scene.js";
 import { renderConfirm, renderDirty, renderHUD, renderInspector, renderLog, renderQuestButton, updatePreview } from "./ui.js";
 
 export let state = null;
@@ -116,10 +117,12 @@ function apply(s) {
   renderDirty(s);
   renderQuestButton(s);
   renderConfirm(s);
+  renderScene(s);
   const mode = detectTransition(prev, s.session);
   if (mode) {
     const intensity = transitionIntensity(mode);
     triggerEffect(mode, intensity);
+    sceneTransition(mode);
     playSound(mode, intensity);
     // Halo whatever locations this transition just revealed, in the transition's
     // own colour, so the eye is drawn to what changed. Physical moves can add

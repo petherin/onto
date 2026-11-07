@@ -77,7 +77,14 @@ func (a *App) Look() string {
 	if !ok {
 		return "Current location is unknown."
 	}
-	return fmt.Sprintf("%s\n\n%s", result.Name, result.Description)
+	out := fmt.Sprintf("%s\n\n%s", result.Name, result.Description)
+	if notes := universe.SceneNotes(a.session.Coordinate()); len(notes) > 0 {
+		out += "\n\nWhat's different here"
+		for _, n := range notes {
+			out += fmt.Sprintf("\n  %s: %s", n.Label, n.Text)
+		}
+	}
+	return out
 }
 
 // List formats the outgoing edges from the current location.

@@ -19,6 +19,7 @@
 //   render.js   drawing a frame of the map
 //   input.js    mouse, touch, wheel, keyboard and search
 //   ui.js       the header, inspector, log, console drawer, help and legends
+//   scene.js    the scene view: the place you are in, its doors and rifts
 
 import { refresh } from "./api.js";
 import "./audio.js";
@@ -27,6 +28,7 @@ import "./effects.js";
 import "./ghosts.js";
 import { layoutStep } from "./graph.js";
 import "./input.js";
+import "./scene.js";
 import { draw } from "./render.js";
 import "./ui.js";
 

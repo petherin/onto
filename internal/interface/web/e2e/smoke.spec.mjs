@@ -26,7 +26,7 @@ test("loads the map and plays a move from the command line", async ({ page }) =>
   // The HUD, legends and help are filled in by the modules once state arrives.
   await expect(page.locator("#axes .badge")).toHaveCount(7);
   await expect(page.locator("#brand .brand-addr")).not.toBeEmpty();
-  await expect(page.locator("#legend-transitions .legend-item").first()).toBeVisible();
+  await expect(page.locator("#legend-transitions .legend-item")).toHaveCount(8);
   await expect(page.locator("#legend-shells .legend-item")).toHaveCount(3);
   await expect(page.locator("#help-axes .help-axis").first()).toBeAttached();
 
@@ -50,6 +50,8 @@ test("loads the map and plays a move from the command line", async ({ page }) =>
 
 test("plays a move by picking a ghost on the map", async ({ page }) => {
   const errors = watchErrors(page);
+  // The map view, not the scene view the page opens in by default.
+  await page.addInitScript(() => localStorage.setItem("onto.view", "map"));
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
   // The axis badges show the reality you are in; a ghost move changes one.
@@ -87,6 +89,43 @@ test("plays a move by picking a ghost on the map", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(axes).not.toHaveText(before);
   await expect(page.locator("#cost-value")).not.toHaveText("0");
+
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
+
+test("plays moves from the scene view", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+
+  // The page opens on the scene: where you are, with no reality notes at home.
+  await expect(page.locator("#stage")).toHaveClass(/scene-mode/);
+  await expect(page.locator("#scene-title")).toHaveText("Home");
+  await expect(page.locator("#scene-notes")).toBeHidden();
+
+  // Hovering a rift shows its peek; taking it lands in a reality that has
+  // exactly what the peek promised.
+  const rift = page.locator('.scene-rift[data-mode="quantum"]');
+  await rift.hover();
+  const peek = (await page.locator("#scene-peek").textContent()).replace(/^\S+\s*/u, "").trim();
+  expect(peek.length).toBeGreaterThan(10);
+  await rift.click();
+  await expect(page.locator("#axes .badge", { hasText: "quantum" })).toHaveText("quantum Q1");
+  const note = page.locator("#scene-notes li").first();
+  await expect(note).toContainText("quantum Q1");
+  await expect(note).toContainText(peek);
+  await expect(page.locator('.scene-rift.back[data-command="shift back"]')).toBeVisible();
+
+  // A door is ordinary travel within this reality.
+  const door = page.locator(".scene-door").first();
+  const dest = (await door.locator(".door-name").textContent()).trim();
+  await door.click();
+  await expect(page.locator("#scene-title")).toHaveText(dest);
+
+  // V switches to the full map and back.
+  await page.locator("body").click({ position: { x: 5, y: 200 } });
+  await page.keyboard.press("KeyV");
+  await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
 
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);

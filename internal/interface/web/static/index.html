@@ -33,6 +33,7 @@
         <button data-cmd="save" id="save-btn" class="save" title="Persist the current universe graph to disk"><span class="btn-label">save</span><span class="btn-icon">💾</span><span class="save-dot"></span></button>
         <button id="reset-map" class="reset-map" title="Remove every explored reality and return to the original built-in map (replacing the saved one)"><span class="btn-label">reset map</span><span class="btn-icon">⌫</span></button>
         <span class="toolbar-sep"></span>
+        <button id="view-mode" class="view-mode" title="Show the full map (V)"><span class="btn-label">map</span><span class="btn-icon">🗺</span></button>
         <button id="moves-btn" class="moves-btn" title="Show / hide the reality moves around you (M)"><span class="btn-label">moves</span><span class="btn-icon">✧</span></button>
         <button id="view-fit" title="Keep the current angle but zoom and pan so every node fits on screen (.)"><span class="btn-label">fit</span><span class="btn-icon">⤢</span></button>
         <button id="view-locate" title="Fly the camera back to where you are (C)"><span class="btn-label">find me</span><span class="btn-icon">⌖</span></button>
@@ -42,7 +43,21 @@
 
   <main>
     <section id="stage">
+      <section id="scene" class="scene" aria-live="polite">
+        <article id="scene-card" class="scene-card">
+          <div id="scene-where" class="scene-where"></div>
+          <h2 id="scene-title" class="scene-title"></h2>
+          <p id="scene-desc" class="scene-desc"></p>
+          <ul id="scene-notes" class="scene-notes" hidden></ul>
+          <div class="scene-heading">Ways on</div>
+          <div id="scene-doors" class="scene-doors"></div>
+        </article>
+        <div class="scene-heading">Rifts</div>
+        <div id="scene-rifts" class="scene-rifts"></div>
+        <div id="scene-peek" class="scene-peek"></div>
+      </section>
       <canvas id="map"></canvas>
+      <button id="minimap-open" class="minimap-open" title="Open the full map (V)">open map ⤢</button>
       <div id="inspector" class="inspector"></div>
       <div id="legend" class="legend">
         <span class="legend-item"><i class="dot" style="background:#57e2a5"></i>you are here</span>

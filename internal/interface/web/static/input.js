@@ -11,6 +11,7 @@ import { activateGhost, closeMovePop, ghostAt, movePop, toggleGhosts } from "./g
 import { playSound, unlockAudio } from "./audio.js";
 import { YOU_MARKER_HIT_R, youMarker } from "./render.js";
 import { renderInspector, toggleConsole, updatePreview } from "./ui.js";
+import { toggleSceneMode } from "./scene.js";
 
 // ── Selection ────────────────────────────────────────────────────────────────
 
@@ -291,6 +292,7 @@ window.addEventListener("keydown", (e) => {
       else if (S.selectedId) { e.preventDefault(); selectNode(null); }
       break;
     case "KeyM": e.preventDefault(); toggleGhosts(); break;
+    case "KeyV": e.preventDefault(); toggleSceneMode(); break;
     case "KeyL": e.preventDefault(); toggleConsole(); break;
     case "Slash": e.preventDefault(); if (searchInput) { searchInput.focus(); searchInput.select(); } break;
     case "Period": e.preventDefault(); setFitView(); break;

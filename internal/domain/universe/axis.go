@@ -62,6 +62,11 @@ type AxisSpec struct {
 	forwardDesc, reverseDesc string
 	// describe writes the description of a newly branched place.
 	describe func(fromName string, dest CoordinateVO) string
+	// lens describes how a place reads from inside the axis's reality at a
+	// coordinate (see SceneNotes and lens.go); peekPrompt stands in for a
+	// glimpse on the token axes, whose next value the traveller chooses.
+	lens       func(CoordinateVO) string
+	peekPrompt string
 
 	shellRe *regexp.Regexp // built from shellFormat for level axes
 }
@@ -422,3 +427,6 @@ func (a *AxisSpec) copySuffix(dst *axisSuffixes, src axisSuffixes) {
 		*a.idToken(dst) = *a.idToken(&src)
 	}
 }
+
+// Axes lists every reality axis, in canonical ID order.
+func Axes() []*AxisSpec { return append([]*AxisSpec(nil), idAxes...) }
