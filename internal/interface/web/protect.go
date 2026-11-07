@@ -67,7 +67,7 @@ func (s *Server) mapFull(command string) bool {
 	if len(fields) == 0 || readOnlyCommands[strings.ToLower(fields[0])] {
 		return false
 	}
-	return len(s.app.Aggregate().AllLocationIDs()) >= s.maxLocations
+	return s.app.LocationCount() >= s.maxLocations
 }
 
 // clientIP identifies the client for the lockout and rate limit. On Fly.io
