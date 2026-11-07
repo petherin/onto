@@ -36,28 +36,41 @@ type JourneyOption struct {
 	Description string
 }
 
+// levelJourney is how one level axis appears in the journey menu: the
+// forward option (labelled with the next place's ID, the axis and the cost)
+// and, while the axis is above base, its return.
+type levelJourney struct {
+	axis          *universe.AxisSpec
+	forward, back JourneyKind
+	label         string // the axis as named in the forward option
+	command       string // the command the forward option runs
+	backText      string // the return option's description
+}
+
+// levelJourneys lists the level axes cheapest-first by forward cost: drift
+// (5), simulate (10), shift (20), hubble (800), universe (5,000),
+// mathematical (50,000).
+var levelJourneys = []levelJourney{
+	{universe.ConsensusAxis, JourneyDrift, JourneyAlign, "consensus divergence", "drift", "Return toward shared consensus (align)"},
+	{universe.SimulationAxis, JourneySimulate, JourneySimulateBack, "simulation", "simulate", fmt.Sprintf("Exit one simulation layer (simulate back, %.0f)", universe.SimulationExitCost)},
+	{universe.QuantumAxis, JourneyShift, JourneyShiftBack, "quantum", "shift", "Return to the previous quantum branch (shift back)"},
+	{universe.HubbleAxis, JourneyHubble, JourneyHubbleBack, "Hubble volume", "hubble", "Return to the previous Hubble volume (hubble back)"},
+	{universe.UniverseAxis, JourneyUniverse, JourneyUniverseBack, "universe", "universe", "Return to the previous bubble universe (universe back)"},
+	{universe.MathematicsAxis, JourneyMathematical, JourneyMathematicalBack, "mathematics", "mathematical", "Return to the previous mathematical structure (mathematical back)"},
+}
+
 // JourneyOptions builds the ordered list of possible journeys from a set of
 // outgoing edges. It backs the journey menu and numbered-journey dispatch, and
-// is exported for test introspection. It is two
-// flat switches over the fixed set of transition axes — detect which reverse
-// affordances exist, then emit options cheapest-first — so funlen is silenced;
-// collapsing the per-axis cases would need level accessors that do not exist and
-// would obscure the deliberate cost ordering.
-//
-//nolint:funlen // flat per-axis switches over the fixed set of transition modes
+// is exported for test introspection. Physical travel to each adjacent place
+// in the same reality comes first, then each level axis (levelJourneys), then
+// observe back while an observer change is outstanding. The observer (2) and
+// time (100) affordances are back-only here and trail the branch group.
 func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 	var options []JourneyOption
-	hasReverseQuantum := false
-	hasReverseHubble := false
-	hasReverseUniverse := false
-	hasReverseMathematics := false
-	hasReverseSimulation := false
-	hasReverseConsensus := false
 	hasReverseObserver := false
-
 	for _, edge := range edges {
-		switch edge.Mode {
-		case universe.Walk, universe.Cycle, universe.Drive, universe.Rail, universe.Flight, universe.Orbit, universe.Warp:
+		switch {
+		case edge.Mode.IsPhysical():
 			dest, ok := a.univ.GetLocation(edge.To)
 			if !ok || !a.session.Coordinate().SamePhysicalReality(dest.Coordinate) {
 				continue
@@ -67,93 +80,29 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 				Target:      edge.To,
 				Description: fmt.Sprintf("%s (%s, %.0f — travel %s)", a.locationName(edge.To), string(edge.Mode), edge.Cost, edge.To),
 			})
-		case universe.QuantumShift:
-			if dest, ok := a.univ.GetLocation(edge.To); ok {
-				if dest.Coordinate.QuantumLevel() < a.session.QuantumLevel() {
-					hasReverseQuantum = true
-				}
-			}
-		case universe.HubbleShift:
-			if dest, ok := a.univ.GetLocation(edge.To); ok {
-				if dest.Coordinate.HubbleVolumeLevel() < a.session.HubbleVolumeLevel() {
-					hasReverseHubble = true
-				}
-			}
-		case universe.UniverseShift:
-			if dest, ok := a.univ.GetLocation(edge.To); ok {
-				if dest.Coordinate.UniverseLevel() < a.session.UniverseLevel() {
-					hasReverseUniverse = true
-				}
-			}
-		case universe.MathematicalShift:
-			if dest, ok := a.univ.GetLocation(edge.To); ok {
-				if dest.Coordinate.MathematicsLevel() < a.session.MathematicsLevel() {
-					hasReverseMathematics = true
-				}
-			}
-		case universe.SimulationEntry:
-			if dest, ok := a.univ.GetLocation(edge.To); ok {
-				if dest.Coordinate.Simulation < a.session.SimulationLevel() {
-					hasReverseSimulation = true
-				}
-			}
-		case universe.ConsensusShift:
-			if dest, ok := a.univ.GetLocation(edge.To); ok {
-				if dest.Coordinate.Consensus < a.session.ConsensusLevel() {
-					hasReverseConsensus = true
-				}
-			}
-		case universe.ObserverShift:
-			if edge.IsObserverReturn() {
-				hasReverseObserver = true
-			}
+		case edge.IsObserverReturn():
+			hasReverseObserver = true
 		}
 	}
-
-	// A numeric axis can always be stepped back down while it is above base:
-	// the *back commands (and align) find or create the lower reality on demand
-	// (EnsureLowerContext), even when no reverse edge exists here yet — e.g.
-	// `shift back` after a later `hubble`. List the return whenever the command
-	// would work, not only when an edge already happens to exist.
-	hasReverseQuantum = hasReverseQuantum || a.session.QuantumLevel() > 0
-	hasReverseHubble = hasReverseHubble || a.session.HubbleVolumeLevel() > 0
-	hasReverseUniverse = hasReverseUniverse || a.session.UniverseLevel() > 0
-	hasReverseMathematics = hasReverseMathematics || a.session.MathematicsLevel() > 0
-	hasReverseSimulation = hasReverseSimulation || a.session.SimulationLevel() > 0
-	hasReverseConsensus = hasReverseConsensus || a.session.ConsensusLevel() > 0
 	// observe back likewise works whenever an observer change is outstanding.
 	if _, ok := commands.ObserverReturnOrigin(a.session); ok {
 		hasReverseObserver = true
 	}
 
-	// Contextual transitions are listed cheapest-first by forward cost, each
-	// forward option immediately followed by its return: drift (5), simulate
-	// (10), shift (20), hubble (800), universe (5,000), mathematical (50,000). The
-	// observer (2) and time (100) affordances are back-only here and trail the
-	// branch group.
-	options = append(options, JourneyOption{Kind: JourneyDrift, Description: fmt.Sprintf("%s (consensus divergence, %.0f — drift)", a.session.NextConsensusID(), universe.ConsensusShiftCost)})
-	if hasReverseConsensus {
-		options = append(options, JourneyOption{Kind: JourneyAlign, Description: "Return toward shared consensus (align)"})
-	}
-	options = append(options, JourneyOption{Kind: JourneySimulate, Description: fmt.Sprintf("%s (simulation, %.0f — simulate)", a.session.NextSimulationID(), universe.SimulationEntryCost)})
-	if hasReverseSimulation {
-		options = append(options, JourneyOption{Kind: JourneySimulateBack, Description: fmt.Sprintf("Exit one simulation layer (simulate back, %.0f)", universe.SimulationExitCost)})
-	}
-	options = append(options, JourneyOption{Kind: JourneyShift, Description: fmt.Sprintf("%s (quantum, %.0f — shift)", a.session.NextQuantumID(), universe.QuantumShiftCost)})
-	if hasReverseQuantum {
-		options = append(options, JourneyOption{Kind: JourneyShiftBack, Description: "Return to the previous quantum branch (shift back)"})
-	}
-	options = append(options, JourneyOption{Kind: JourneyHubble, Description: fmt.Sprintf("%s (Hubble volume, %.0f — hubble)", a.session.NextHubbleVolumeID(), universe.HubbleShiftCost)})
-	if hasReverseHubble {
-		options = append(options, JourneyOption{Kind: JourneyHubbleBack, Description: "Return to the previous Hubble volume (hubble back)"})
-	}
-	options = append(options, JourneyOption{Kind: JourneyUniverse, Description: fmt.Sprintf("%s (universe, %.0f — universe)", a.session.NextUniverseID(), universe.UniverseShiftCost)})
-	if hasReverseUniverse {
-		options = append(options, JourneyOption{Kind: JourneyUniverseBack, Description: "Return to the previous bubble universe (universe back)"})
-	}
-	options = append(options, JourneyOption{Kind: JourneyMathematical, Description: fmt.Sprintf("%s (mathematics, %.0f — mathematical)", a.session.NextMathematicsID(), universe.MathematicalShiftCost)})
-	if hasReverseMathematics {
-		options = append(options, JourneyOption{Kind: JourneyMathematicalBack, Description: "Return to the previous mathematical structure (mathematical back)"})
+	// A level axis can always be stepped back down while it is above base: the
+	// *back commands (and align) find or create the lower reality on demand
+	// (EnsureLowerContext), even when no reverse edge exists here yet — e.g.
+	// `shift back` after a later `hubble`. So the return is listed whenever the
+	// command would work, not only when an edge already happens to exist.
+	coord := a.session.Coordinate()
+	for _, j := range levelJourneys {
+		options = append(options, JourneyOption{
+			Kind:        j.forward,
+			Description: fmt.Sprintf("%s (%s, %.0f — %s)", j.axis.NextLevelID(a.session.Location(), coord), j.label, j.axis.ForwardCost, j.command),
+		})
+		if j.axis.Level(coord) > 0 {
+			options = append(options, JourneyOption{Kind: j.back, Description: j.backText})
+		}
 	}
 	if hasReverseObserver {
 		options = append(options, JourneyOption{Kind: JourneyObserveBack, Description: "Return to the previous observer perspective (observe back)"})

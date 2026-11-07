@@ -1,106 +1,37 @@
 package universe
 
-import (
-	"fmt"
-	"time"
-)
+import "fmt"
 
 // LowerContextID returns the canonical location ID one step down the given
 // contextual axis. It fails for axes that are already at their base value, and
 // for observer/time axes (those returns are edge-defined, not level-encoded).
 func LowerContextID(id string, mode TravelModeVO) (string, bool) {
-	base, ax := parseLocationID(id)
-	switch mode {
-	case QuantumShift:
-		if ax.quantum <= 0 {
-			return "", false
-		}
-		ax.quantum--
-	case HubbleShift:
-		if ax.hubble <= 0 {
-			return "", false
-		}
-		ax.hubble--
-	case UniverseShift:
-		if ax.universe <= 0 {
-			return "", false
-		}
-		ax.universe--
-	case MathematicalShift:
-		if ax.mathematics <= 0 {
-			return "", false
-		}
-		ax.mathematics--
-	case ConsensusShift:
-		if ax.consensus <= 0 {
-			return "", false
-		}
-		ax.consensus--
-	case SimulationEntry:
-		if ax.simulation <= 0 {
-			return "", false
-		}
-		ax.simulation--
-	default:
+	a, ok := AxisFor(mode)
+	if !ok || !a.IsLevel() {
 		return "", false
 	}
+	base, ax := parseLocationID(id)
+	level := a.idLevel(&ax)
+	if *level <= 0 {
+		return "", false
+	}
+	*level--
 	return buildLocationID(base, ax), true
 }
 
-// LowerContextCoordinate returns a copy of coord with the given contextual
-// axis decreased by one level.
+// LowerContextCoordinate returns a copy of coord with the given level axis
+// decreased by one level. It fails at the axis's base value and for the
+// observer/time axes.
 func LowerContextCoordinate(coord CoordinateVO, mode TravelModeVO) (CoordinateVO, bool) {
-	switch mode {
-	case QuantumShift:
-		level := coord.QuantumLevel()
-		if level <= 0 {
-			return coord, false
-		}
-		coord.Quantum = fmt.Sprintf("Q%d", level-1)
-	case HubbleShift:
-		level := coord.HubbleVolumeLevel()
-		if level <= 0 {
-			return coord, false
-		}
-		if level == 1 {
-			coord.HubbleVolume = "Local"
-		} else {
-			coord.HubbleVolume = fmt.Sprintf("H%d", level-1)
-		}
-	case UniverseShift:
-		level := coord.UniverseLevel()
-		if level <= 0 {
-			return coord, false
-		}
-		if level == 1 {
-			coord.Universe = "Origin"
-		} else {
-			coord.Universe = fmt.Sprintf("U%d", level-1)
-		}
-	case MathematicalShift:
-		level := coord.MathematicsLevel()
-		if level <= 0 {
-			return coord, false
-		}
-		if level == 1 {
-			coord.Mathematics = "Classical"
-		} else {
-			coord.Mathematics = fmt.Sprintf("M%d", level-1)
-		}
-	case ConsensusShift:
-		if coord.Consensus <= 0 {
-			return coord, false
-		}
-		coord.Consensus--
-	case SimulationEntry:
-		if coord.Simulation <= 0 {
-			return coord, false
-		}
-		coord.Simulation--
-	default:
+	a, ok := AxisFor(mode)
+	if !ok || !a.IsLevel() {
 		return coord, false
 	}
-	return coord, true
+	level := a.Level(coord)
+	if level <= 0 {
+		return coord, false
+	}
+	return a.WithLevel(coord, level-1), true
 }
 
 // FindLowerContext locates the destination one contextual step down from
@@ -262,19 +193,15 @@ func EnsureContextualReturn(u *Aggregate, fromID, originID string, mode TravelMo
 	if !ok {
 		return "", fmt.Errorf("%w: %s", ErrUnknownEdgeEndpoint, originID)
 	}
-	base, ax := parseLocationID(fromID)
-	_, originAx := parseLocationID(originID)
-	lowerCoord := from.Coordinate
-	switch mode {
-	case ObserverShift:
-		ax.observer = originAx.observer
-		lowerCoord.Observer = origin.Coordinate.Observer
-	case TimeShift:
-		ax.time = originAx.time
-		lowerCoord.Time = origin.Coordinate.Time
-	default:
+	a, ok := AxisFor(mode)
+	if !ok || a.IsLevel() {
 		return "", fmt.Errorf("EnsureContextualReturn only handles observer/time, got %s", mode)
 	}
+	base, ax := parseLocationID(fromID)
+	_, originAx := parseLocationID(originID)
+	a.copySuffix(&ax, originAx)
+	lowerCoord := from.Coordinate
+	a.tokenCopy(&lowerCoord, origin.Coordinate)
 	lowerID := buildLocationID(base, ax)
 
 	newlyCreated := false
@@ -313,45 +240,19 @@ func ensureContextualReturnPair(u *Aggregate, lowerID string, higher LocationEnt
 	if !ok {
 		return fmt.Errorf("%w: %s", ErrUnknownEdgeEndpoint, lowerID)
 	}
-	var forwardDesc, reverseDesc string
-	switch mode {
-	case ObserverShift:
-		forwardDesc = fmt.Sprintf("Observer shift to %s", higher.Coordinate.Observer)
-		reverseDesc = fmt.Sprintf("Observer shift back to %s", lower.Coordinate.Observer)
-	case TimeShift:
-		forwardDesc = fmt.Sprintf("Time shift to %s", higher.Coordinate.Time.UTC().Format(time.RFC3339))
-		reverseDesc = fmt.Sprintf("Time shift back to %s", lower.Coordinate.Time.UTC().Format(time.RFC3339))
-	default:
+	a, ok := AxisFor(mode)
+	if !ok || a.IsLevel() {
 		return fmt.Errorf("ensureContextualReturnPair only handles observer/time, got %s", mode)
 	}
-	forwardCost, reverseCost := contextPairCosts(mode)
-	if err := addEdgeOnce(u, EdgeVO{From: lowerID, To: higher.ID, Mode: mode, Cost: forwardCost, Description: forwardDesc}); err != nil {
+	if err := addEdgeOnce(u, EdgeVO{From: lowerID, To: higher.ID, Mode: mode, Cost: a.ForwardCost, Description: a.ForwardDescription(higher.Coordinate)}); err != nil {
 		return err
 	}
-	return addEdgeOnce(u, EdgeVO{From: higher.ID, To: lowerID, Mode: mode, Cost: reverseCost, Description: reverseDesc})
+	return addEdgeOnce(u, EdgeVO{From: higher.ID, To: lowerID, Mode: mode, Cost: a.ReverseCost, Description: a.ReverseDescription(lower.Coordinate)})
 }
 
 func isLowerContextCoord(from, to CoordinateVO, mode TravelModeVO) bool {
-	switch mode {
-	case QuantumShift:
-		return to.QuantumLevel() < from.QuantumLevel()
-	case HubbleShift:
-		return to.HubbleVolumeLevel() < from.HubbleVolumeLevel()
-	case UniverseShift:
-		return to.UniverseLevel() < from.UniverseLevel()
-	case MathematicalShift:
-		return to.MathematicsLevel() < from.MathematicsLevel()
-	case ConsensusShift:
-		return to.Consensus < from.Consensus
-	case SimulationEntry:
-		return to.Simulation < from.Simulation
-	case ObserverShift:
-		return to.Observer != from.Observer
-	case TimeShift:
-		return !to.Time.Equal(from.Time)
-	default:
-		return false
-	}
+	a, ok := AxisFor(mode)
+	return ok && a.isLower(from, to)
 }
 
 func ensureContextPair(u *Aggregate, lowerID, higherID string, mode TravelModeVO) error {
@@ -375,24 +276,8 @@ func ensureContextPair(u *Aggregate, lowerID, higherID string, mode TravelModeVO
 }
 
 func contextPairCosts(mode TravelModeVO) (forward, reverse float64) {
-	switch mode {
-	case QuantumShift:
-		return QuantumShiftCost, QuantumShiftCost
-	case HubbleShift:
-		return HubbleShiftCost, HubbleShiftCost
-	case UniverseShift:
-		return UniverseShiftCost, UniverseShiftCost
-	case MathematicalShift:
-		return MathematicalShiftCost, MathematicalShiftCost
-	case ConsensusShift:
-		return ConsensusShiftCost, ConsensusShiftCost
-	case SimulationEntry:
-		return SimulationEntryCost, SimulationExitCost
-	case ObserverShift:
-		return ObserverShiftCost, ObserverShiftCost
-	case TimeShift:
-		return TimeShiftCost, TimeShiftCost
-	default:
-		return 0, 0
+	if a, ok := AxisFor(mode); ok {
+		return a.ForwardCost, a.ReverseCost
 	}
+	return 0, 0
 }

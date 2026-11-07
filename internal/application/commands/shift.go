@@ -2,7 +2,6 @@ package commands
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/petherin/onto/internal/domain/exploration"
 	"github.com/petherin/onto/internal/domain/universe"
@@ -31,58 +30,18 @@ type ShiftCommand struct {
 	Back     bool // if true, traverse the reverse quantum edge instead of creating a new branch
 }
 
-// Execute runs the command. It delegates to shiftForward or shiftBack depending
-// on the Back flag.
+// Execute runs the command: one level deeper, or one level back when Back is
+// set (see moveAlongLevel).
 func (c *ShiftCommand) Execute() (*ShiftResult, error) {
-	if c.Back {
-		return c.shiftBack()
-	}
-	return c.shiftForward()
-}
-
-func (c *ShiftCommand) shiftForward() (*ShiftResult, error) {
-	nextQ := fmt.Sprintf("Q%d", c.Session.QuantumLevel()+1)
-	destID := c.Session.NextQuantumID()
-	currentName := locationName(c.Universe, c.Session.Location())
-	if err := universe.BranchQuantum(c.Universe, c.Session.Location(), c.Session.Coordinate(), currentName, destID, nextQ); err != nil {
+	m, err := moveAlongLevel(c.Universe, c.Session, universe.QuantumAxis, c.Back, ErrAlreadyAtBaseQuantum, ErrNoQuantumPathBack)
+	if err != nil {
 		return nil, err
 	}
-	return c.completeShift(destID, nextQ, false)
-}
-
-func (c *ShiftCommand) shiftBack() (*ShiftResult, error) {
-	if c.Session.QuantumLevel() == 0 {
-		return nil, ErrAlreadyAtBaseQuantum
-	}
-
-	destID, err := universe.EnsureLowerContext(c.Universe, c.Session.Location(), universe.QuantumShift)
-	if err != nil {
-		return nil, ErrNoQuantumPathBack
-	}
-	dest, ok := c.Universe.GetLocation(destID)
-	if !ok {
-		return nil, ErrNoQuantumPathBack
-	}
-	return c.completeShift(dest.ID, dest.Coordinate.Quantum, true)
-}
-
-func (c *ShiftCommand) completeShift(destID, quantum string, reversed bool) (*ShiftResult, error) {
-	loc, _ := c.Universe.GetLocation(destID)
-	c.Session.TransitionTo(loc, universe.QuantumShiftCost, universe.QuantumShift, reversed)
-
-	result := &ShiftResult{
-		NextQuantum: quantum,
-		Location:    loc,
-		Edges:       c.Universe.EdgesFrom(destID),
-		History:     c.Session.History(),
-		Reversed:    reversed,
-	}
-	return result, nil
-}
-
-func locationName(u *universe.Aggregate, id string) string {
-	if loc, ok := u.GetLocation(id); ok && loc.Name != "" {
-		return loc.Name
-	}
-	return id
+	return &ShiftResult{
+		NextQuantum: m.Coord.Quantum,
+		Location:    m.Location,
+		Edges:       m.Edges,
+		History:     m.History,
+		Reversed:    m.Reversed,
+	}, nil
 }

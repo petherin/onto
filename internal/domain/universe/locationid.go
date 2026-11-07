@@ -1,7 +1,6 @@
 package universe
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -19,17 +18,6 @@ type axisSuffixes struct {
 	observer    string // "" = no observer suffix; otherwise the raw observer token
 }
 
-var (
-	mathematicsSuffixRe = regexp.MustCompile(`-m(\d+)$`)
-	universeSuffixRe    = regexp.MustCompile(`-u(\d+)$`)
-	quantumSuffixRe     = regexp.MustCompile(`-q(\d+)$`)
-	hubbleSuffixRe      = regexp.MustCompile(`-h(\d+)$`)
-	consensusSuffixRe   = regexp.MustCompile(`-c(\d+)$`)
-	simulationSuffixRe  = regexp.MustCompile(`-s(\d+)$`)
-	timeSuffixRe        = regexp.MustCompile(`-at-([0-9tz]+)$`)
-	observerSuffixRe    = regexp.MustCompile(`-o-(.+)$`)
-)
-
 // parseLocationID splits a location ID into its stable base (the physical
 // anchor, e.g. "home", or an opaque nearby-location ID such as "home-1") and
 // the reality-branch axes encoded in its suffix. It repeatedly strips known
@@ -42,48 +30,18 @@ var (
 // semantically meaningful and intentionally left un-reordered.
 func parseLocationID(id string) (base string, ax axisSuffixes) {
 	base = id
-	for {
-		if m := observerSuffixRe.FindStringSubmatch(base); m != nil && ax.observer == "" {
-			ax.observer = m[1]
+	for stripped := true; stripped; {
+		stripped = false
+		for _, a := range idParseAxes {
+			m := idSuffixRe[a].FindStringSubmatch(base)
+			if m == nil || a.hasSuffix(ax) {
+				continue
+			}
+			a.setSuffix(&ax, m[1])
 			base = base[:len(base)-len(m[0])]
-			continue
+			stripped = true
+			break
 		}
-		if m := timeSuffixRe.FindStringSubmatch(base); m != nil && ax.time == "" {
-			ax.time = m[1]
-			base = base[:len(base)-len(m[0])]
-			continue
-		}
-		if m := quantumSuffixRe.FindStringSubmatch(base); m != nil && ax.quantum == 0 {
-			ax.quantum = atoiSafe(m[1])
-			base = base[:len(base)-len(m[0])]
-			continue
-		}
-		if m := hubbleSuffixRe.FindStringSubmatch(base); m != nil && ax.hubble == 0 {
-			ax.hubble = atoiSafe(m[1])
-			base = base[:len(base)-len(m[0])]
-			continue
-		}
-		if m := consensusSuffixRe.FindStringSubmatch(base); m != nil && ax.consensus == 0 {
-			ax.consensus = atoiSafe(m[1])
-			base = base[:len(base)-len(m[0])]
-			continue
-		}
-		if m := simulationSuffixRe.FindStringSubmatch(base); m != nil && ax.simulation == 0 {
-			ax.simulation = atoiSafe(m[1])
-			base = base[:len(base)-len(m[0])]
-			continue
-		}
-		if m := universeSuffixRe.FindStringSubmatch(base); m != nil && ax.universe == 0 {
-			ax.universe = atoiSafe(m[1])
-			base = base[:len(base)-len(m[0])]
-			continue
-		}
-		if m := mathematicsSuffixRe.FindStringSubmatch(base); m != nil && ax.mathematics == 0 {
-			ax.mathematics = atoiSafe(m[1])
-			base = base[:len(base)-len(m[0])]
-			continue
-		}
-		break
 	}
 	return base, ax
 }
@@ -95,29 +53,8 @@ func parseLocationID(id string) (base string, ax axisSuffixes) {
 // coordinate via a different sequence of shifts always produces the same ID.
 func buildLocationID(base string, ax axisSuffixes) string {
 	id := base
-	if ax.mathematics > 0 {
-		id += "-m" + itoa(ax.mathematics)
-	}
-	if ax.universe > 0 {
-		id += "-u" + itoa(ax.universe)
-	}
-	if ax.quantum > 0 {
-		id += "-q" + itoa(ax.quantum)
-	}
-	if ax.hubble > 0 {
-		id += "-h" + itoa(ax.hubble)
-	}
-	if ax.consensus > 0 {
-		id += "-c" + itoa(ax.consensus)
-	}
-	if ax.simulation > 0 {
-		id += "-s" + itoa(ax.simulation)
-	}
-	if ax.time != "" {
-		id += "-at-" + ax.time
-	}
-	if ax.observer != "" {
-		id += "-o-" + ax.observer
+	for _, a := range idAxes {
+		id += a.suffix(ax)
 	}
 	return id
 }
@@ -144,16 +81,11 @@ func ParseLocationID(id string) (base string, mathematics, universeLvl, quantum,
 // canonical ID is returned unchanged, so callers can detect corruption simply
 // by comparing the result to the original.
 func CanonicalLocationID(id string, coord CoordinateVO) string {
-	_, idAx := parseLocationID(id)
-	ax := axisSuffixes{
-		mathematics: coord.MathematicsLevel(),
-		universe:    coord.UniverseLevel(),
-		quantum:     coord.QuantumLevel(),
-		hubble:      coord.HubbleVolumeLevel(),
-		consensus:   coord.Consensus,
-		simulation:  coord.Simulation,
-		time:        idAx.time,
-		observer:    idAx.observer,
+	_, ax := parseLocationID(id)
+	for _, a := range idAxes {
+		if a.IsLevel() {
+			*a.idLevel(&ax) = a.Level(coord)
+		}
 	}
 	return buildLocationID(physicalAnchor(id), ax)
 }
@@ -207,93 +139,84 @@ func physicalAnchor(id string) string {
 // isNumericAxisSegment reports whether seg is a level-encoded axis suffix token
 // (one of the m/u/q/h/c/s axis letters followed by one or more digits).
 func isNumericAxisSegment(seg string) bool {
-	if len(seg) < 2 {
-		return false
-	}
-	switch seg[0] {
-	case 'm', 'u', 'q', 'h', 'c', 's':
-	default:
-		return false
-	}
-	for _, r := range seg[1:] {
-		if r < '0' || r > '9' {
-			return false
+	for _, a := range idAxes {
+		if !a.IsLevel() || !strings.HasPrefix(seg, a.idTag) || len(seg) == len(a.idTag) {
+			continue
+		}
+		digits := true
+		for _, r := range seg[len(a.idTag):] {
+			if r < '0' || r > '9' {
+				digits = false
+			}
+		}
+		if digits {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
-// CanonicalIDWithSimulation parses currentID, overrides its simulation axis,
-// and reassembles the ID in canonical order (see CanonicalIDWithQuantum).
-func CanonicalIDWithSimulation(currentID string, level int) string {
-	base, ax := parseLocationID(currentID)
-	ax.simulation = level
-	return buildLocationID(base, ax)
-}
-
-// CanonicalIDWithMathematics parses currentID, overrides its mathematics axis,
-// and reassembles the ID in canonical order (see CanonicalIDWithQuantum).
-func CanonicalIDWithMathematics(currentID string, level int) string {
-	base, ax := parseLocationID(currentID)
-	ax.mathematics = level
-	return buildLocationID(base, ax)
-}
-
-// CanonicalIDWithUniverse parses currentID, overrides its universe axis, and
-// reassembles the ID in canonical order (see CanonicalIDWithQuantum).
-func CanonicalIDWithUniverse(currentID string, level int) string {
-	base, ax := parseLocationID(currentID)
-	ax.universe = level
-	return buildLocationID(base, ax)
-}
-
-// CanonicalIDWithQuantum parses currentID, overrides its quantum axis, and
-// reassembles the ID in canonical order. This is the single choke point used
-// by every branch-generating command so IDs never depend on the order
+// canonicalIDWithLevel parses currentID, overrides one level axis, and
+// reassembles the ID in canonical order, so IDs never depend on the order
 // branches were taken in.
+func canonicalIDWithLevel(currentID string, a *AxisSpec, level int) string {
+	base, ax := parseLocationID(currentID)
+	*a.idLevel(&ax) = level
+	return buildLocationID(base, ax)
+}
+
+// canonicalIDWithToken is canonicalIDWithLevel for a token axis.
+func canonicalIDWithToken(currentID string, a *AxisSpec, token string) string {
+	base, ax := parseLocationID(currentID)
+	*a.idToken(&ax) = token
+	return buildLocationID(base, ax)
+}
+
+// The CanonicalIDWith* functions are the single choke point every
+// branch-generating command uses to name its destination: each overrides one
+// axis of currentID and reassembles it canonically.
+
+// CanonicalIDWithSimulation overrides the simulation axis of currentID.
+func CanonicalIDWithSimulation(currentID string, level int) string {
+	return canonicalIDWithLevel(currentID, SimulationAxis, level)
+}
+
+// CanonicalIDWithMathematics overrides the mathematics axis of currentID.
+func CanonicalIDWithMathematics(currentID string, level int) string {
+	return canonicalIDWithLevel(currentID, MathematicsAxis, level)
+}
+
+// CanonicalIDWithUniverse overrides the universe axis of currentID.
+func CanonicalIDWithUniverse(currentID string, level int) string {
+	return canonicalIDWithLevel(currentID, UniverseAxis, level)
+}
+
+// CanonicalIDWithQuantum overrides the quantum axis of currentID.
 func CanonicalIDWithQuantum(currentID string, level int) string {
-	base, ax := parseLocationID(currentID)
-	ax.quantum = level
-	return buildLocationID(base, ax)
+	return canonicalIDWithLevel(currentID, QuantumAxis, level)
 }
 
-// CanonicalIDWithHubbleVolume parses currentID, overrides its Hubble-volume axis, and
-// reassembles the ID in canonical order (see CanonicalIDWithQuantum).
+// CanonicalIDWithHubbleVolume overrides the Hubble-volume axis of currentID.
 func CanonicalIDWithHubbleVolume(currentID string, level int) string {
-	base, ax := parseLocationID(currentID)
-	ax.hubble = level
-	return buildLocationID(base, ax)
+	return canonicalIDWithLevel(currentID, HubbleAxis, level)
 }
 
-// CanonicalIDWithConsensus parses currentID, overrides its consensus axis,
-// and reassembles the ID in canonical order (see CanonicalIDWithQuantum).
+// CanonicalIDWithConsensus overrides the consensus axis of currentID.
 func CanonicalIDWithConsensus(currentID string, level int) string {
-	base, ax := parseLocationID(currentID)
-	ax.consensus = level
-	return buildLocationID(base, ax)
+	return canonicalIDWithLevel(currentID, ConsensusAxis, level)
 }
 
-// CanonicalIDWithTime parses currentID, overrides its time axis, and
-// reassembles the ID in canonical order (see CanonicalIDWithQuantum).
+// CanonicalIDWithTime overrides the time axis of currentID.
 func CanonicalIDWithTime(currentID, token string) string {
-	base, ax := parseLocationID(currentID)
-	ax.time = token
-	return buildLocationID(base, ax)
+	return canonicalIDWithToken(currentID, TimeAxis, token)
 }
 
-// CanonicalIDWithObserver parses currentID, overrides its observer axis, and
-// reassembles the ID in canonical order (see CanonicalIDWithQuantum).
+// CanonicalIDWithObserver overrides the observer axis of currentID.
 func CanonicalIDWithObserver(currentID, token string) string {
-	base, ax := parseLocationID(currentID)
-	ax.observer = token
-	return buildLocationID(base, ax)
+	return canonicalIDWithToken(currentID, ObserverAxis, token)
 }
 
 func atoiSafe(s string) int {
 	n, _ := strconv.Atoi(s)
 	return n
-}
-
-func itoa(n int) string {
-	return strconv.Itoa(n)
 }

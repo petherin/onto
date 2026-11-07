@@ -2,7 +2,6 @@ package commands
 
 import (
 	"errors"
-	"fmt"
 
 	"github.com/petherin/onto/internal/domain/exploration"
 	"github.com/petherin/onto/internal/domain/universe"
@@ -31,51 +30,18 @@ type UniverseCommand struct {
 	Back     bool // if true, traverse the reverse universe edge instead of creating a new branch
 }
 
-// Execute runs the command. It delegates to universeForward or universeBack
-// depending on the Back flag.
+// Execute runs the command: one level deeper, or one level back when Back is
+// set (see moveAlongLevel).
 func (c *UniverseCommand) Execute() (*UniverseResult, error) {
-	if c.Back {
-		return c.universeBack()
-	}
-	return c.universeForward()
-}
-
-func (c *UniverseCommand) universeForward() (*UniverseResult, error) {
-	nextU := fmt.Sprintf("U%d", c.Session.UniverseLevel()+1)
-	destID := c.Session.NextUniverseID()
-	currentName := locationName(c.Universe, c.Session.Location())
-	if err := universe.BranchUniverse(c.Universe, c.Session.Location(), c.Session.Coordinate(), currentName, destID, nextU); err != nil {
+	m, err := moveAlongLevel(c.Universe, c.Session, universe.UniverseAxis, c.Back, ErrAlreadyAtBaseUniverse, ErrNoUniversePathBack)
+	if err != nil {
 		return nil, err
 	}
-	return c.completeUniverse(destID, nextU, false)
-}
-
-func (c *UniverseCommand) universeBack() (*UniverseResult, error) {
-	if c.Session.UniverseLevel() == 0 {
-		return nil, ErrAlreadyAtBaseUniverse
-	}
-
-	destID, err := universe.EnsureLowerContext(c.Universe, c.Session.Location(), universe.UniverseShift)
-	if err != nil {
-		return nil, ErrNoUniversePathBack
-	}
-	dest, ok := c.Universe.GetLocation(destID)
-	if !ok {
-		return nil, ErrNoUniversePathBack
-	}
-	return c.completeUniverse(dest.ID, dest.Coordinate.Universe, true)
-}
-
-func (c *UniverseCommand) completeUniverse(destID, nextUniverse string, reversed bool) (*UniverseResult, error) {
-	loc, _ := c.Universe.GetLocation(destID)
-	c.Session.TransitionTo(loc, universe.UniverseShiftCost, universe.UniverseShift, reversed)
-
-	result := &UniverseResult{
-		NextUniverse: nextUniverse,
-		Location:     loc,
-		Edges:        c.Universe.EdgesFrom(destID),
-		History:      c.Session.History(),
-		Reversed:     reversed,
-	}
-	return result, nil
+	return &UniverseResult{
+		NextUniverse: m.Coord.Universe,
+		Location:     m.Location,
+		Edges:        m.Edges,
+		History:      m.History,
+		Reversed:     m.Reversed,
+	}, nil
 }

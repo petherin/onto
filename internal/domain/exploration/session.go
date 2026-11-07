@@ -316,7 +316,7 @@ func (s *Entity) UniverseLevel() int {
 // NextUniverseID returns the location ID that 'universe' would move to from
 // the current position, canonicalized (see NextQuantumID).
 func (s *Entity) NextUniverseID() string {
-	return universe.CanonicalIDWithUniverse(s.currentLocation, s.UniverseLevel()+1)
+	return universe.UniverseAxis.NextLevelID(s.currentLocation, s.currentCoordinate)
 }
 
 // MathematicsLevel returns the numeric mathematical-structure level of the
@@ -328,7 +328,7 @@ func (s *Entity) MathematicsLevel() int {
 // NextMathematicsID returns the location ID that 'mathematical' would move to
 // from the current position, canonicalized (see NextQuantumID).
 func (s *Entity) NextMathematicsID() string {
-	return universe.CanonicalIDWithMathematics(s.currentLocation, s.MathematicsLevel()+1)
+	return universe.MathematicsAxis.NextLevelID(s.currentLocation, s.currentCoordinate)
 }
 
 // NextQuantumID returns the location ID that 'shift' would move to from the
@@ -336,7 +336,7 @@ func (s *Entity) NextMathematicsID() string {
 // a different order of shifts (e.g. shift-then-drift vs. drift-then-shift)
 // always produces the same location ID.
 func (s *Entity) NextQuantumID() string {
-	return universe.CanonicalIDWithQuantum(s.currentLocation, s.QuantumLevel()+1)
+	return universe.QuantumAxis.NextLevelID(s.currentLocation, s.currentCoordinate)
 }
 
 // HubbleVolumeLevel returns the numeric Hubble-volume level of the current position ("Local" → 0, "H1" → 1, …).
@@ -347,7 +347,7 @@ func (s *Entity) HubbleVolumeLevel() int {
 // NextHubbleVolumeID returns the location ID that 'hubble' would move to from the
 // current position, canonicalized (see NextQuantumID).
 func (s *Entity) NextHubbleVolumeID() string {
-	return universe.CanonicalIDWithHubbleVolume(s.currentLocation, s.HubbleVolumeLevel()+1)
+	return universe.HubbleAxis.NextLevelID(s.currentLocation, s.currentCoordinate)
 }
 
 // ConsensusLevel returns the current depth of divergence from shared consensus.
@@ -358,7 +358,7 @@ func (s *Entity) ConsensusLevel() int {
 // NextConsensusID returns the location ID that 'drift' would move to from the
 // current position, canonicalized (see NextQuantumID).
 func (s *Entity) NextConsensusID() string {
-	return universe.CanonicalIDWithConsensus(s.currentLocation, s.ConsensusLevel()+1)
+	return universe.ConsensusAxis.NextLevelID(s.currentLocation, s.currentCoordinate)
 }
 
 // SimulationLevel returns the current nested-simulation depth (0 = base reality).
@@ -369,7 +369,7 @@ func (s *Entity) SimulationLevel() int {
 // NextSimulationID returns the location ID that 'simulate' would move to from
 // the current position, canonicalized (see NextQuantumID).
 func (s *Entity) NextSimulationID() string {
-	return universe.CanonicalIDWithSimulation(s.currentLocation, s.SimulationLevel()+1)
+	return universe.SimulationAxis.NextLevelID(s.currentLocation, s.currentCoordinate)
 }
 
 // NextObserverID returns the location ID that 'observe' would move to from

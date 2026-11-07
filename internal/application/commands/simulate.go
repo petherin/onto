@@ -30,54 +30,18 @@ type SimulateCommand struct {
 	Back     bool
 }
 
-// Execute runs the command.
+// Execute runs the command: one level deeper, or one level back when Back is
+// set (see moveAlongLevel).
 func (c *SimulateCommand) Execute() (*SimulateResult, error) {
-	if c.Back {
-		return c.simulateBack()
-	}
-	return c.simulateForward()
-}
-
-func (c *SimulateCommand) simulateForward() (*SimulateResult, error) {
-	nextDepth := c.Session.SimulationLevel() + 1
-	destID := c.Session.NextSimulationID()
-	currentName := locationName(c.Universe, c.Session.Location())
-	if err := universe.BranchSimulation(c.Universe, c.Session.Location(), c.Session.Coordinate(), currentName, destID, nextDepth); err != nil {
+	m, err := moveAlongLevel(c.Universe, c.Session, universe.SimulationAxis, c.Back, ErrAlreadyAtBaseReality, ErrNoSimulationPathBack)
+	if err != nil {
 		return nil, err
 	}
-	return c.completeSimulate(destID, nextDepth, false)
-}
-
-func (c *SimulateCommand) simulateBack() (*SimulateResult, error) {
-	if c.Session.SimulationLevel() == 0 {
-		return nil, ErrAlreadyAtBaseReality
-	}
-
-	destID, err := universe.EnsureLowerContext(c.Universe, c.Session.Location(), universe.SimulationEntry)
-	if err != nil {
-		return nil, ErrNoSimulationPathBack
-	}
-	dest, ok := c.Universe.GetLocation(destID)
-	if !ok {
-		return nil, ErrNoSimulationPathBack
-	}
-	return c.completeSimulate(dest.ID, dest.Coordinate.Simulation, true)
-}
-
-func (c *SimulateCommand) completeSimulate(destID string, depth int, reversed bool) (*SimulateResult, error) {
-	loc, _ := c.Universe.GetLocation(destID)
-	cost := universe.SimulationEntryCost
-	if reversed {
-		cost = universe.SimulationExitCost
-	}
-	c.Session.TransitionTo(loc, cost, universe.SimulationEntry, reversed)
-
-	result := &SimulateResult{
-		Simulation: depth,
-		Location:   loc,
-		Edges:      c.Universe.EdgesFrom(destID),
-		History:    c.Session.History(),
-		Reversed:   reversed,
-	}
-	return result, nil
+	return &SimulateResult{
+		Simulation: m.Coord.Simulation,
+		Location:   m.Location,
+		Edges:      m.Edges,
+		History:    m.History,
+		Reversed:   m.Reversed,
+	}, nil
 }

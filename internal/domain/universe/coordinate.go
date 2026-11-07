@@ -54,14 +54,7 @@ func DefaultCoordinateVO() CoordinateVO {
 }
 
 // QuantumLevel returns the numeric quantum level encoded in the Quantum field (Q0 → 0, Q1 → 1, …).
-func (c CoordinateVO) QuantumLevel() int {
-	if len(c.Quantum) > 1 && c.Quantum[0] == 'Q' {
-		if n, err := strconv.Atoi(c.Quantum[1:]); err == nil {
-			return n
-		}
-	}
-	return 0
-}
+func (c CoordinateVO) QuantumLevel() int { return QuantumAxis.Level(c) }
 
 // LegacyHubbleVolume maps a Hubble-volume value written before this axis was
 // renamed from "timeline" — "Prime" for our own, "T1", "T2", … for the others —
@@ -81,45 +74,15 @@ func LegacyHubbleVolume(v string) string {
 }
 
 // HubbleVolumeLevel returns the numeric Hubble-volume level ("Local" → 0, "H1" → 1, "H2" → 2, …).
-func (c CoordinateVO) HubbleVolumeLevel() int {
-	if c.HubbleVolume == "Local" || c.HubbleVolume == "" {
-		return 0
-	}
-	if len(c.HubbleVolume) > 1 && c.HubbleVolume[0] == 'H' {
-		if n, err := strconv.Atoi(c.HubbleVolume[1:]); err == nil {
-			return n
-		}
-	}
-	return 0
-}
+func (c CoordinateVO) HubbleVolumeLevel() int { return HubbleAxis.Level(c) }
 
 // UniverseLevel returns the numeric bubble-universe level encoded in the
 // Universe field ("Origin" → 0, "U1" → 1, "U2" → 2, …).
-func (c CoordinateVO) UniverseLevel() int {
-	if c.Universe == "Origin" || c.Universe == "" {
-		return 0
-	}
-	if len(c.Universe) > 1 && c.Universe[0] == 'U' {
-		if n, err := strconv.Atoi(c.Universe[1:]); err == nil {
-			return n
-		}
-	}
-	return 0
-}
+func (c CoordinateVO) UniverseLevel() int { return UniverseAxis.Level(c) }
 
 // MathematicsLevel returns the numeric mathematical-structure level encoded in
 // the Mathematics field ("Classical" → 0, "M1" → 1, "M2" → 2, …).
-func (c CoordinateVO) MathematicsLevel() int {
-	if c.Mathematics == "Classical" || c.Mathematics == "" {
-		return 0
-	}
-	if len(c.Mathematics) > 1 && c.Mathematics[0] == 'M' {
-		if n, err := strconv.Atoi(c.Mathematics[1:]); err == nil {
-			return n
-		}
-	}
-	return 0
-}
+func (c CoordinateVO) MathematicsLevel() int { return MathematicsAxis.Level(c) }
 
 // NestingDepth reports how many reality transitions separate this coordinate
 // from base reality: the sum of every axis's nesting level. It counts the
@@ -129,13 +92,13 @@ func (c CoordinateVO) MathematicsLevel() int {
 // single measure of "how deep" a location sits so they can lay nested realities
 // out by depth rather than scattering them.
 func (c CoordinateVO) NestingDepth() int {
-	depth := c.UniverseLevel() + c.HubbleVolumeLevel() + c.QuantumLevel() +
-		c.MathematicsLevel() + c.Simulation + c.Consensus
-	if c.Observer != "" && c.Observer != DefaultCoordinateVO().Observer {
-		depth++
-	}
-	if !c.Time.IsZero() {
-		depth++
+	depth := 0
+	for _, a := range idAxes {
+		if a.IsLevel() {
+			depth += a.Level(c)
+		} else if a.Shell(c) != "" {
+			depth++
+		}
 	}
 	return depth
 }
