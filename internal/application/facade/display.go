@@ -7,6 +7,7 @@ import (
 
 	"github.com/petherin/onto/internal/application/commands"
 	"github.com/petherin/onto/internal/application/queries"
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
@@ -63,7 +64,7 @@ func (a *App) objectiveStatus() string {
 		}
 		fmt.Fprintf(&b, "\nPar %.0f", par)
 		if s.Won() {
-			fmt.Fprintf(&b, "\nRating %s (%.0f cost)", starBar(starsForCost(s.CumulativeCost(), par)), s.CumulativeCost())
+			fmt.Fprintf(&b, "\nRating %s (%.0f cost)", starBar(game.Stars(s.CumulativeCost(), par)), s.CumulativeCost())
 		}
 	}
 	return b.String()

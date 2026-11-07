@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/universe"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -39,14 +40,14 @@ func unaffordablePoolCoords(n int) []universe.CoordinateVO {
 }
 
 // assertQuestFromPool asserts the live quest is a valid draw from the pool:
-// between QuestSizeMin and QuestSizeMax distinct objectives, each drawn from the
+// between game.QuestSizeMin and game.QuestSizeMax distinct objectives, each drawn from the
 // given pool of addresses.
 func assertQuestFromPool(t *testing.T, app *App, poolAddrs map[string]bool) {
 	t.Helper()
 	snap := app.Snapshot()
 	assert.True(t, snap.HasTarget)
-	assert.GreaterOrEqual(t, snap.ObjectiveCount, QuestSizeMin)
-	assert.LessOrEqual(t, snap.ObjectiveCount, QuestSizeMax)
+	assert.GreaterOrEqual(t, snap.ObjectiveCount, game.QuestSizeMin)
+	assert.LessOrEqual(t, snap.ObjectiveCount, game.QuestSizeMax)
 	seen := map[string]bool{}
 	for _, o := range snap.Objectives {
 		assert.True(t, poolAddrs[o.Address], "objective %s should come from the pool", o.Address)
@@ -186,5 +187,5 @@ func TestQuestChain_DefaultChainOptimalRun(t *testing.T) {
 	assert.True(t, snap.Won)
 	assert.Equal(t, "home", app.SessionEntity().Location())
 	assert.Equal(t, 140.0, snap.CumulativeCost)
-	assert.Equal(t, MaxStars, snap.Stars, "an at-par chain run earns three stars")
+	assert.Equal(t, game.MaxStars, snap.Stars, "an at-par chain run earns three stars")
 }

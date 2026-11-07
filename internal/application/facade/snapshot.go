@@ -3,6 +3,7 @@ package facade
 import (
 	"time"
 
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/navigation"
 )
 
@@ -75,7 +76,7 @@ func (a *App) Snapshot() SessionSnapshot {
 	par := a.objectivePar()
 	stars := 0
 	if a.session.Won() {
-		stars = starsForCost(a.session.CumulativeCost(), par)
+		stars = game.Stars(a.session.CumulativeCost(), par)
 	}
 	targets := a.session.Targets()
 	done := a.session.ObjectiveIndex()

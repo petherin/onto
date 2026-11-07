@@ -11,7 +11,7 @@ package universe
 // those axes — the default quest, the ONTO_OBJECTIVES pool, and any custom
 // reality objective. It does not itself account for physical travel between
 // locations (that cost depends on the location graph and is added separately by
-// the facade's par calculation), and the Meta axis has no transition command so
+// game.Par), and the Meta axis has no transition command so
 // an objective differing on it cannot be reached at all.
 func TransitionCost(from, to CoordinateVO) float64 {
 	total := 0.0

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/universe"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,7 +51,7 @@ func TestWin_StarRatingOptimalRun(t *testing.T) {
 	snap := app.Snapshot()
 	assert.True(t, snap.Won)
 	assert.Equal(t, 80.0, snap.CumulativeCost)
-	assert.Equal(t, MaxStars, snap.Stars, "an at-par run earns three stars")
+	assert.Equal(t, game.MaxStars, snap.Stars, "an at-par run earns three stars")
 }
 
 // A wasteful win (extra detours that overspend par) earns fewer stars. A large
@@ -117,33 +118,8 @@ func TestObjectivePar_PhysicalAndRealityLegsSum(t *testing.T) {
 	assert.Equal(t, 2*(universe.QuantumShiftCost+1), app.Snapshot().Par)
 }
 
-// TestStarsForCost covers the rating tiers and their boundaries, including the
-// two-star band and the non-positive-par guard that the win-path tests do not
-// exercise directly.
-func TestStarsForCost(t *testing.T) {
-	tests := []struct {
-		name string
-		cost float64
-		par  float64
-		want int
-	}{
-		{"under par earns three", 50, 100, MaxStars},
-		{"at par earns three", 100, 100, MaxStars},
-		{"just over par earns two", 101, 100, 2},
-		{"at twice par earns two", 200, 100, 2},
-		{"just over twice par earns one", 201, 100, 1},
-		{"zero par yields none", 50, 0, 0},
-		{"negative par yields none", 50, -10, 0},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, starsForCost(tt.cost, tt.par))
-		})
-	}
-}
-
 // TestStarBar renders each rating and clamps out-of-range counts to the
-// 0..MaxStars band, so a stray negative or oversized count never produces a
+// 0..game.MaxStars band, so a stray negative or oversized count never produces a
 // malformed bar.
 func TestStarBar(t *testing.T) {
 	tests := []struct {

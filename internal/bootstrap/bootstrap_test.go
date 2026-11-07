@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/petherin/onto/internal/application/facade"
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/navigation"
 	"github.com/petherin/onto/internal/domain/universe"
 	"github.com/stretchr/testify/assert"
@@ -124,7 +125,7 @@ func TestDefaultConfig_Objectives(t *testing.T) {
 }
 
 // TestGameOptions_ObjectivePool covers the pool branch: with game on and an
-// objective pool, a random quest of QuestSizeMin..QuestSizeMax objectives is
+// objective pool, a random quest of game.QuestSizeMin..game.QuestSizeMax objectives is
 // built; a fixed ONTO_QUEST chain still takes precedence over the pool; and game
 // mode off yields no options at all even when a pool is configured.
 func TestGameOptions_ObjectivePool(t *testing.T) {
@@ -134,8 +135,8 @@ func TestGameOptions_ObjectivePool(t *testing.T) {
 	app := newApp(t, state, GameOptions(Config{Game: true, Objectives: pool}, state))
 	snap := app.Snapshot()
 	assert.True(t, snap.HasTarget)
-	assert.GreaterOrEqual(t, snap.ObjectiveCount, facade.QuestSizeMin)
-	assert.LessOrEqual(t, snap.ObjectiveCount, facade.QuestSizeMax)
+	assert.GreaterOrEqual(t, snap.ObjectiveCount, game.QuestSizeMin)
+	assert.LessOrEqual(t, snap.ObjectiveCount, game.QuestSizeMax)
 
 	// A fixed quest wins over the pool.
 	home, ok := state.Universe.GetLocation(state.StartID)

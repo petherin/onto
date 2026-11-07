@@ -1,0 +1,126 @@
+package game
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/petherin/onto/internal/domain/navigation"
+	"github.com/petherin/onto/internal/domain/universe"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// testMap builds home and a station a walk apart (cost 3 each way) in base
+// reality.
+func testMap(t *testing.T) *universe.Aggregate {
+	t.Helper()
+	u := universe.NewAggregate()
+	home := universe.DefaultCoordinateVO()
+	station := home
+	station.Location = "Station"
+	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "home", Name: "Home", Coordinate: home}))
+	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "station", Name: "Station", Coordinate: station}))
+	require.NoError(t, u.AddEdge(universe.EdgeVO{From: "home", To: "station", Mode: universe.Walk, Cost: 3}))
+	require.NoError(t, u.AddEdge(universe.EdgeVO{From: "station", To: "home", Mode: universe.Walk, Cost: 3}))
+	return u
+}
+
+// TestPar sums each objective's round trip: reality transitions out and back
+// plus the physical walk out and back, and is 0 for nothing to do.
+func TestPar(t *testing.T) {
+	u := testMap(t)
+	pf := navigation.NewBFSPathfinder()
+	base := universe.DefaultCoordinateVO()
+	station := base
+	station.Location = "Station"
+	q1Station := station
+	q1Station.Quantum = "Q1"
+	sim1 := base
+	sim1.Simulation = 1
+
+	tests := []struct {
+		name  string
+		chain []universe.CoordinateVO
+		want  float64
+	}{
+		{"empty chain", nil, 0},
+		{"walk only", []universe.CoordinateVO{station}, 2 * 3},
+		{"walk plus quantum shift each way", []universe.CoordinateVO{q1Station}, 2 * (3 + universe.QuantumShiftCost)},
+		{"simulation in is cheap, out is dear", []universe.CoordinateVO{sim1}, universe.SimulationEntryCost + universe.SimulationExitCost},
+		{"objectives are independent round trips", []universe.CoordinateVO{station, sim1}, 2*3 + universe.SimulationEntryCost + universe.SimulationExitCost},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, Par(u, pf, "home", tt.chain))
+		})
+	}
+	assert.Equal(t, 0.0, Par(u, pf, "nowhere", []universe.CoordinateVO{station}), "unknown home has no par")
+}
+
+// TestStars covers the rating tiers and their boundaries, including the
+// two-star band and the non-positive-par guard.
+func TestStars(t *testing.T) {
+	tests := []struct {
+		name string
+		cost float64
+		par  float64
+		want int
+	}{
+		{"under par earns three", 50, 100, MaxStars},
+		{"at par earns three", 100, 100, MaxStars},
+		{"just over par earns two", 101, 100, 2},
+		{"at twice par earns two", 200, 100, 2},
+		{"just over twice par earns one", 201, 100, 1},
+		{"zero par yields none", 50, 0, 0},
+		{"negative par yields none", 50, -10, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, Stars(tt.cost, tt.par))
+		})
+	}
+}
+
+func pool(n int) []universe.CoordinateVO {
+	p := make([]universe.CoordinateVO, n)
+	for i := range p {
+		c := universe.DefaultCoordinateVO()
+		c.Quantum = fmt.Sprintf("Q%d", i+1)
+		p[i] = c
+	}
+	return p
+}
+
+// TestSampleQuest draws QuestSizeMin..QuestSizeMax distinct objectives from
+// the pool, or the whole pool when it is smaller.
+func TestSampleQuest(t *testing.T) {
+	assert.Nil(t, SampleQuest(nil))
+	assert.Len(t, SampleQuest(pool(1)), 1, "a pool smaller than QuestSizeMin is used whole")
+	big := pool(10)
+	for i := 0; i < 200; i++ {
+		chain := SampleQuest(big)
+		assert.GreaterOrEqual(t, len(chain), QuestSizeMin)
+		assert.LessOrEqual(t, len(chain), QuestSizeMax)
+		seen := map[string]bool{}
+		for _, c := range chain {
+			assert.False(t, seen[c.Quantum], "objectives within a quest must be distinct")
+			seen[c.Quantum] = true
+		}
+	}
+}
+
+// TestDrawQuest returns the first sampled chain that fits, and gives up after
+// QuestBuildAttempts when none does.
+func TestDrawQuest(t *testing.T) {
+	_, ok := DrawQuest(nil, func([]universe.CoordinateVO) bool { return true })
+	assert.False(t, ok, "an empty pool has no quest")
+
+	chain, ok := DrawQuest(pool(5), func([]universe.CoordinateVO) bool { return true })
+	assert.True(t, ok)
+	assert.NotEmpty(t, chain)
+
+	tries := 0
+	_, ok = DrawQuest(pool(5), func([]universe.CoordinateVO) bool { tries++; return false })
+	assert.False(t, ok, "no fitting chain means no quest")
+	assert.Equal(t, QuestBuildAttempts, tries)
+}
