@@ -11,8 +11,8 @@ CLI_COMPOSE := deploy/cli/docker-compose.yml
 
 ## ── Run ──────────────────────────────────────────────────────────────────────
 
-.PHONY: run
-run:                   ## Play in the terminal: type commands at a text prompt (requires Go)
+.PHONY: cli
+cli:                   ## Play in the terminal: type commands at a text prompt (requires Go)
 	go run ./cmd/cli
 
 .PHONY: web
