@@ -177,6 +177,10 @@ body { display: flex; flex-direction: column; }
 .help-body { font-size: 13px; line-height: 1.5; color: var(--dim); }
 .help-body p { margin: 0 0 10px; }
 .help-body h3 { margin: 16px 0 8px; font-size: 13px; color: var(--ink); }
+/* The introduction at the top of the help box: what Onto is, in plain words. */
+.help-body .help-lead { font-size: 14px; color: var(--ink); }
+.help-steps { margin: 0 0 10px; padding-left: 18px; }
+.help-steps li { margin: 0 0 5px; }
 .help-body b { color: var(--ink); font-weight: 600; }
 .help-body code { font-family: ui-monospace, monospace; font-size: 12px; color: var(--accent); }
 
@@ -498,7 +502,7 @@ button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
 .legend .ghost-dot { background: transparent; border: 1.5px dashed var(--dim); width: 8px; height: 8px; }
 
 /* On a narrow screen the toolbar drops to text-free icons so the header fits. */
-@media (max-width: 900px) {
+@media (max-width: 1000px) {
   .toolbar .btn-label { display: none; }
   .toolbar .btn-icon { margin-left: 0; }
 }
@@ -524,11 +528,20 @@ html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparen
    address and chips (rather than being squeezed into a one-badge column), the
    map keys fold away (the ? help explains every colour), and the floating
    panels shrink so the map keeps most of the screen. */
+/* Medium width (a laptop or a narrowed window): the address, cost/energy chips
+   and toggles can't share a row with all seven reality badges, which would
+   squeeze the badges into a tall column. So the badges move to a full-width row
+   of their own underneath, and the address takes the slack on the first row. */
+@media (max-width: 1500px) {
+  .hud-axes-row { flex-wrap: wrap; gap: 8px 16px; }
+  .hud-axes-row .axes { order: 10; flex: 1 0 100%; }
+  .brand { max-width: none; flex: 1 1 0; min-width: 0; }
+}
+
 @media (max-width: 700px) {
   #hud { padding: 8px 10px; gap: 6px; }
-  .hud-axes-row { flex-wrap: wrap; gap: 6px 10px; }
-  .hud-axes-row .axes { order: 10; flex: 1 0 100%; gap: 4px; }
-  .brand { max-width: none; flex: 1 1 0; min-width: 0; }
+  .hud-axes-row { gap: 6px 10px; }
+  .hud-axes-row .axes { gap: 4px; }
   .hud-axes-row .cost { gap: 4px; }
   .mute, .theme, .help-btn { padding: 6px 8px; }
   .badge { padding: 2px 7px; font-size: 11px; }
