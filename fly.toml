@@ -12,7 +12,7 @@
 
 # App names are global on Fly.io — change this to something unique to you
 # (it becomes https://<app>.fly.dev).
-app = "onto-reality-map"
+app = "onto"
 # Pick the region nearest you: `fly platform regions`. lhr is London.
 primary_region = "lhr"
 

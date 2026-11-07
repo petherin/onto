@@ -620,24 +620,37 @@ anyway. Sharing the URL publicly would need per-player sessions first.
 
 ### First deploy
 
-Requires [flyctl](https://fly.io/docs/flyctl/install/) and a Fly.io account.
+The app is `onto` in `lhr` (London), set in `fly.toml`. App names are global on
+Fly.io, so if `onto` turns out to be taken, change `app` there to another name;
+the site is `https://<app>.fly.dev`.
 
-1. Edit `fly.toml`: set `app` to a name of your own (names are global on Fly.io;
-   it becomes `https://<app>.fly.dev`) and `primary_region` to the region
-   nearest you (`fly platform regions`).
-2. Run:
+**From GitHub (no terminal needed; works from a phone).** The
+`Deploy to Fly.io` workflow (`.github/workflows/deploy.yml`) creates the app and
+its 1 GB data volume on its first run if they don't exist, then deploys.
 
-   ```bash
-   fly auth login
-   make fly-setup   # once: creates the app and its 1 GB data volume
-   make deploy      # builds the image on Fly's builders and starts it
-   ```
+1. In the Fly.io dashboard, create an **organisation** access token (it must be
+   an org token so it can create the app and volume, not only deploy).
+2. On GitHub: repo → Settings → Secrets and variables → Actions → *New
+   repository secret*, named `FLY_API_TOKEN`, holding that token. If your Fly
+   account has more than one organisation, also add a repository *variable*
+   `FLY_ORG` set to the organisation's slug.
+3. Actions tab → *Deploy to Fly.io* → *Run workflow*. When it finishes, its
+   summary links to `https://<app>.fly.dev`.
 
-3. Open `https://<app>.fly.dev`.
+After that, every push to `main` deploys automatically once CI passes. Without
+the secret, the workflow skips itself with a note instead of failing.
 
-After that, `make deploy` ships each new version, and `make fly-logs` tails the
-logs. To try the exact image locally first: `make docker-web` (needs Docker),
-then open <http://localhost:8090>.
+**From a terminal.** Requires [flyctl](https://fly.io/docs/flyctl/install/):
+
+```bash
+fly auth login
+make fly-setup   # once: creates the app and its 1 GB data volume
+make deploy      # builds the image on Fly's builders and starts it
+```
+
+`make deploy` ships each new version and `make fly-logs` tails the logs. To try
+the exact image locally first: `make docker-web` (needs Docker), then open
+<http://localhost:8090>.
 
 ### Settings
 

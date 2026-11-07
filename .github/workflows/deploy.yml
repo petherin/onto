@@ -1,0 +1,107 @@
+# Deploys the browser version to Fly.io (see fly.toml and README → Cloud deployment).
+#
+# Runs when you press "Run workflow" (Actions tab → Deploy to Fly.io), and
+# automatically after CI passes on main, so a build that fails its tests never
+# ships. The first run also creates the Fly app named in fly.toml and its 1 GB
+# data volume; later runs just deploy.
+#
+# Needs the repository secret FLY_API_TOKEN: a Fly.io organisation token, so it
+# can create the app and volume as well as deploy. Until that secret exists the
+# job is skipped with a note rather than failing. If your Fly account has more
+# than one organisation, also set the repository variable FLY_ORG to the
+# organisation's slug.
+name: Deploy to Fly.io
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+# One deploy at a time; a newer one waits rather than cancelling a half-done one.
+concurrency:
+  group: fly-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check setup
+    runs-on: ubuntu-latest
+    # Manual runs always proceed; automatic ones only after a green CI push to main.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    outputs:
+      ready: ${{ steps.token.outputs.ready }}
+    steps:
+      - id: token
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          if [ -n "$FLY_API_TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Fly.io deploy skipped::Add the FLY_API_TOKEN repository secret (Settings → Secrets and variables → Actions) to enable deploys."
+          fi
+
+  deploy:
+    name: Deploy
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_ORG: ${{ vars.FLY_ORG }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # After CI, deploy exactly the commit CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Read app name and region from fly.toml
+        run: |
+          app=$(sed -n 's/^app = "\(.*\)"/\1/p' fly.toml)
+          region=$(sed -n 's/^primary_region = "\(.*\)"/\1/p' fly.toml)
+          if [ -z "$app" ] || [ -z "$region" ]; then
+            echo "::error::fly.toml needs app and primary_region"; exit 1
+          fi
+          echo "APP=$app" >> "$GITHUB_ENV"
+          echo "REGION=$region" >> "$GITHUB_ENV"
+          echo "App: $app  Region: $region"
+
+      - name: Create the app if it doesn't exist yet
+        run: |
+          if flyctl apps list --json | jq -e --arg a "$APP" 'any(.[]; .Name == $a or .ID == $a)' >/dev/null; then
+            echo "App $APP already exists."
+          else
+            echo "Creating app $APP…"
+            flyctl apps create "$APP" ${FLY_ORG:+--org "$FLY_ORG"} || {
+              echo "::error title=Could not create the Fly app::If the name '$APP' is already taken on Fly.io, change app = \"...\" in fly.toml to another name and run this again."
+              exit 1
+            }
+          fi
+
+      - name: Create the data volume if it doesn't exist yet
+        run: |
+          if flyctl volumes list --app "$APP" --json | jq -e 'any(.[]; (.name // .Name) == "onto_data")' >/dev/null; then
+            echo "Volume onto_data already exists."
+          else
+            echo "Creating 1 GB volume onto_data in $REGION…"
+            flyctl volumes create onto_data --app "$APP" --region "$REGION" --size 1 --yes
+          fi
+
+      # One machine only: the server holds a single game in memory, and the
+      # volume can attach to just one machine.
+      - name: Deploy
+        run: flyctl deploy --remote-only --ha=false
+
+      - name: Summary
+        run: echo "Deployed to https://$APP.fly.dev" >> "$GITHUB_STEP_SUMMARY"
