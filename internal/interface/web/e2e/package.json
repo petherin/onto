@@ -1,0 +1,12 @@
+{
+  "name": "onto-web-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Browser smoke test for the Onto web front-end. Kept apart from ../package.json so the unit tests stay dependency-free.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

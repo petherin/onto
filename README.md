@@ -183,6 +183,15 @@ ONTO_START_LOCATION=station make docker-run
 make test
 ```
 
+`make test` runs the Go tests and the front-end JS unit tests. The browser smoke
+test loads the map in headless Chromium against a freshly started server and
+plays a couple of moves (needs Node.js; the first run installs Playwright and
+its browser):
+
+```bash
+make test-e2e
+```
+
 **Regenerating mocks** (after changing a domain interface):
 
 ```bash
@@ -191,7 +200,7 @@ make mocks
 
 **Continuous Integration & Tagging:**
 
-Every pull request and push to `main` runs, via GitHub Actions: the Go tests, the front-end JS tests, linting, a validation of a freshly explored and saved universe, and a build of the deployable Docker image. Jobs get a read-only token, actions are pinned to commit SHAs (kept current by Dependabot), and a deploy only follows a green run on `main`. Upon success on `main`, semantic version tags (`vX.Y.Z`) are automatically generated and pushed based on [Conventional Commit](https://www.conventionalcommits.org/) messages: `BREAKING CHANGE` triggers a major bump, `feat:` triggers a minor bump, and `fix:` triggers a patch bump. Other commits use the configured patch fallback.
+Every pull request and push to `main` runs, via GitHub Actions: the Go tests, the front-end JS tests, a browser smoke test, linting, a validation of a freshly explored and saved universe, and a build of the deployable Docker image. Jobs get a read-only token, actions are pinned to commit SHAs (kept current by Dependabot), and a deploy only follows a green run on `main`. Upon success on `main`, semantic version tags (`vX.Y.Z`) are automatically generated and pushed based on [Conventional Commit](https://www.conventionalcommits.org/) messages: `BREAKING CHANGE` triggers a major bump, `feat:` triggers a minor bump, and `fix:` triggers a patch bump. Other commits use the configured patch fallback.
 
 ## Core idea
 

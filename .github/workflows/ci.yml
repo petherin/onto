@@ -40,6 +40,30 @@ jobs:
           node-version: 22
       - run: make test-js
 
+  e2e:
+    name: Browser smoke test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: internal/interface/web/e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      # Playwright is pinned in package-lock.json; this installs exactly that
+      # version and the Chromium build it expects.
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Starts the web server (playwright.config.mjs), loads the map and plays
+      # moves, failing on any script error.
+      - run: npx playwright test
+
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -102,7 +126,7 @@ jobs:
 
   tag:
     name: Auto-Tag SemVer
-    needs: [test, test-js, lint, validate-locations, vulncheck, docker]
+    needs: [test, test-js, e2e, lint, validate-locations, vulncheck, docker]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

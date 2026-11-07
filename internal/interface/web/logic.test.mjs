@@ -965,7 +965,7 @@ test("realityShells: an outlying universe stays inside its structure shell", () 
 
 // ── Shell containment / nesting invariants ───────────────────────────────────
 // The map's central promise is that no node ever renders outside its shell and no
-// shell escapes its parent. app.js secures this by computing the shells from the
+// shell escapes its parent. render.js secures this by computing the shells from the
 // nodes' already-projected screen positions (drawRealityShells passes a screen-
 // space resolver into realityShells), so the ring is measured from exactly where
 // the dots land. These tests exercise that contract directly: they hand

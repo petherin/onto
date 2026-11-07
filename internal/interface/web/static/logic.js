@@ -3,7 +3,7 @@
 // This module holds the parts of the front-end that have no dependency on the
 // DOM, the canvas, or wall-clock time: the reality-axis defaults, per-mode edge
 // styling, transition detection, node colouring, and the 3D projection maths.
-// app.js imports these and wires them to the browser; logic.test.mjs imports the
+// The browser modules (app.js and friends) import these and wire them up; logic.test.mjs imports the
 // same functions and exercises them under Node's built-in test runner, so the
 // interesting maths is covered without booting a browser.
 
@@ -39,7 +39,7 @@ export const MODE_STYLE = {
 export const DEFAULT_MODE_STYLE = { rgb: "255,95,176", dash: [4, 4] };
 export function modeStyle(mode) { return MODE_STYLE[mode] || DEFAULT_MODE_STYLE; }
 
-// Edge-spring rest lengths for the force layout (app.js tick). Physical edges
+// Edge-spring rest lengths for the force layout (graph.js layoutStep). Physical edges
 // keep a short rest so same-reality locations cluster tightly; reality-transition
 // edges get a much longer rest, so a shift/hubble/simulate visibly pushes its child
 // sub-graph away from the parent and nesting emerges from the layout itself. A
@@ -77,7 +77,7 @@ export function edgeWeight(cost) {
 
 // Each reality transition plays its own character-matched animation rather than
 // a single generic ripple, so the *feel* of crossing an axis matches its nature.
-// kind selects the canvas renderer in app.js (drawEffects); the colour still
+// kind selects the canvas renderer in effects.js (drawEffects); the colour still
 // comes from modeStyle so the key, edges, and effect never drift apart. Physical
 // travel and any unknown mode fall back to the plain expanding ripple.
 export const EFFECT_KIND = {
@@ -118,7 +118,7 @@ export function effectSpec(mode) {
 // for clangorous metal, FM at non-integer ratios for struck-metal and creature
 // timbres, per-voice distortion for grit, resonant band-passed noise for breath
 // and wind, and a little random pitch jitter so no two plays are identical. The
-// player (app.js) adds the shared space: a convolution reverb with pre-delay,
+// player (audio.js) adds the shared space: a convolution reverb with pre-delay,
 // master saturation, and a compressor for glue. No audio assets.
 //
 // A voice is one source with an envelope:
@@ -283,7 +283,7 @@ export function sessionMoved(prev, next) {
 // node appeared (ms) into that halo for the current frame: alpha fades linearly
 // from a faint peak to zero, and grow is the extra radius (in pixels) the sphere
 // swells by as it fades. It returns null before the halo starts or once it has
-// run its course, so app.js can drop the marker and the halo never lingers.
+// run its course, so render.js can drop the marker and the halo never lingers.
 export const SPAWN_HALO_MS = 2200;
 export const SPAWN_HALO_ALPHA = 0.28;
 export const SPAWN_HALO_GROW = 26;
@@ -611,7 +611,7 @@ export function colorFor(node, session, axes = node.info || node) {
 // A node's reality nesting depth (NodeSnapshot.Depth from the Go facade) maps to
 // a fixed z-layer, so deeper-nested realities stack behind base reality instead
 // of scattering. layerZ turns that integer depth into the world-space z the
-// layout springs toward each frame (app.js), while x/y stay force-directed —
+// layout springs toward each frame (graph.js), while x/y stay force-directed —
 // giving stacked shells of increasing depth. Base reality (depth 0) sits on the
 // z = 0 plane; missing or non-finite depth falls back to base so a node is never
 // flung out of view.
@@ -777,7 +777,7 @@ export function layoutTarget(node) {
 // ── Reality shells (Tegmark nesting) ────────────────────────────────────────
 //
 // Every node belongs to a stack of nested realities; realityShells turns that
-// nesting into translucent *spheres* in world space, which the canvas (app.js
+// nesting into translucent *spheres* in world space, which the canvas (render.js
 // drawRealityShells) draws behind the graph as their exact projected outline,
 // so the structure reads at rest rather than only from the edge colours. Being
 // real 3D spheres, they keep a steady size and shape as the camera orbits
@@ -904,10 +904,10 @@ function encloseChildren(parents, children) {
 }
 
 // realityShells is the pure grouping behind the map's nested spheres: it takes
-// the NodeSnapshot-shaped nodes and returns the sphere descriptors app.js draws.
+// the NodeSnapshot-shaped nodes and returns the sphere descriptors render.js draws.
 // By default each node's position is its layout home (layoutTarget for x/y,
 // layerZ(depth) for z); pass posOf(node) -> {x, y, z} to measure from live
-// positions instead (app.js hands in each node's force-settled point), so a
+// positions instead (render.js hands in each node's force-settled point), so a
 // sphere grows to enclose the actual rendered nodes. Nodes are bucketed at three
 // levels — by math (Level IV), by (math, universe) (Level II) and by
 // (math, universe, Hubble volume) (Level I). The inner spheres are built first, then
@@ -1371,7 +1371,7 @@ export function depthAlpha(depth, minDepth, maxDepth) {
 }
 
 // abbreviateLabel shortens a node name for the map so labels stay compact until
-// the node is hovered (app.js reveals the full name then). Names within the
+// the node is hovered (render.js reveals the full name then). Names within the
 // limit are returned unchanged; longer ones are cut to LABEL_MAX characters with
 // a trailing ellipsis (which counts toward the limit) so the map doesn't clutter
 // as names grow.
