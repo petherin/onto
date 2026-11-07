@@ -90,6 +90,8 @@ const inspectorEl = document.getElementById("inspector");
 const saveBtn = document.getElementById("save-btn");
 const questBtn = document.getElementById("quest-btn");
 
+// ── State ────────────────────────────────────────────────────────────────────
+
 let state = null;
 let edges = [];
 const nodes = new Map(); // id -> {id, name, x, y, z, vx, vy, vz}
@@ -161,6 +163,8 @@ let ghostsOn = true;
 try { ghostsOn = localStorage.getItem("onto.moves") !== "0"; } catch { /* storage blocked */ }
 // movePop is the ghost whose value popover (observe / time) is open, or null.
 let movePop = null;
+
+// ── Camera flights and selection ─────────────────────────────────────────────
 
 // flyTo starts a camera flight. Omitted goal fields keep their current value.
 function flyTo({ target, nodeId, dist, yaw, pitch }, dur = 650) {
@@ -245,6 +249,9 @@ function selectNode(id) {
   updatePreview();
   renderInspector();
 }
+
+// ── Going places: travel and multi-step journeys ─────────────────────────────
+
 // travelToSelected goes to the selected node (or runs the selected ghost's
 // move). A node is reached by journeyTo, which chains whatever reality
 // transitions and travel it needs; when there is no way there it gives the
@@ -286,6 +293,8 @@ let logCount = 0;
 // Mirrors stateDTO.Dirty: true when the session has unsaved mutations. Drives
 // the save-button indicator and the beforeunload guard.
 let dirty = false;
+
+// ── Server API and applying new state ────────────────────────────────────────
 
 async function api(path, body) {
   const opts = body
@@ -426,6 +435,8 @@ function renderConfirm(s) {
   }
 }
 
+// ── Syncing the map and the ghost moves ──────────────────────────────────────
+
 // syncNodes adds any newly-seen locations near the current node and keeps the
 // live edge list. Positions persist across refreshes so the map stays stable.
 function syncNodes(graph) {
@@ -524,6 +535,8 @@ function activateGhost(g) {
   selectedGhost = null;
   runMove(g.command);
 }
+
+// ── Header, log and inspector ────────────────────────────────────────────────
 
 function badge(label, value, active, extraClass = "") {
   const cls = "badge" + (active ? " active" : "") + (extraClass ? " " + extraClass : "");
@@ -748,7 +761,7 @@ function renderDirty(s) {
   if (saveBtn) saveBtn.classList.toggle("dirty", dirty);
 }
 
-// ── Force-directed layout ──────────────────────────────────────────────────
+// ── Force-directed layout ────────────────────────────────────────────────────
 
 // REPULSION_MAX_NODES caps the all-pairs anti-overlap force. It is O(n²) per
 // frame, so on an enormous, deeply-chained map (hundreds of generated nodes in
@@ -813,7 +826,7 @@ function tick() {
   requestAnimationFrame(tick);
 }
 
-// ── Camera motion ───────────────────────────────────────────────────────────
+// ── Camera motion ────────────────────────────────────────────────────────────
 // Keyboard flight, galaxy-map style: held keys set a desired velocity for the
 // focus point and the camera eases toward it (and glides to a stop on release),
 // so movement has a little inertia instead of stepping. Speeds are fractions of
@@ -1278,6 +1291,8 @@ for (const ev of ["pointerdown", "keydown", "touchstart"]) {
   window.addEventListener(ev, unlockAudio, { once: true });
 }
 
+// ── Header toggles (sound, theme, labels) and help ───────────────────────────
+
 // Mute toggle: flips the preference, persists it, and reflects state in the
 // button glyph/title. Muting never touches the audio graph — playSound simply
 // short-circuits — so an in-flight sound is left to finish naturally.
@@ -1390,6 +1405,8 @@ renderLabels();
     }
   });
 })();
+
+// ── Drawing the map: sizes, reality shells, grid and markers ─────────────────
 
 // CUR_MIN_RADIUS is the on-screen radius the current location never drops below,
 // whatever the zoom or map size. It is deliberately well above the ordinary dot
@@ -1642,6 +1659,8 @@ function drawYouAreHere(cur, axes, w, h) {
   ctx.restore();
 }
 
+// ── Ghost moves: layout, drawing and hit-testing ─────────────────────────────
+
 // GHOST_RADIUS is a ghost's on-screen radius; GHOST_GAP the clear space
 // between your node's rim and the ring of ghosts; GHOST_STEP the angle between
 // neighbouring ghosts on that ring.
@@ -1798,6 +1817,8 @@ function ghostAt(sx, sy) {
   }
   return best;
 }
+
+// ── The frame: drawing everything ────────────────────────────────────────────
 
 function draw() {
   const dpr = window.devicePixelRatio || 1;
@@ -2008,6 +2029,8 @@ function draw() {
   placeMovePop();
   drawYouAreHere(cur, axes, w, h);
 }
+
+// ── Transition effects: per-frame renderers ──────────────────────────────────
 
 // drawEffects advances each active transition and hands it to the renderer for
 // its kind (EFFECT_RENDERERS), passing normalised progress t in [0,1), the
@@ -2279,7 +2302,7 @@ const EFFECT_RENDERERS = {
   },
 };
 
-// ── Interaction ────────────────────────────────────────────────────────────
+// ── Interaction ──────────────────────────────────────────────────────────────
 
 // nodeAt returns the node under the screen point, matching what the user sees and
 // can act on. It reads the projection draw() cached on each node last frame.
@@ -2504,6 +2527,9 @@ window.addEventListener("beforeunload", (e) => {
   e.preventDefault();
   e.returnValue = "";
 });
+
+// ── Wheel and pinch zoom ─────────────────────────────────────────────────────
+
 // Wheel zoom. The delta is used as-is (normalised to pixels) rather than as a
 // fixed step per event, so a trackpad's stream of small deltas zooms smoothly
 // and a mouse wheel's big notches glide (tick() bleeds zoomPending off over a
@@ -2605,6 +2631,8 @@ if (searchInput) {
   });
 }
 
+// ── Header buttons and the command line ──────────────────────────────────────
+
 // Commands that legitimately don't move the session (they manage the session or
 // map, not the position) are run plainly; everything else goes through runMove so
 // a refused transition/travel flashes the button and sounds the blocked cue.
@@ -2644,7 +2672,7 @@ document.getElementById("cmdform").addEventListener("submit", (e) => {
   if (v) run(v);
 });
 
-// ── Ghost value popover (observe / time) ────────────────────────────────────
+// ── Ghost value popover (observe / time) ─────────────────────────────────────
 // Observe and time need a value, so double-clicking their ghost opens a small
 // form pinned beside it (placeMovePop keeps it there as the camera moves).
 const movePopEl = document.getElementById("move-pop");
@@ -2771,6 +2799,8 @@ try { setConsoleOpen(localStorage.getItem("onto.console") === "1"); } catch { se
     document.body.style.userSelect = "";
   });
 })();
+
+// ── Map keys (legends) ───────────────────────────────────────────────────────
 
 // Populate the transitions key from MODE_STYLE so its colours never drift from
 // the edges and animations they describe.

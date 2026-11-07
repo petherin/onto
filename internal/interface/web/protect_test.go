@@ -141,7 +141,7 @@ func TestPassword_LockoutAfterRepeatedWrongPasswords(t *testing.T) {
 // itself still work.
 func TestMapCap_RefusesGrowthWhenFull(t *testing.T) {
 	s := newTestServer(t)
-	s.maxLocations = len(s.app.Aggregate().AllLocationIDs()) // full already
+	s.maxLocations = s.app.LocationCount() // full already
 	h := s.Handler()
 
 	var st stateDTO

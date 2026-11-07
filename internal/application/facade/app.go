@@ -25,6 +25,10 @@ func (a *App) SessionEntity() *exploration.Entity { return a.session }
 // Intended for test introspection.
 func (a *App) Aggregate() *universe.Aggregate { return a.univ }
 
+// LocationCount returns how many places the map holds. Delivery layers use it
+// to cap the map's size without reaching into the domain aggregate.
+func (a *App) LocationCount() int { return len(a.univ.AllLocationIDs()) }
+
 // IsDirty reports whether unsaved mutations exist.
 func (a *App) IsDirty() bool { return a.dirty }
 

@@ -34,3 +34,12 @@ func TestReset(t *testing.T) {
 	assert.Equal(t, home.Coordinate, app.SessionEntity().Coordinate(), "reset returns the session to base reality")
 	assert.True(t, app.IsDirty(), "reset marks the app dirty so the cleared map can be saved")
 }
+
+// TestLocationCount reports the map's size, growing as reality moves add places.
+func TestLocationCount(t *testing.T) {
+	app := newGameApp(t)
+	start := app.LocationCount()
+	assert.Equal(t, len(app.Aggregate().AllLocationIDs()), start)
+	app.Execute("shift")
+	assert.Greater(t, app.LocationCount(), start)
+}
