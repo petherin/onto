@@ -212,6 +212,17 @@ type State struct {
 	Universe *universe.Aggregate
 	Repo     universe.Repository
 	StartID  string
+	// BaseMap is a fresh copy of the built-in starter universe (with the start
+	// location ensured), independent of any saved data: the map "reset map"
+	// returns to.
+	BaseMap *universe.Aggregate
+}
+
+// AppOptions is every facade option the configuration implies: the base map
+// for Reset (always) plus the game-mode options (GameOptions). Entry points
+// pass these to facade.New.
+func AppOptions(cfg Config, state State) []facade.Option {
+	return append([]facade.Option{facade.WithResetMap(state.BaseMap)}, GameOptions(cfg, state)...)
 }
 
 // Bootstrap loads (or initialises) the universe from disk and returns a State
@@ -230,16 +241,15 @@ func Bootstrap(cfg Config) (State, error) {
 	u.HealBranchNames()
 
 	sl := cfg.StartLocation
-	if _, ok := u.GetLocation(sl); !ok {
-		base := universe.DefaultCoordinateVO()
-		if addErr := u.AddLocation(universe.LocationEntity{
-			ID:          sl,
-			Name:        sl,
-			Description: "Start location (auto-added)",
-			Coordinate:  base,
-		}); addErr != nil {
-			return State{}, fmt.Errorf("add start location: %w", addErr)
-		}
+	if err := ensureStartLocation(u, sl); err != nil {
+		return State{}, err
+	}
+	baseMap, err := buildDefaultUniverse()
+	if err != nil {
+		return State{}, fmt.Errorf("build default universe: %w", err)
+	}
+	if err := ensureStartLocation(baseMap, sl); err != nil {
+		return State{}, err
 	}
 
 	// Fallback: if the requested start location still doesn't resolve, use the
@@ -251,7 +261,24 @@ func Bootstrap(cfg Config) (State, error) {
 		}
 	}
 
-	return State{Universe: u, Repo: repo, StartID: start}, nil
+	return State{Universe: u, Repo: repo, StartID: start, BaseMap: baseMap}, nil
+}
+
+// ensureStartLocation adds the configured start location to u, in base
+// reality, if u doesn't already have it.
+func ensureStartLocation(u *universe.Aggregate, id string) error {
+	if _, ok := u.GetLocation(id); ok {
+		return nil
+	}
+	if err := u.AddLocation(universe.LocationEntity{
+		ID:          id,
+		Name:        id,
+		Description: "Start location (auto-added)",
+		Coordinate:  universe.DefaultCoordinateVO(),
+	}); err != nil {
+		return fmt.Errorf("add start location: %w", err)
+	}
+	return nil
 }
 
 // buildDefaultUniverse constructs the hard-coded starter universe used when no

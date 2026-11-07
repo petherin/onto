@@ -220,3 +220,39 @@ func newApp(t *testing.T, state State, opts []facade.Option) *facade.App {
 	require.NoError(t, err)
 	return app
 }
+
+// TestReset_ReturnsToBaseMapNotSavedMap: "reset map" goes back to the built-in
+// base map even when the game started from a save that had grown, and the next
+// save replaces that saved map with the base one.
+func TestReset_ReturnsToBaseMapNotSavedMap(t *testing.T) {
+	dataFile := filepath.Join(t.TempDir(), "locations.json")
+	cfg := Config{DataFile: dataFile, StartLocation: "home"}
+
+	// Session 1: grow the map and save it.
+	state, err := Bootstrap(cfg)
+	require.NoError(t, err)
+	app, err := facade.New(state.Universe, state.Repo, state.StartID,
+		navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), AppOptions(cfg, state)...)
+	require.NoError(t, err)
+	baseCount := len(app.GraphSnapshot().Nodes)
+	app.Execute("shift")
+	require.NoError(t, app.SaveIfDirty())
+
+	// Session 2 starts from that save, which is bigger than the base map.
+	state, err = Bootstrap(cfg)
+	require.NoError(t, err)
+	app, err = facade.New(state.Universe, state.Repo, state.StartID,
+		navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), AppOptions(cfg, state)...)
+	require.NoError(t, err)
+	require.Greater(t, len(app.GraphSnapshot().Nodes), baseCount, "the save kept the shifted realities")
+
+	app.Reset()
+	assert.Len(t, app.GraphSnapshot().Nodes, baseCount, "reset returns to the base map, not the save")
+	assert.True(t, app.IsDirty())
+	require.NoError(t, app.SaveIfDirty())
+
+	// Session 3 starts from the base map again: the grown save is gone.
+	state, err = Bootstrap(cfg)
+	require.NoError(t, err)
+	assert.Len(t, state.Universe.AllLocations(), baseCount)
+}

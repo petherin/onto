@@ -26,7 +26,7 @@ func main() {
 		state.StartID,
 		navigation.NewBFSPathfinder(),
 		universe.NewClusterLocationGenerator(),
-		bootstrap.GameOptions(cfg, state)...,
+		bootstrap.AppOptions(cfg, state)...,
 	)
 	if err != nil {
 		log.Fatal(err)
