@@ -128,6 +128,10 @@ quest, save, reset map, moves, fit, find me). Under the map is a log drawer:
 collapsed, it shows the latest response above the free-text command line;
 expanded (L), it shows the whole log and can be resized by dragging its top edge.
 
+**Reset map** discards every explored reality and returns you home on the
+original built-in map — not to whatever was last saved — and that base map
+replaces the saved one at the next save (or when the server stops).
+
 **In Docker** (requires Docker):
 
 ```bash
@@ -613,6 +617,8 @@ realities survive restarts and redeploys on the volume. As with `make web`
 locally, only the *map* is saved: a restarted server puts you back home with
 full energy and a fresh quest. If that matters, set `min_machines_running = 1`
 in `fly.toml` so the machine never stops (it then runs, and bills, all the time).
+To wipe the saved map, press *reset map*: the base map is saved over it when
+the machine next stops.
 
 **Password.** The deployed site asks for a password (your browser's own
 sign-in box; type anything as the username). It is the Fly secret

@@ -83,10 +83,11 @@ type App struct {
 	// NewQuest. Empty means quests are fixed (targets or the default chain).
 	objectivePool []universe.CoordinateVO
 
-	// initialLocations/initialEdges snapshot the universe as it was at
-	// construction (startup), so Reset can rebuild the starting map after
-	// reality transitions have grown it. LocationEntity and EdgeVO are value
-	// types, so these slices are an independent copy of the graph.
+	// initialLocations/initialEdges are the map Reset rebuilds: by default
+	// the universe as it was at construction (startup), or the built-in base
+	// map when WithResetMap is given, so a reset ignores whatever was saved.
+	// LocationEntity and EdgeVO are value types, so these slices are an
+	// independent copy of the graph.
 	initialLocations []universe.LocationEntity
 	initialEdges     []universe.EdgeVO
 }
@@ -122,11 +123,12 @@ func New(
 	return a, nil
 }
 
-// Reset rebuilds the universe to the state captured at construction (the
-// starting map) and returns the session to the start location in base reality,
-// discarding every location and edge that reality transitions created this
-// session. It marks the app dirty so the cleared map can be saved over the
-// grown one.
+// Reset rebuilds the reset map — the built-in base map when WithResetMap was
+// given (as the cmd/ entry points do), otherwise the universe as loaded at
+// startup — and returns the session to the start location in base reality,
+// discarding every location and edge reality transitions created, including
+// any that were saved. It marks the app dirty, so the next save (or the save
+// on shutdown) writes the base map over the saved one.
 func (a *App) Reset() string {
 	fresh := universe.NewAggregate()
 	for _, loc := range a.initialLocations {

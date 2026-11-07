@@ -52,6 +52,20 @@ type Option func(*App)
 
 // WithEnergy installs a regenerating energy pool that blocks unaffordable
 // moves. Regen is the flat refund per successful move, capped at max.
+// WithResetMap sets the map Reset returns to. Without it Reset restores the
+// universe as loaded at startup, which is the saved map once there is one; the
+// entry points pass the built-in base map so "reset map" always means a fresh
+// start. A nil map leaves the default in place.
+func WithResetMap(u *universe.Aggregate) Option {
+	return func(a *App) {
+		if u == nil {
+			return
+		}
+		a.initialLocations = u.AllLocations()
+		a.initialEdges = u.AllEdgesFlat()
+	}
+}
+
 func WithEnergy(maxEnergy, regenPerMove float64) Option {
 	return func(a *App) { a.energyMax, a.energyRegen = maxEnergy, regenPerMove }
 }
