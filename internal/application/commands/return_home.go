@@ -207,32 +207,25 @@ func locationWithCoord(id string, coord universe.CoordinateVO) universe.Location
 }
 
 // planDetailCoords formats a from → to label using coordinates directly so the
-// plan never depends on a successfully resolved destination entity.
+// plan never depends on a successfully resolved destination entity, e.g.
+// "quantum Q2 → Q1" (the observer axis has no name: "Bat → Human").
 func planDetailCoords(mode universe.TravelModeVO, from, to universe.CoordinateVO) string {
-	switch mode {
-	case universe.ObserverShift:
-		return fmt.Sprintf("%s → %s", from.Observer, to.Observer)
-	case universe.ConsensusShift:
-		return fmt.Sprintf("consensus %d → %d", from.Consensus, to.Consensus)
-	case universe.SimulationEntry:
-		return fmt.Sprintf("simulation %d → %d", from.Simulation, to.Simulation)
-	case universe.HubbleShift:
-		return fmt.Sprintf("Hubble volume %s → %s", from.HubbleVolume, to.HubbleVolume)
-	case universe.QuantumShift:
-		return fmt.Sprintf("quantum %s → %s", from.Quantum, to.Quantum)
-	case universe.UniverseShift:
-		return fmt.Sprintf("universe %s → %s", from.Universe, to.Universe)
-	case universe.MathematicalShift:
-		return fmt.Sprintf("mathematics %s → %s", from.Mathematics, to.Mathematics)
+	a, ok := universe.AxisFor(mode)
+	if _, back := backMoves[mode]; !ok || !back {
+		return ""
 	}
-	return ""
+	label := fmt.Sprintf("%s → %s", a.Value(from), a.Value(to))
+	if a.Name != "" {
+		label = a.Name + " " + label
+	}
+	return label
 }
 
 func (c *ReturnHomeCommand) returnDestination(from string, mode universe.TravelModeVO) (string, bool) {
-	switch mode {
-	case universe.ObserverShift:
+	if mode == universe.ObserverShift {
 		return c.observerReturn(from)
-	case universe.ConsensusShift, universe.SimulationEntry, universe.HubbleShift, universe.QuantumShift, universe.UniverseShift, universe.MathematicalShift:
+	}
+	if a, ok := universe.AxisFor(mode); ok && a.IsLevel() {
 		return c.lowerContext(from, mode)
 	}
 	return "", false
@@ -362,25 +355,13 @@ func routeStepAction(mode universe.TravelModeVO) string {
 	return "escape"
 }
 
-func returnDetail(mode universe.TravelModeVO, current, origin universe.LocationEntity) string {
-	switch mode {
-	case universe.ObserverShift:
-		return origin.Coordinate.Observer
-	case universe.ConsensusShift:
-		return fmt.Sprintf("%d", origin.Coordinate.Consensus)
-	case universe.SimulationEntry:
-		return fmt.Sprintf("%d", origin.Coordinate.Simulation)
-	case universe.HubbleShift:
-		return origin.Coordinate.HubbleVolume
-	case universe.QuantumShift:
-		return origin.Coordinate.Quantum
-	case universe.UniverseShift:
-		return origin.Coordinate.Universe
-	case universe.MathematicalShift:
-		return origin.Coordinate.Mathematics
+// returnDetail is the value a completed return step arrived at ("Q1", "Human").
+func returnDetail(mode universe.TravelModeVO, _, origin universe.LocationEntity) string {
+	a, ok := universe.AxisFor(mode)
+	if _, back := backMoves[mode]; !ok || !back {
+		return ""
 	}
-
-	return ""
+	return a.Value(origin.Coordinate)
 }
 
 // planDetail formats a from → to label for a step from current down to origin.
@@ -389,71 +370,67 @@ func planDetail(mode universe.TravelModeVO, current, origin universe.LocationEnt
 	return planDetailCoords(mode, current.Coordinate, origin.Coordinate)
 }
 
+// backMove is how return home steps back along one recorded reality axis: the
+// action shown for the step and the command that makes it.
+type backMove struct {
+	action string
+	run    func(u *universe.Aggregate, s *exploration.Entity) error
+}
+
+// backMoves covers every axis that is recorded on the session's context stack
+// (time is not: it is a location, handled by moveHomeAcrossTime).
+var backMoves = map[universe.TravelModeVO]backMove{
+	universe.ObserverShift: {"observe back", func(u *universe.Aggregate, s *exploration.Entity) error {
+		_, err := (&ObserveCommand{Universe: u, Session: s, Back: true}).Execute()
+		return err
+	}},
+	universe.ConsensusShift: {"align", func(u *universe.Aggregate, s *exploration.Entity) error {
+		_, err := (&DriftCommand{Universe: u, Session: s, Back: true}).Execute()
+		return err
+	}},
+	universe.SimulationEntry: {"simulate back", func(u *universe.Aggregate, s *exploration.Entity) error {
+		_, err := (&SimulateCommand{Universe: u, Session: s, Back: true}).Execute()
+		return err
+	}},
+	universe.HubbleShift: {"hubble back", func(u *universe.Aggregate, s *exploration.Entity) error {
+		_, err := (&HubbleCommand{Universe: u, Session: s, Back: true}).Execute()
+		return err
+	}},
+	universe.QuantumShift: {"shift back", func(u *universe.Aggregate, s *exploration.Entity) error {
+		_, err := (&ShiftCommand{Universe: u, Session: s, Back: true}).Execute()
+		return err
+	}},
+	universe.UniverseShift: {"universe back", func(u *universe.Aggregate, s *exploration.Entity) error {
+		_, err := (&UniverseCommand{Universe: u, Session: s, Back: true}).Execute()
+		return err
+	}},
+	universe.MathematicalShift: {"mathematical back", func(u *universe.Aggregate, s *exploration.Entity) error {
+		_, err := (&MathematicalCommand{Universe: u, Session: s, Back: true}).Execute()
+		return err
+	}},
+}
+
 func (c *ReturnHomeCommand) unwind(mode universe.TravelModeVO) error {
-	switch mode {
-	case universe.ObserverShift:
-		_, err := (&ObserveCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
-		return err
-	case universe.ConsensusShift:
-		_, err := (&DriftCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
-		return err
-	case universe.SimulationEntry:
-		_, err := (&SimulateCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
-		return err
-	case universe.HubbleShift:
-		_, err := (&HubbleCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
-		return err
-	case universe.QuantumShift:
-		_, err := (&ShiftCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
-		return err
-	case universe.UniverseShift:
-		_, err := (&UniverseCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
-		return err
-	case universe.MathematicalShift:
-		_, err := (&MathematicalCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
-		return err
+	if m, ok := backMoves[mode]; ok {
+		return m.run(c.Universe, c.Session)
 	}
 	return fmt.Errorf("cannot unwind contextual transition %q", mode)
 }
 
 func returnAction(mode universe.TravelModeVO) string {
-	switch mode {
-	case universe.ObserverShift:
-		return "observe back"
-	case universe.ConsensusShift:
-		return "align"
-	case universe.SimulationEntry:
-		return "simulate back"
-	case universe.HubbleShift:
-		return "hubble back"
-	case universe.QuantumShift:
-		return "shift back"
-	case universe.UniverseShift:
-		return "universe back"
-	case universe.MathematicalShift:
-		return "mathematical back"
+	if m, ok := backMoves[mode]; ok {
+		return m.action
 	}
 	return "return"
 }
 
+// returnCost is the cost of one step back along mode's axis.
 func returnCost(mode universe.TravelModeVO) float64 {
-	switch mode {
-	case universe.ObserverShift:
-		return universe.ObserverShiftCost
-	case universe.ConsensusShift:
-		return universe.ConsensusShiftCost
-	case universe.SimulationEntry:
-		return universe.SimulationExitCost
-	case universe.HubbleShift:
-		return universe.HubbleShiftCost
-	case universe.QuantumShift:
-		return universe.QuantumShiftCost
-	case universe.UniverseShift:
-		return universe.UniverseShiftCost
-	case universe.MathematicalShift:
-		return universe.MathematicalShiftCost
+	a, ok := universe.AxisFor(mode)
+	if _, back := backMoves[mode]; !ok || !back {
+		return 0
 	}
-	return 0
+	return a.ReverseCost
 }
 
 func (c *ReturnHomeCommand) lowerContext(from string, mode universe.TravelModeVO) (string, bool) {

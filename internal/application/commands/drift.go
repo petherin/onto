@@ -30,45 +30,18 @@ type DriftCommand struct {
 	Back     bool
 }
 
-// Execute runs the command.
+// Execute runs the command: one level deeper, or one level back when Back is
+// set (see moveAlongLevel).
 func (c *DriftCommand) Execute() (*DriftResult, error) {
-	if c.Back {
-		return c.align()
-	}
-
-	nextLevel := c.Session.ConsensusLevel() + 1
-	destID := c.Session.NextConsensusID()
-	if err := universe.BranchConsensus(c.Universe, c.Session.Location(), c.Session.Coordinate(), locationName(c.Universe, c.Session.Location()), destID, nextLevel); err != nil {
+	m, err := moveAlongLevel(c.Universe, c.Session, universe.ConsensusAxis, c.Back, ErrAlreadyAtConsensus, ErrNoConsensusPathBack)
+	if err != nil {
 		return nil, err
 	}
-	return c.completeDrift(destID, nextLevel, false)
-}
-
-func (c *DriftCommand) align() (*DriftResult, error) {
-	if c.Session.ConsensusLevel() == 0 {
-		return nil, ErrAlreadyAtConsensus
-	}
-
-	destID, err := universe.EnsureLowerContext(c.Universe, c.Session.Location(), universe.ConsensusShift)
-	if err != nil {
-		return nil, ErrNoConsensusPathBack
-	}
-	dest, ok := c.Universe.GetLocation(destID)
-	if !ok {
-		return nil, ErrNoConsensusPathBack
-	}
-	return c.completeDrift(dest.ID, dest.Coordinate.Consensus, true)
-}
-
-func (c *DriftCommand) completeDrift(destID string, consensus int, reversed bool) (*DriftResult, error) {
-	loc, _ := c.Universe.GetLocation(destID)
-	c.Session.TransitionTo(loc, universe.ConsensusShiftCost, universe.ConsensusShift, reversed)
-	result := &DriftResult{
-		Consensus: consensus,
-		Location:  loc,
-		Edges:     c.Universe.EdgesFrom(destID),
-		History:   c.Session.History(),
-		Reversed:  reversed,
-	}
-	return result, nil
+	return &DriftResult{
+		Consensus: m.Coord.Consensus,
+		Location:  m.Location,
+		Edges:     m.Edges,
+		History:   m.History,
+		Reversed:  m.Reversed,
+	}, nil
 }

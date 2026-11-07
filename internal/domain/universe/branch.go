@@ -13,7 +13,6 @@ type ContextualTransitionSpec struct {
 	Mode               TravelModeVO
 	Cost               float64
 	ReverseCost        float64 // if zero, reverse edges use Cost
-	Label              string
 	ForwardDescription string
 	ReverseDescription string
 }
@@ -54,47 +53,17 @@ func BranchContextual(
 	return materializePhysicalBranch(u, fromID, destID, destCoord, spec)
 }
 
-// shellAxes is every axis a name can carry a shell for, in the order missing
-// shells are appended.
-var shellAxes = []TravelModeVO{
-	QuantumShift, HubbleShift, UniverseShift, MathematicalShift,
-	ConsensusShift, SimulationEntry, ObserverShift, TimeShift,
-}
+var reTrailingShell = regexp.MustCompile(` \(([^()]*)\)$`)
 
-var (
-	reShellQuantum   = regexp.MustCompile(`^Q\d+$`)
-	reShellHubble    = regexp.MustCompile(`^H\d+$`)
-	reShellUniverse  = regexp.MustCompile(`^U\d+$`)
-	reShellMath      = regexp.MustCompile(`^M\d+$`)
-	reShellConsensus = regexp.MustCompile(`^consensus \d+$`)
-	reShellSim       = regexp.MustCompile(`^sim:\d+$`)
-	reShellObserver  = regexp.MustCompile(`^observer .+$`)
-	reTrailingShell  = regexp.MustCompile(` \(([^()]*)\)$`)
-)
-
-// shellAxis reports which axis a shell's text labels, or "" when the text is
+// shellAxis reports which axis a shell's text labels, or nil when the text is
 // not a reality shell (so it is part of the place's own name).
-func shellAxis(text string) TravelModeVO {
-	switch {
-	case reShellQuantum.MatchString(text):
-		return QuantumShift
-	case reShellHubble.MatchString(text):
-		return HubbleShift
-	case reShellUniverse.MatchString(text):
-		return UniverseShift
-	case reShellMath.MatchString(text):
-		return MathematicalShift
-	case reShellConsensus.MatchString(text):
-		return ConsensusShift
-	case reShellSim.MatchString(text):
-		return SimulationEntry
-	case reShellObserver.MatchString(text):
-		return ObserverShift
+func shellAxis(text string) *AxisSpec {
+	for _, a := range shellAxes {
+		if a.isShell(text) {
+			return a
+		}
 	}
-	if _, err := time.Parse(time.RFC3339, text); err == nil {
-		return TimeShift
-	}
-	return ""
+	return nil
 }
 
 // BranchName returns a location's display name with its reality shells made
@@ -109,7 +78,7 @@ func shellAxis(text string) TravelModeVO {
 // the place is not in — including after stepping back down an axis.
 func BranchName(name string, coord CoordinateVO) string {
 	type shell struct {
-		axis TravelModeVO
+		axis *AxisSpec
 		text string
 	}
 	var found []shell
@@ -121,19 +90,19 @@ func BranchName(name string, coord CoordinateVO) string {
 		}
 		text := base[m[2]:m[3]]
 		axis := shellAxis(text)
-		if axis == "" {
+		if axis == nil {
 			break
 		}
 		found = append([]shell{{axis, text}}, found...)
 		base = base[:m[0]]
 	}
-	want := make(map[TravelModeVO]string, len(shellAxes))
+	want := make(map[*AxisSpec]string, len(shellAxes))
 	for _, axis := range shellAxes {
-		want[axis] = axisShellLabel(axis, coord)
+		want[axis] = axis.Shell(coord)
 	}
 	var b strings.Builder
 	b.WriteString(base)
-	kept := make(map[TravelModeVO]bool, len(shellAxes))
+	kept := make(map[*AxisSpec]bool, len(shellAxes))
 	for _, sh := range found {
 		if kept[sh.axis] || want[sh.axis] != sh.text {
 			continue
@@ -147,57 +116,6 @@ func BranchName(name string, coord CoordinateVO) string {
 		}
 	}
 	return b.String()
-}
-
-// axisShellLabel returns the display shell coord shows for the given axis: the
-// suffix a name carries while it sits at that axis value. It returns "" when
-// the coordinate is at the axis's base value, which never appears in names
-// (Q0, Local, Origin, Classical, consensus/sim 0, zero time, default observer).
-func axisShellLabel(mode TravelModeVO, fromCoord CoordinateVO) string {
-	switch mode {
-	case QuantumShift:
-		if fromCoord.QuantumLevel() <= 0 {
-			return ""
-		}
-		return fmt.Sprintf("Q%d", fromCoord.QuantumLevel())
-	case HubbleShift:
-		if fromCoord.HubbleVolumeLevel() <= 0 {
-			return ""
-		}
-		return fmt.Sprintf("H%d", fromCoord.HubbleVolumeLevel())
-	case UniverseShift:
-		if fromCoord.UniverseLevel() <= 0 {
-			return ""
-		}
-		return fmt.Sprintf("U%d", fromCoord.UniverseLevel())
-	case MathematicalShift:
-		if fromCoord.MathematicsLevel() <= 0 {
-			return ""
-		}
-		return fmt.Sprintf("M%d", fromCoord.MathematicsLevel())
-	case ConsensusShift:
-		if fromCoord.Consensus <= 0 {
-			return ""
-		}
-		return fmt.Sprintf("consensus %d", fromCoord.Consensus)
-	case SimulationEntry:
-		if fromCoord.Simulation <= 0 {
-			return ""
-		}
-		return fmt.Sprintf("sim:%d", fromCoord.Simulation)
-	case TimeShift:
-		if fromCoord.Time.IsZero() {
-			return ""
-		}
-		return fromCoord.Time.UTC().Format(time.RFC3339)
-	case ObserverShift:
-		if fromCoord.Observer == "" || fromCoord.Observer == DefaultCoordinateVO().Observer {
-			return ""
-		}
-		return fmt.Sprintf("observer %s", fromCoord.Observer)
-	default:
-		return ""
-	}
 }
 
 // materializePhysicalBranch copies the physical graph reachable from fromID
@@ -321,23 +239,8 @@ func mirrorPhysicalNeighbors(
 // neighbor's Coordinate.
 func neighborBranchID(neighborID string, mode TravelModeVO, destAxes axisSuffixes) string {
 	base, ax := parseLocationID(neighborID)
-	switch mode {
-	case QuantumShift:
-		ax.quantum = destAxes.quantum
-	case HubbleShift:
-		ax.hubble = destAxes.hubble
-	case ConsensusShift:
-		ax.consensus = destAxes.consensus
-	case TimeShift:
-		ax.time = destAxes.time
-	case ObserverShift:
-		ax.observer = destAxes.observer
-	case UniverseShift:
-		ax.universe = destAxes.universe
-	case MathematicalShift:
-		ax.mathematics = destAxes.mathematics
-	case SimulationEntry:
-		ax.simulation = destAxes.simulation
+	if a, ok := AxisFor(mode); ok {
+		a.copySuffix(&ax, destAxes)
 	}
 	return buildLocationID(base, ax)
 }
@@ -362,4 +265,66 @@ func addEdgeOnce(u *Aggregate, edge EdgeVO) error {
 		}
 	}
 	return u.AddEdge(edge)
+}
+
+// The Branch* functions create the place destID one move along an axis from
+// fromID (see Axis.Branch), given the new value for that axis.
+
+// BranchQuantum branches into quantum branch nextQ ("Q2").
+func BranchQuantum(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, nextQ string) error {
+	dest := fromCoord
+	dest.Quantum = nextQ
+	return QuantumAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
+}
+
+// BranchHubbleVolume branches into Hubble volume nextH ("H2"). See HubbleAxis
+// for why another Hubble volume is a dedicated move rather than travel.
+func BranchHubbleVolume(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, nextH string) error {
+	dest := fromCoord
+	dest.HubbleVolume = nextH
+	return HubbleAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
+}
+
+// BranchUniverse branches into bubble universe nextU ("U2").
+func BranchUniverse(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, nextU string) error {
+	dest := fromCoord
+	dest.Universe = nextU
+	return UniverseAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
+}
+
+// BranchMathematics branches into mathematical structure nextM ("M2").
+func BranchMathematics(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, nextM string) error {
+	dest := fromCoord
+	dest.Mathematics = nextM
+	return MathematicsAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
+}
+
+// BranchConsensus branches into consensus divergence nextLevel.
+func BranchConsensus(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID string, nextLevel int) error {
+	dest := fromCoord
+	dest.Consensus = nextLevel
+	return ConsensusAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
+}
+
+// BranchSimulation branches into simulation depth nextDepth.
+func BranchSimulation(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID string, nextDepth int) error {
+	dest := fromCoord
+	dest.Simulation = nextDepth
+	return SimulationAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
+}
+
+// BranchObserver branches into the perspective of observer.
+func BranchObserver(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, observer string) error {
+	dest := fromCoord
+	dest.Observer = observer
+	return ObserverAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
+}
+
+// BranchTime materializes the temporal location at target. Time is a
+// location, not a branch: moves re-anchor to the new timestamp and do not
+// stack, so the destination ID overwrites (rather than appends) the time axis.
+func BranchTime(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID string, target time.Time) error {
+	dest := fromCoord
+	dest.Time = target.UTC()
+	return TimeAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
 }

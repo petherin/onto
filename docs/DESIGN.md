@@ -251,7 +251,7 @@ Cost implications:
 - Exiting a simulation: moderate cost (50) — requires finding or constructing an exit (`simulate back`)
 - Determining whether you are inside a simulation: undefined — this is left to the observer
 
-The simulation axis interacts with the observer axis: changing umwelt inside a simulation may be easier than in base reality, because the simulation's rules are malleable. Implementation uses `BranchSimulation` with asymmetric forward/reverse edge costs via `ContextualTransitionSpec.ReverseCost`.
+The simulation axis interacts with the observer axis: changing umwelt inside a simulation may be easier than in base reality, because the simulation's rules are malleable. Implementation gives `SimulationAxis` (in `internal/domain/universe/axis.go`) asymmetric forward/reverse costs, which its branch edges carry via `ContextualTransitionSpec.ReverseCost`.
 
 ## Dead ends, sinks, and the `home` safety hatch
 
