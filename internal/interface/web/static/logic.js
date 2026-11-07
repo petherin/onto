@@ -7,14 +7,6 @@
 // same functions and exercises them under Node's built-in test runner, so the
 // interesting maths is covered without booting a browser.
 
-export const DEFAULTS = {
-  Mathematics: "Classical",
-  Universe: "Origin",
-  HubbleVolume: "Local",
-  Quantum: "Q0",
-  Observer: "Human",
-};
-
 // Per-mode edge appearance. All physical modes share a solid blue; each reality
 // transition gets its own hue and dash signature, so a quantum hop reads
 // differently from a Hubble-volume move or an observer shift. The same RGB triples
@@ -293,40 +285,76 @@ export function spawnHalo(elapsed, duration = SPAWN_HALO_MS) {
   return { t, alpha: (1 - t) * SPAWN_HALO_ALPHA, grow: 4 + t * SPAWN_HALO_GROW };
 }
 
-// TRANSITIONS is the single source of truth for reality transitions: each entry
-// ties a coordinate axis to its edge/effect `mode`, a human `label`, the
-// `command` that traverses it, a plain-language `what`/`cost`, and any `refs`
-// (authoritative further reading) for the help modal. The legend, the axis-diff
-// detector, the "how to reach" hint, and the in-app documentation all derive
-// from this one list, so they can never drift apart. Order is most-exotic-first
-// — the priority the detector and the hint resolve ties in. Physical
-// (same-reality) travel is not a transition and is intentionally absent. The
-// `cost` strings mirror the per-step constants in internal/domain/universe/edge.go.
+// TRANSITIONS is the single source of truth for reality transitions: one entry
+// per reality axis, and everything the front end knows about that axis lives in
+// it. Each entry ties a coordinate field (`axis`) to its edge/effect `mode`, a
+// human `label`, the `command` that traverses it, a plain-language `what`/`cost`,
+// and any `refs` (authoritative further reading) for the help modal. It also
+// carries the axis's rules:
+//   base   the value at base reality (level 0); absent for time, which has none
+//   step   the value one forward move away from a given value, for the ghost
+//          moves (observe and time take a typed value, so theirs is a stand-in)
+//   backCommand  the command that steps one level back down a level axis
+//   icon   the glyph on the axis's ghost move
+//   dir    the axis's fixed layout direction (see realityCenter); time has none
+//   badge  the axis's chip in the header, and hud its position there
+// The legend, the axis-diff detector, the "how to reach" hint, the ghost moves,
+// the layout, the header and the in-app documentation all derive from this one
+// list, so they can never drift apart. Order is most-exotic-first — the
+// priority the detector and the hint resolve ties in. Physical (same-reality)
+// travel is not a transition and is intentionally absent. The `cost` strings
+// mirror the per-axis costs in internal/domain/universe (axis.go, edge.go), the
+// Go side's one description per axis.
+const stepLabel = (prefix, base) => (v) => prefix + (axisLevel(v, base) + 1);
+const stepCount = (v) => (Number(v) || 0) + 1;
 export const TRANSITIONS = [
   { mode: "universe",   axis: "Universe",    label: "universe",   command: "universe",  cost: "5,000 / hop",    costValue: 5000,
+    base: "Origin", step: stepLabel("U", "Origin"), backCommand: "universe back", icon: "🌌", dir: [0, 1], badge: "universe", hud: 1,
     what: "A parallel bubble universe with different physical constants (Tegmark Level II).",
     refs: [{ label: "Tegmark multiverse", url: "https://en.wikipedia.org/wiki/Multiverse#Max_Tegmark's_four_levels" }] },
   { mode: "hubble",     axis: "HubbleVolume", label: "Hubble volume", command: "hubble",  cost: "800 / hop",      costValue: 800,
+    base: "Local", step: stepLabel("H", "Local"), backCommand: "hubble back", icon: "⤴", dir: [0.866, 0.5], badge: "Hubble", hud: 2,
     what: "The same place in a distant Hubble volume (Tegmark Level I): a region of our own universe beyond the cosmic horizon, with the same physics but different initial conditions, so its history differs, subtly or catastrophically. In reality it is unreachable; here it is one move." },
   { mode: "quantum",    axis: "Quantum",     label: "quantum",    command: "shift",     cost: "20 / hop",       costValue: 20,
+    base: "Q0", step: stepLabel("Q", "Q0"), backCommand: "shift back", icon: "⟳", dir: [-0.866, 0.5], badge: "quantum", hud: 3,
     what: "A neighbouring quantum branch: almost identical, but something is subtly different (Everett many-worlds).",
     refs: [{ label: "Many-worlds interpretation", url: "https://en.wikipedia.org/wiki/Many-worlds_interpretation" }] },
   { mode: "math",        axis: "Mathematics", label: "mathematical", command: "mathematical", cost: "50,000 / hop",   costValue: 50000,
+    base: "Classical", step: stepLabel("M", "Classical"), backCommand: "mathematical back", icon: "📐", dir: [0.342, 0.940], badge: "math", hud: 0,
     what: "A different mathematical structure — dimensions, logic, or physical law need not match (Tegmark Level IV).",
     refs: [{ label: "Mathematical universe hypothesis", url: "https://en.wikipedia.org/wiki/Mathematical_universe_hypothesis" }] },
   { mode: "simulation", axis: "Simulation",  label: "simulation", command: "simulate",  cost: "10 in · 50 out", costValue: 10,
+    base: 0, step: stepCount, backCommand: "simulate back", icon: "⤵", dir: [0.643, 0.766], badge: "sim", hud: 4,
     what: "A nested simulation whose rules can be rewritten. Entering is cheap; leaving means finding an exit.",
     refs: [{ label: "Simulation hypothesis", url: "https://en.wikipedia.org/wiki/Simulation_hypothesis" }] },
   { mode: "consensus",  axis: "Consensus",   label: "consensus",  command: "drift",     cost: "5 / level",      costValue: 5,
+    base: 0, step: stepCount, backCommand: "align", icon: "🌀", dir: [-0.342, 0.940], badge: "cons", hud: 5,
     what: "A reality that has drifted from shared consensus; its rules may no longer match the world you left.",
     refs: [{ label: "Consensus reality", url: "https://en.wikipedia.org/wiki/Consensus_reality" }] },
   { mode: "observer",   axis: "Observer",    label: "observer",   command: "observe",   cost: "2 / shift",      costValue: 2,
+    base: "Human", step: stepLabel("observer", "Human"), icon: "👁", dir: [-0.643, 0.766], badge: "observer", hud: 6,
     what: "The same reality perceived through another observer (e.g. Bat, Octopus, Machine).",
     refs: [{ label: "Umwelt", url: "https://en.wikipedia.org/wiki/Umwelt" },
            { label: "What Is It Like to Be a Bat?", url: "https://en.wikipedia.org/wiki/What_Is_It_Like_to_Be_a_Bat%3F" }] },
   { mode: "time",       axis: "Time",        label: "time",       command: "time",      cost: "100 / shift",    costValue: 100,
+    icon: "⏱",
     what: "The same reality at another point in time." },
 ];
+
+// DEFAULTS is each named axis's base-reality value (Mathematics: "Classical",
+// …), from TRANSITIONS. The counted axes (simulation, consensus) sit at 0.
+export const DEFAULTS = Object.fromEntries(
+  TRANSITIONS.filter((t) => typeof t.base === "string").map((t) => [t.axis, t.base]),
+);
+
+// HUD_AXES lists the axes shown as header chips, in header order.
+export const HUD_AXES = TRANSITIONS.filter((t) => t.badge).sort((a, b) => a.hud - b.hud);
+
+// axisActive reports whether a session has left base reality on axis t: a
+// counted axis above 0, or a named axis at anything but its base value.
+export function axisActive(t, value) {
+  return typeof t.base === "number" ? value > t.base : value !== t.base;
+}
 
 // TRANSITIONS_BY_COST is the display ordering: the same transitions sorted by
 // ascending cost. The user-facing lists (legend and help modal) read from this
@@ -423,20 +451,11 @@ export function detectTransition(prev, next) {
   return null;
 }
 
-// BACK_COMMAND is the command that steps one level back down each numeric
-// axis; AXIS_BASE is each axis's base value (the level-0 name).
-export const BACK_COMMAND = {
-  universe: "universe back",
-  hubble: "hubble back",
-  quantum: "shift back",
-  math: "mathematical back",
-  simulation: "simulate back",
-  consensus: "align",
-};
-const AXIS_BASE = {
-  Universe: "Origin", HubbleVolume: "Local", Quantum: "Q0", Mathematics: "Classical",
-  Simulation: 0, Consensus: 0,
-};
+// BACK_COMMAND is the command that steps one level back down each level axis
+// (mode → command), from TRANSITIONS.
+export const BACK_COMMAND = Object.fromEntries(
+  TRANSITIONS.filter((t) => t.backCommand).map((t) => [t.mode, t.backCommand]),
+);
 
 // requiredTransition reports which reality transition would move `session`'s
 // reality to match a target `node`'s — the first axis that differs, checked
@@ -454,12 +473,12 @@ export function requiredTransition(session, node) {
     if (want === undefined || want === null || want === "") continue;
     if (String(session[t.axis]) === String(want)) continue;
     if (t.mode === "observer") return { ...t, command: `observe ${want}`, back: false, steps: 1 };
-    if (!(t.axis in AXIS_BASE)) return { ...t, back: false, steps: 1 };
-    const from = axisLevel(session[t.axis], AXIS_BASE[t.axis]);
-    const to = axisLevel(want, AXIS_BASE[t.axis]);
+    if (!t.backCommand) return { ...t, back: false, steps: 1 };
+    const from = axisLevel(session[t.axis], t.base);
+    const to = axisLevel(want, t.base);
     const back = to < from;
     const steps = Math.max(1, Math.abs(to - from));
-    const cmd = back ? BACK_COMMAND[t.mode] : t.command;
+    const cmd = back ? t.backCommand : t.command;
     return { ...t, command: steps > 1 ? `${cmd} ×${steps}` : cmd, back, steps };
   }
   return null;
@@ -491,23 +510,12 @@ export function journeyStep(session, node) {
 // they are flagged needsInput and placed at their axis's first step; time has
 // no layout direction (it never moves a reality's centre), so its ghost sits
 // directly behind the current node one layer down.
-export const MOVE_ICON = {
-  universe: "🌌", hubble: "⤴", quantum: "⟳", math: "📐",
-  simulation: "⤵", consensus: "🌀", observer: "👁", time: "⏱",
-};
-const FORWARD_PREFIX = { Universe: "U", HubbleVolume: "H", Quantum: "Q", Mathematics: "M" };
+export const MOVE_ICON = Object.fromEntries(TRANSITIONS.map((t) => [t.mode, t.icon]));
 export function forwardMoves(node) {
   if (!node) return [];
   return TRANSITIONS.map((t) => {
     const snap = { ...node };
-    const base = AXIS_BASE[t.axis];
-    if (t.axis in FORWARD_PREFIX) {
-      snap[t.axis] = FORWARD_PREFIX[t.axis] + (axisLevel(node[t.axis], base) + 1);
-    } else if (t.axis === "Simulation" || t.axis === "Consensus") {
-      snap[t.axis] = (Number(node[t.axis]) || 0) + 1;
-    } else if (t.axis === "Observer") {
-      snap.Observer = "observer" + (axisLevel(node.Observer, DEFAULTS.Observer) + 1);
-    }
+    if (t.step) snap[t.axis] = t.step(node[t.axis]);
     return {
       mode: t.mode,
       label: t.label,
@@ -670,18 +678,21 @@ export function axisLevel(value, base) {
   return 1 + (hashString(s) % 3);
 }
 
-// Fixed unit direction per reality axis. All point downward (world +y, which is
-// screen-down in every view), spread evenly across a 30°–150° cone so a new
-// reality always appears below its parent yet each axis stays visually distinct.
-export const AXIS_DIR = {
-  hubble:   [0.866, 0.5],    //  30° — down and to the right
-  simulation: [0.643, 0.766],  //  50°
-  math:       [0.342, 0.940],  //  70°
-  universe:   [0, 1],          //  90° — straight down
-  consensus:  [-0.342, 0.940], // 110°
-  observer:   [-0.643, 0.766], // 130°
-  quantum:    [-0.866, 0.5],   // 150° — down and to the left
-};
+// AXIS_DIR is each reality axis's fixed unit layout direction (mode → [dx, dy]),
+// from TRANSITIONS. All point downward (world +y, which is screen-down in every
+// view), spread evenly across a 30°–150° cone so a new reality always appears
+// below its parent yet each axis stays visually distinct: Hubble volume at 30°
+// (down and to the right), then simulation, math, universe (straight down),
+// consensus, observer, and quantum at 150° (down and to the left). Time has no
+// direction: it never moves a reality's centre. The axes are listed in that
+// angle order.
+export const AXIS_DIR = Object.fromEntries(
+  TRANSITIONS.filter((t) => t.dir)
+    .sort((a, b) => Math.atan2(a.dir[1], a.dir[0]) - Math.atan2(b.dir[1], b.dir[0]))
+    .map((t) => [t.mode, t.dir]),
+);
+// AXIS_FIELD maps each laid-out axis's mode to its TRANSITIONS entry.
+const AXIS_FIELD = Object.fromEntries(TRANSITIONS.map((t) => [t.mode, t]));
 // REALITY_SPREAD sets the distance between adjacent reality group centres (each
 // reality-transition edge spans one such step), so it is kept small to keep
 // those edges short. Its floor is set by the ring on the shallowest downward
@@ -707,20 +718,13 @@ export const CHAIN_FAN = 40;
 // realityCenter sums each axis's direction × its level × REALITY_SPREAD, giving
 // the x/y anchor for a node's whole reality. Base reality resolves to {0,0}.
 export function realityCenter(node) {
-  const levels = {
-    hubble: axisLevel(node.HubbleVolume, DEFAULTS.HubbleVolume),
-    quantum: axisLevel(node.Quantum, DEFAULTS.Quantum),
-    universe: axisLevel(node.Universe, DEFAULTS.Universe),
-    math: axisLevel(node.Mathematics, DEFAULTS.Mathematics),
-    simulation: axisLevel(node.Simulation, 0),
-    consensus: axisLevel(node.Consensus, 0),
-    observer: axisLevel(node.Observer, DEFAULTS.Observer),
-  };
   let x = 0, y = 0;
-  for (const axis in AXIS_DIR) {
-    const [dx, dy] = AXIS_DIR[axis];
-    x += dx * levels[axis] * REALITY_SPREAD;
-    y += dy * levels[axis] * REALITY_SPREAD;
+  for (const mode in AXIS_DIR) {
+    const t = AXIS_FIELD[mode];
+    const level = axisLevel(node[t.axis], t.base);
+    const [dx, dy] = AXIS_DIR[mode];
+    x += dx * level * REALITY_SPREAD;
+    y += dy * level * REALITY_SPREAD;
   }
   return { x, y };
 }
