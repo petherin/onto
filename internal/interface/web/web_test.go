@@ -233,8 +233,8 @@ func TestGraphSnapshot_Reachability(t *testing.T) {
 
 // TestState_JSONKeysMatchFrontend locks the JSON contract the browser relies on.
 // The snapshot structs carry no json tags, so Go emits the exported field names
-// verbatim; app.js reads exactly these keys, so if a tag is ever added this test
-// fails before the UI silently breaks. Decoding into maps asserts the keys, not
+// verbatim; the front-end reads exactly these keys, so if a tag is ever added this
+// test fails before the UI silently breaks. Decoding into maps asserts the keys, not
 // just that the typed structs happen to round-trip.
 func TestState_JSONKeysMatchFrontend(t *testing.T) {
 	s := newTestServer(t)
@@ -269,7 +269,7 @@ func TestState_JSONKeysMatchFrontend(t *testing.T) {
 }
 
 // TestState_GameFieldsSerialized covers the game HUD contract: with energy and
-// target in force, /api/state must expose every game field app.js reads
+// target in force, /api/state must expose every game field the front-end reads
 // (renderGame), and those fields must track win progression — energy draws
 // down as moves are spent, the objective flips to reached at the target, and to
 // won once home again. A non-game server omits the game state, so only a
