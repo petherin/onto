@@ -6,14 +6,20 @@
 # data volume; later runs just deploy.
 #
 # Needs two repository secrets:
-#   FLY_API_TOKEN       a Fly.io organisation token, so it can create the app and
-#                       volume as well as deploy. Until it exists the job is
-#                       skipped with a note rather than failing.
+#   FLY_API_TOKEN       a Fly.io token. The first deploy needs an organisation
+#                       token (to create the app); after that, a deploy token
+#                       scoped to the app is enough and safer. Until it exists
+#                       the job is skipped with a note rather than failing.
 #   ONTO_WEB_PASSWORD   the password the site asks for. Each deploy copies it
 #                       to the Fly secret of the same name; without it the
 #                       deploy fails, because the server won't start unprotected.
 # If your Fly account has more than one organisation, also set the repository
 # variable FLY_ORG to the organisation's slug.
+#
+# Hardening: only main is ever deployed (a manual run on another branch is
+# refused); each secret is given only to the steps that use it, never the whole
+# job; actions are pinned to full commit SHAs (tag in the comment, updated by
+# Dependabot) and flyctl to a fixed version; the checkout keeps no credentials.
 name: Deploy to Fly.io
 
 on:
@@ -43,6 +49,13 @@ jobs:
     outputs:
       ready: ${{ steps.token.outputs.ready }}
     steps:
+      # "Run workflow" lets you pick any branch; only main may be deployed, so
+      # an untested branch can't reach the live site by mistake.
+      - name: Only deploy main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error title=Only main is deployed::Run this workflow on the main branch (it was run on ${GITHUB_REF_NAME})."
+          exit 1
       - id: token
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
@@ -59,24 +72,25 @@ jobs:
     needs: check
     if: needs.check.outputs.ready == 'true'
     runs-on: ubuntu-latest
-    env:
-      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-      FLY_ORG: ${{ vars.FLY_ORG }}
-      ONTO_WEB_PASSWORD: ${{ secrets.ONTO_WEB_PASSWORD }}
     steps:
       - name: Check the site password is set
+        env:
+          ONTO_WEB_PASSWORD: ${{ secrets.ONTO_WEB_PASSWORD }}
         run: |
           if [ -z "$ONTO_WEB_PASSWORD" ]; then
             echo "::error title=ONTO_WEB_PASSWORD secret missing::Add the repository secret ONTO_WEB_PASSWORD (Settings → Secrets and variables → Actions): the password the site will ask for. The server refuses to start without one."
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # After CI, deploy exactly the commit CI tested.
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+          persist-credentials: false
 
-      - uses: superfly/flyctl-actions/setup-flyctl@master
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+        with:
+          version: 0.5.5
 
       - name: Read app name and region from fly.toml
         run: |
@@ -90,8 +104,13 @@ jobs:
           echo "App: $app  Region: $region"
 
       - name: Create the app if it doesn't exist yet
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_ORG: ${{ vars.FLY_ORG }}
         run: |
-          if flyctl apps list --json | jq -e --arg a "$APP" 'any(.[]; .Name == $a or .ID == $a)' >/dev/null; then
+          # Ask about this one app rather than listing the organisation's apps,
+          # so an app-scoped deploy token (which can't list them) works too.
+          if flyctl status --app "$APP" >/dev/null 2>&1; then
             echo "App $APP already exists."
           else
             echo "Creating app $APP…"
@@ -102,6 +121,8 @@ jobs:
           fi
 
       - name: Create the data volume if it doesn't exist yet
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           if flyctl volumes list --app "$APP" --json | jq -e 'any(.[]; (.name // .Name) == "onto_data")' >/dev/null; then
             echo "Volume onto_data already exists."
@@ -113,11 +134,16 @@ jobs:
       # Piped in (not passed as an argument) so the value never appears in a
       # process list or log. --stage applies it with the deploy below.
       - name: Set the site password
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          ONTO_WEB_PASSWORD: ${{ secrets.ONTO_WEB_PASSWORD }}
         run: printf 'ONTO_WEB_PASSWORD=%s\n' "$ONTO_WEB_PASSWORD" | flyctl secrets import --app "$APP" --stage
 
       # One machine only: the server holds a single game in memory, and the
       # volume can attach to just one machine.
       - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: flyctl deploy --remote-only --ha=false
 
       - name: Summary

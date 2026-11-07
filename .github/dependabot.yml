@@ -1,0 +1,12 @@
+# Keeps the pinned GitHub Actions (full commit SHAs in .github/workflows/)
+# up to date: Dependabot opens a PR when a new version is released, and CI
+# runs on it like any other PR.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
