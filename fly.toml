@@ -26,6 +26,10 @@ kill_timeout = "10s"
 [env]
   ONTO_WEB_ADDR = ":8090"
   ONTO_DATA_FILE = "/data/locations.json"
+  # The site is password-protected: the server refuses to start unless the Fly
+  # secret ONTO_WEB_PASSWORD is set (the deploy workflow sets it from the
+  # GitHub secret of the same name; or run `fly secrets set ONTO_WEB_PASSWORD=...`).
+  ONTO_REQUIRE_PASSWORD = "1"
   # Game settings (see the environment table in README.md) can go here too,
   # e.g. ONTO_GAME = "0" to turn game mode off.
 
@@ -46,7 +50,7 @@ kill_timeout = "10s"
     grace_period = "10s"
     interval = "30s"
     method = "GET"
-    path = "/api/state"
+    path = "/healthz"
     timeout = "5s"
 
 [[vm]]

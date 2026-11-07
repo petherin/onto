@@ -5,11 +5,15 @@
 # ships. The first run also creates the Fly app named in fly.toml and its 1 GB
 # data volume; later runs just deploy.
 #
-# Needs the repository secret FLY_API_TOKEN: a Fly.io organisation token, so it
-# can create the app and volume as well as deploy. Until that secret exists the
-# job is skipped with a note rather than failing. If your Fly account has more
-# than one organisation, also set the repository variable FLY_ORG to the
-# organisation's slug.
+# Needs two repository secrets:
+#   FLY_API_TOKEN       a Fly.io organisation token, so it can create the app and
+#                       volume as well as deploy. Until it exists the job is
+#                       skipped with a note rather than failing.
+#   ONTO_WEB_PASSWORD   the password the site asks for. Each deploy copies it
+#                       to the Fly secret of the same name; without it the
+#                       deploy fails, because the server won't start unprotected.
+# If your Fly account has more than one organisation, also set the repository
+# variable FLY_ORG to the organisation's slug.
 name: Deploy to Fly.io
 
 on:
@@ -58,7 +62,15 @@ jobs:
     env:
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       FLY_ORG: ${{ vars.FLY_ORG }}
+      ONTO_WEB_PASSWORD: ${{ secrets.ONTO_WEB_PASSWORD }}
     steps:
+      - name: Check the site password is set
+        run: |
+          if [ -z "$ONTO_WEB_PASSWORD" ]; then
+            echo "::error title=ONTO_WEB_PASSWORD secret missing::Add the repository secret ONTO_WEB_PASSWORD (Settings → Secrets and variables → Actions): the password the site will ask for. The server refuses to start without one."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           # After CI, deploy exactly the commit CI tested.
@@ -97,6 +109,11 @@ jobs:
             echo "Creating 1 GB volume onto_data in $REGION…"
             flyctl volumes create onto_data --app "$APP" --region "$REGION" --size 1 --yes
           fi
+
+      # Piped in (not passed as an argument) so the value never appears in a
+      # process list or log. --stage applies it with the deploy below.
+      - name: Set the site password
+        run: printf 'ONTO_WEB_PASSWORD=%s\n' "$ONTO_WEB_PASSWORD" | flyctl secrets import --app "$APP" --stage
 
       # One machine only: the server holds a single game in memory, and the
       # volume can attach to just one machine.

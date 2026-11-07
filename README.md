@@ -155,6 +155,8 @@ Environment variables can be set in `.env` (copy `.env.example` to get started) 
 | `ONTO_DATA_FILE` | `data/locations.json` | Path to the universe JSON file |
 | `ONTO_START_LOCATION` | `home` | Location ID the app starts at |
 | `ONTO_WEB_ADDR` | `:8090` | Listen address for the browser Reality Map (`make web`) |
+| `ONTO_WEB_PASSWORD` | unset | Password the browser version asks for (any username). Unset means open, which is fine for local play |
+| `ONTO_REQUIRE_PASSWORD` | unset | When on (`fly.toml` sets it), the browser version refuses to start without `ONTO_WEB_PASSWORD` |
 | `ONTO_GAME` | `1` (on) | [Game mode](#game-mode) toggle; set to `0`/`false`/`off` to disable energy and objective |
 | `ONTO_ENERGY_MAX` | `1000` | Energy pool cap when game mode is on; a positive value overrides the default (`ONTO_BUDGET` is a legacy fallback) |
 | `ONTO_REGEN` | `5` | Flat energy refund per successful move when game mode is on |
@@ -612,11 +614,18 @@ locally, only the *map* is saved: a restarted server puts you back home with
 full energy and a fresh quest. If that matters, set `min_machines_running = 1`
 in `fly.toml` so the machine never stops (it then runs, and bills, all the time).
 
+**Password.** The deployed site asks for a password (your browser's own
+sign-in box; type anything as the username). It is the Fly secret
+`ONTO_WEB_PASSWORD`, and `fly.toml` sets `ONTO_REQUIRE_PASSWORD`, so the server
+refuses to start without one: the site can't go live open by accident. Only
+`/healthz` (used by Fly's health check) answers without it. Use a long,
+random password; there is no lockout after wrong guesses.
+
 **One machine, one game.** The server holds a single game in memory, shared by
-everyone who opens the URL, and anyone can press *reset map*. Keep it to one
-machine (`fly deploy --ha=false`, which `make deploy` uses); a second machine
-would be a second, separate game, and the volume can only attach to one machine
-anyway. Sharing the URL publicly would need per-player sessions first.
+everyone who has the password, and any of them can press *reset map*. Keep it
+to one machine (`fly deploy --ha=false`, which `make deploy` uses); a second
+machine would be a second, separate game, and the volume can only attach to one
+machine anyway. Opening it to the public would need per-player sessions first.
 
 ### First deploy
 
@@ -631,20 +640,26 @@ its 1 GB data volume on its first run if they don't exist, then deploys.
 1. In the Fly.io dashboard, create an **organisation** access token (it must be
    an org token so it can create the app and volume, not only deploy).
 2. On GitHub: repo → Settings → Secrets and variables → Actions → *New
-   repository secret*, named `FLY_API_TOKEN`, holding that token. If your Fly
-   account has more than one organisation, also add a repository *variable*
-   `FLY_ORG` set to the organisation's slug.
+   repository secret*, twice:
+   - `FLY_API_TOKEN`, holding that token;
+   - `ONTO_WEB_PASSWORD`, holding the password the site should ask for. Each
+     deploy copies it to Fly; to change it, update this secret and redeploy.
+
+   If your Fly account has more than one organisation, also add a repository
+   *variable* `FLY_ORG` set to the organisation's slug.
 3. Actions tab → *Deploy to Fly.io* → *Run workflow*. When it finishes, its
    summary links to `https://<app>.fly.dev`.
 
 After that, every push to `main` deploys automatically once CI passes. Without
-the secret, the workflow skips itself with a note instead of failing.
+`FLY_API_TOKEN` the workflow skips itself with a note; without
+`ONTO_WEB_PASSWORD` it fails before deploying.
 
 **From a terminal.** Requires [flyctl](https://fly.io/docs/flyctl/install/):
 
 ```bash
 fly auth login
 make fly-setup   # once: creates the app and its 1 GB data volume
+fly secrets set ONTO_WEB_PASSWORD='<a long password>'   # once (and to change it)
 make deploy      # builds the image on Fly's builders and starts it
 ```
 

@@ -7,8 +7,11 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -42,6 +45,11 @@ type Server struct {
 	// awaitingHomeConfirm mirrors the CLI two-step 'home' flow: GoHome
 	// shows the plan, and the next 'y' confirms via GoHomeConfirm.
 	awaitingHomeConfirm bool
+
+	// password, when set, is required (HTTP Basic auth, any username) for
+	// everything except /healthz. Empty means the server is open, as for
+	// local play with make web.
+	password string
 }
 
 // stateDTO is the JSON payload returned to the browser after every request.
@@ -78,7 +86,52 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", http.FileServer(http.FS(sub)))
 	mux.Handle("/api/", api)
-	return mux
+	// healthz is always open, so a host's health check works without the
+	// password; it reveals nothing about the game.
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	if s.password == "" {
+		return mux
+	}
+	return s.requirePassword(mux)
+}
+
+// requirePassword wraps next in HTTP Basic auth. The browser shows its own
+// sign-in box and then sends the password with every request, including the
+// page's own API calls, so the front end needs no changes. Any username is
+// accepted; only the password is checked, in constant time (both sides are
+// hashed first so their lengths don't leak either). /healthz stays open.
+func (s *Server) requirePassword(next http.Handler) http.Handler {
+	want := sha256.Sum256([]byte(s.password))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		_, pw, ok := r.BasicAuth()
+		got := sha256.Sum256([]byte(pw))
+		if ok && subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("WWW-Authenticate", `Basic realm="Onto", charset="UTF-8"`)
+		http.Error(w, "Password required.", http.StatusUnauthorized)
+	})
+}
+
+// passwordFromEnv reads the server password from ONTO_WEB_PASSWORD. When
+// ONTO_REQUIRE_PASSWORD is on (fly.toml sets it), a missing password is an
+// error, so a public deployment can never start without one by accident.
+func passwordFromEnv() (string, error) {
+	pw := os.Getenv("ONTO_WEB_PASSWORD")
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("ONTO_REQUIRE_PASSWORD"))) {
+	case "1", "true", "yes", "on":
+		if pw == "" {
+			return "", errors.New("ONTO_REQUIRE_PASSWORD is set but ONTO_WEB_PASSWORD is empty: refusing to start without a password")
+		}
+	}
+	return pw, nil
 }
 
 // shutdownGrace bounds how long a shutdown waits for in-flight requests before
@@ -92,14 +145,23 @@ const shutdownGrace = 3 * time.Second
 // saves any unsaved progress, so an idle machine being stopped never loses the
 // game.
 func Run(app *facade.App, addr string) error {
+	pw, err := passwordFromEnv()
+	if err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
+	s := NewServer(app)
+	s.password = pw
+	if pw != "" {
+		log.Print("Password protection is on (ONTO_WEB_PASSWORD)")
+	}
 	log.Printf("Onto web running at %s", browsableURL(addr))
-	return serve(ctx, NewServer(app), ln)
+	return serve(ctx, s, ln)
 }
 
 // serve runs s on ln until ctx is cancelled, then shuts down gracefully and

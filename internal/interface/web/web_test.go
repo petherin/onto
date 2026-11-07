@@ -360,3 +360,70 @@ func TestServe_SavesOnShutdown(t *testing.T) {
 	assert.Contains(t, string(data), "Q1", "the shifted-to branch was saved")
 	assert.False(t, s.app.IsDirty())
 }
+
+// TestPassword_ProtectsEverythingButHealthz: with a password set, the page and
+// the API need it (any username), a wrong or missing one gets 401 with a
+// sign-in challenge, and /healthz stays open for the host's health check.
+func TestPassword_ProtectsEverythingButHealthz(t *testing.T) {
+	s := newTestServer(t)
+	s.password = "correct horse"
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+
+	get := func(path, user, pw string) *http.Response {
+		req, err := http.NewRequest(http.MethodGet, srv.URL+path, nil)
+		require.NoError(t, err)
+		if user != "" || pw != "" {
+			req.SetBasicAuth(user, pw)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp
+	}
+
+	for _, path := range []string{"/", "/api/state"} {
+		resp := get(path, "", "")
+		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode, path)
+		assert.Contains(t, resp.Header.Get("WWW-Authenticate"), "Basic", path)
+		assert.Equal(t, http.StatusUnauthorized, get(path, "me", "wrong").StatusCode, path)
+		assert.Equal(t, http.StatusOK, get(path, "anyone", "correct horse").StatusCode, path)
+	}
+	assert.Equal(t, http.StatusOK, get("/healthz", "", "").StatusCode)
+
+	// A POST without the password can't change the game.
+	resp, err := http.Post(srv.URL+"/api/execute", "application/json", strings.NewReader(`{"command":"shift"}`))
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	assert.False(t, s.app.IsDirty(), "the rejected request did nothing")
+}
+
+// TestPassword_OpenWhenUnset: with no password (local play) everything is open.
+func TestPassword_OpenWhenUnset(t *testing.T) {
+	srv := httptest.NewServer(newTestServer(t).Handler())
+	defer srv.Close()
+	resp, err := http.Get(srv.URL + "/api/state")
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+// TestPasswordFromEnv: ONTO_REQUIRE_PASSWORD (set in fly.toml) refuses to run
+// without a password, so a deployment can't go live open by accident.
+func TestPasswordFromEnv(t *testing.T) {
+	t.Setenv("ONTO_WEB_PASSWORD", "")
+	t.Setenv("ONTO_REQUIRE_PASSWORD", "")
+	pw, err := passwordFromEnv()
+	require.NoError(t, err)
+	assert.Empty(t, pw, "open by default for local play")
+
+	t.Setenv("ONTO_REQUIRE_PASSWORD", "1")
+	_, err = passwordFromEnv()
+	assert.Error(t, err, "required but missing")
+
+	t.Setenv("ONTO_WEB_PASSWORD", "s3cret")
+	pw, err = passwordFromEnv()
+	require.NoError(t, err)
+	assert.Equal(t, "s3cret", pw)
+}
