@@ -87,18 +87,18 @@ func TestTransitionTo_RecordsQuantumShiftInHistory(t *testing.T) {
 	assert.Contains(t, e.History(), "home -> home-q1 (quantum shift)")
 }
 
-func TestTransitionTo_RecordsTimelineShiftInHistory(t *testing.T) {
+func TestTransitionTo_RecordsHubbleVolumeShiftInHistory(t *testing.T) {
 	e := exploration.NewEntity("home", defaultCoord())
 	t1Coord := defaultCoord()
-	t1Coord.Timeline = "T1"
-	loc := universe.LocationEntity{ID: "home-t1", Coordinate: t1Coord}
+	t1Coord.HubbleVolume = "H1"
+	loc := universe.LocationEntity{ID: "home-h1", Coordinate: t1Coord}
 
-	e.TransitionTo(loc, 800.0, universe.TimelineShift, false)
+	e.TransitionTo(loc, 800.0, universe.HubbleShift, false)
 
-	assert.Equal(t, "home-t1", e.Location())
-	assert.Equal(t, "T1", e.Coordinate().Timeline)
+	assert.Equal(t, "home-h1", e.Location())
+	assert.Equal(t, "H1", e.Coordinate().HubbleVolume)
 	assert.Equal(t, 800.0, e.CumulativeCost())
-	assert.Contains(t, e.History(), "home -> home-t1 (timeline shift)")
+	assert.Contains(t, e.History(), "home -> home-h1 (Hubble volume shift)")
 }
 
 func TestQuantumLevelAndNextID(t *testing.T) {
@@ -124,25 +124,25 @@ func TestQuantumLevelAndNextID(t *testing.T) {
 	}
 }
 
-func TestTimelineLevelAndNextID(t *testing.T) {
+func TestHubbleVolumeLevelAndNextID(t *testing.T) {
 	tests := []struct {
 		name       string
 		locationID string
-		timeline   string
+		hubble     string
 		wantLevel  int
 		wantNextID string
 	}{
-		{"Prime", "home", "Prime", 0, "home-t1"},
-		{"T1", "home-t1", "T1", 1, "home-t2"},
-		{"T2", "home-t2", "T2", 2, "home-t3"},
+		{"Local", "home", "Local", 0, "home-h1"},
+		{"H1", "home-h1", "H1", 1, "home-h2"},
+		{"H2", "home-h2", "H2", 2, "home-h3"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			coord := defaultCoord()
-			coord.Timeline = tc.timeline
+			coord.HubbleVolume = tc.hubble
 			e := exploration.NewEntity(tc.locationID, coord)
-			assert.Equal(t, tc.wantLevel, e.TimelineLevel())
-			assert.Equal(t, tc.wantNextID, e.NextTimelineID())
+			assert.Equal(t, tc.wantLevel, e.HubbleVolumeLevel())
+			assert.Equal(t, tc.wantNextID, e.NextHubbleVolumeID())
 		})
 	}
 }

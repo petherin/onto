@@ -12,44 +12,44 @@ import (
 // local (Location, Observer). Zero values are valid — a CoordinateVO with only
 // Planet and City set still describes a meaningful position within a physical world.
 type CoordinateVO struct {
-	Meta        string
-	Mathematics string
-	Universe    string
-	Timeline    string
-	Quantum     string
-	Simulation  int
-	Consensus   int
-	Galaxy      string
-	System      string
-	Planet      string
-	Country     string
-	Region      string
-	City        string
-	Location    string
-	Observer    string
-	Time        time.Time
+	Meta         string
+	Mathematics  string
+	Universe     string
+	HubbleVolume string
+	Quantum      string
+	Simulation   int
+	Consensus    int
+	Galaxy       string
+	System       string
+	Planet       string
+	Country      string
+	Region       string
+	City         string
+	Location     string
+	Observer     string
+	Time         time.Time
 }
 
 // DefaultCoordinateVO returns the default starting CoordinateVO: Earth, United
-// Kingdom, Yorkshire, Leeds, Home, Observer: Human, Prime timeline, Q0 quantum level,
+// Kingdom, Yorkshire, Leeds, Home, Observer: Human, our Local Hubble volume, Q0 quantum level,
 // consensus reality (0).
 func DefaultCoordinateVO() CoordinateVO {
 	return CoordinateVO{
-		Meta:        "Origin",
-		Mathematics: "Classical",
-		Universe:    "Origin",
-		Timeline:    "Prime",
-		Quantum:     "Q0",
-		Simulation:  0,
-		Consensus:   0,
-		Galaxy:      "Milky Way",
-		System:      "Solar System",
-		Planet:      "Earth",
-		Country:     "United Kingdom",
-		Region:      "Yorkshire",
-		City:        "Leeds",
-		Location:    "Home",
-		Observer:    "Human",
+		Meta:         "Origin",
+		Mathematics:  "Classical",
+		Universe:     "Origin",
+		HubbleVolume: "Local",
+		Quantum:      "Q0",
+		Simulation:   0,
+		Consensus:    0,
+		Galaxy:       "Milky Way",
+		System:       "Solar System",
+		Planet:       "Earth",
+		Country:      "United Kingdom",
+		Region:       "Yorkshire",
+		City:         "Leeds",
+		Location:     "Home",
+		Observer:     "Human",
 	}
 }
 
@@ -63,13 +63,30 @@ func (c CoordinateVO) QuantumLevel() int {
 	return 0
 }
 
-// TimelineLevel returns the numeric timeline level ("Prime" → 0, "T1" → 1, "T2" → 2, …).
-func (c CoordinateVO) TimelineLevel() int {
-	if c.Timeline == "Prime" || c.Timeline == "" {
+// LegacyHubbleVolume maps a Hubble-volume value written before this axis was
+// renamed from "timeline" — "Prime" for our own, "T1", "T2", … for the others —
+// to its current form ("Local", "H1", "H2", …). Current values pass through
+// unchanged, so it is safe to apply to anything read from a save file, a quest
+// address or other configuration.
+func LegacyHubbleVolume(v string) string {
+	if v == "Prime" {
+		return "Local"
+	}
+	if len(v) > 1 && v[0] == 'T' {
+		if _, err := strconv.Atoi(v[1:]); err == nil {
+			return "H" + v[1:]
+		}
+	}
+	return v
+}
+
+// HubbleVolumeLevel returns the numeric Hubble-volume level ("Local" → 0, "H1" → 1, "H2" → 2, …).
+func (c CoordinateVO) HubbleVolumeLevel() int {
+	if c.HubbleVolume == "Local" || c.HubbleVolume == "" {
 		return 0
 	}
-	if len(c.Timeline) > 1 && c.Timeline[0] == 'T' {
-		if n, err := strconv.Atoi(c.Timeline[1:]); err == nil {
+	if len(c.HubbleVolume) > 1 && c.HubbleVolume[0] == 'H' {
+		if n, err := strconv.Atoi(c.HubbleVolume[1:]); err == nil {
 			return n
 		}
 	}
@@ -106,13 +123,13 @@ func (c CoordinateVO) MathematicsLevel() int {
 
 // NestingDepth reports how many reality transitions separate this coordinate
 // from base reality: the sum of every axis's nesting level. It counts the
-// numeric axes (universe, timeline, quantum, mathematics, simulation, and
+// numeric axes (universe, Hubble volume, quantum, mathematics, simulation, and
 // consensus) plus one each for a non-default observer and a set (non-zero)
 // time. The default coordinate — base reality — has depth 0. It gives GUIs a
 // single measure of "how deep" a location sits so they can lay nested realities
 // out by depth rather than scattering them.
 func (c CoordinateVO) NestingDepth() int {
-	depth := c.UniverseLevel() + c.TimelineLevel() + c.QuantumLevel() +
+	depth := c.UniverseLevel() + c.HubbleVolumeLevel() + c.QuantumLevel() +
 		c.MathematicsLevel() + c.Simulation + c.Consensus
 	if c.Observer != "" && c.Observer != DefaultCoordinateVO().Observer {
 		depth++
@@ -129,7 +146,7 @@ func (c CoordinateVO) SamePhysicalReality(other CoordinateVO) bool {
 	return c.Meta == other.Meta &&
 		c.Mathematics == other.Mathematics &&
 		c.Universe == other.Universe &&
-		c.Timeline == other.Timeline &&
+		c.HubbleVolume == other.HubbleVolume &&
 		c.Quantum == other.Quantum &&
 		c.Simulation == other.Simulation &&
 		c.Consensus == other.Consensus &&
@@ -146,7 +163,7 @@ func (c CoordinateVO) SamePhysicalReality(other CoordinateVO) bool {
 //
 // Format:
 //
-//	onto://<math>/<universe>/<timeline>/<quantum>/<galaxy>/<system>/<planet>/<country>/<region>/<city>/<location>/sim:<n>/cons:<n>@<observer>+<time>
+//	onto://<math>/<universe>/<hubble-volume>/<quantum>/<galaxy>/<system>/<planet>/<country>/<region>/<city>/<location>/sim:<n>/cons:<n>@<observer>+<time>
 //
 // The default Meta ("Origin") is never rendered: with a non-default Meta the
 // first segment is "<meta>.<math>", otherwise it is just "<math>".
@@ -160,7 +177,7 @@ func (c CoordinateVO) OntoAddress() string {
 	}
 	fmt.Fprintf(&b, "onto://%s/%s/%s/%s/%s/%s/%s/%s/%s/%s/%s",
 		first,
-		segEncode(c.Universe), segEncode(c.Timeline), segEncode(c.Quantum),
+		segEncode(c.Universe), segEncode(c.HubbleVolume), segEncode(c.Quantum),
 		segEncode(c.Galaxy), segEncode(c.System), segEncode(c.Planet),
 		segEncode(c.Country), segEncode(c.Region), segEncode(c.City), segEncode(c.Location),
 	)
@@ -178,7 +195,7 @@ func (c CoordinateVO) OntoAddress() string {
 }
 
 // ShortOntoAddress returns a compact Onto Address that omits axes whose value
-// matches the default (Origin, Classical, Prime, Q0, Human, Milky Way, etc.)
+// matches the default (Origin, Classical, Local, Q0, Human, Milky Way, etc.)
 // or is empty. Useful for prompts and route summaries where brevity matters.
 func (c CoordinateVO) ShortOntoAddress() string {
 	d := DefaultCoordinateVO()
@@ -197,8 +214,8 @@ func (c CoordinateVO) ShortOntoAddress() string {
 	if c.Universe != "" && c.Universe != d.Universe {
 		parts = append(parts, segEncode(c.Universe))
 	}
-	if c.Timeline != "" && c.Timeline != d.Timeline {
-		parts = append(parts, segEncode(c.Timeline))
+	if c.HubbleVolume != "" && c.HubbleVolume != d.HubbleVolume {
+		parts = append(parts, segEncode(c.HubbleVolume))
 	}
 	if c.Quantum != "" && c.Quantum != d.Quantum {
 		parts = append(parts, segEncode(c.Quantum))
@@ -273,14 +290,19 @@ func ParseOntoAddress(addr string) (CoordinateVO, error) {
 	// non-default Meta, plain "<math>" otherwise (including the legacy
 	// "Origin.<math>" form, which still parses with Meta "Origin").
 	if len(segments) >= 11 {
-		return parseFullOntoAddress(c, segments), nil
+		c = parseFullOntoAddress(c, segments)
+	} else {
+		c = parseShortOntoAddress(c, segments)
 	}
-	return parseShortOntoAddress(c, segments), nil
+	// Addresses saved or configured before the timeline → Hubble volume rename
+	// (e.g. ONTO_QUEST) still name the old values.
+	c.HubbleVolume = LegacyHubbleVolume(c.HubbleVolume)
+	return c, nil
 }
 
 // parseFullOntoAddress populates c from a full canonical address' segments,
 // whose positions are fixed: [0] math (or legacy meta.math), [1] universe,
-// [2] timeline, [3] quantum, [4..10] galaxy…location, and [11+] the sim:n /
+// [2] Hubble volume, [3] quantum, [4..10] galaxy…location, and [11+] the sim:n /
 // cons:n suffixes. A bare first segment implies the default Meta.
 func parseFullOntoAddress(c CoordinateVO, segments []string) CoordinateVO {
 	if dot := strings.SplitN(segments[0], ".", 2); len(dot) == 2 {
@@ -291,7 +313,7 @@ func parseFullOntoAddress(c CoordinateVO, segments []string) CoordinateVO {
 		c.Mathematics = segDecode(segments[0])
 	}
 	c.Universe = segDecode(segments[1])
-	c.Timeline = segDecode(segments[2])
+	c.HubbleVolume = segDecode(segments[2])
 	c.Quantum = segDecode(segments[3])
 	c.Galaxy = segDecode(segments[4])
 	c.System = segDecode(segments[5])
@@ -358,8 +380,8 @@ func assignFirstEmptySpatialField(c CoordinateVO, val string) CoordinateVO {
 	switch {
 	case c.Universe == "":
 		c.Universe = val
-	case c.Timeline == "":
-		c.Timeline = val
+	case c.HubbleVolume == "":
+		c.HubbleVolume = val
 	case c.Quantum == "":
 		c.Quantum = val
 	case c.Galaxy == "":

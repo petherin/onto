@@ -346,7 +346,7 @@ func TestEscapeProbability_ScalesWithCost(t *testing.T) {
 	// Probability rises monotonically across the transition cost ladder.
 	ladder := []float64{
 		universe.ObserverShiftCost, universe.ConsensusShiftCost, universe.SimulationEntryCost,
-		universe.QuantumShiftCost, universe.TimeShiftCost, universe.TimelineShiftCost,
+		universe.QuantumShiftCost, universe.TimeShiftCost, universe.HubbleShiftCost,
 		universe.UniverseShiftCost, universe.MathematicalShiftCost,
 	}
 	for i := 1; i < len(ladder); i++ {

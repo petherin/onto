@@ -110,7 +110,7 @@ func TestIsPhysical(t *testing.T) {
 		{universe.Orbit, true},
 		{universe.Warp, true},
 		{universe.QuantumShift, false},
-		{universe.TimelineShift, false},
+		{universe.HubbleShift, false},
 		{universe.UniverseShift, false},
 		{universe.SimulationEntry, false},
 		{universe.ObserverShift, false},
@@ -151,7 +151,7 @@ func TestFindInReality(t *testing.T) {
 
 	// No copy of "park" exists in an unrelated reality.
 	other := base
-	other.Timeline = "T1"
+	other.HubbleVolume = "H1"
 	_, ok = u.FindInReality(other, "park")
 	assert.False(t, ok)
 }

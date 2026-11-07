@@ -139,7 +139,7 @@ func (u *Aggregate) AllLocationIDs() []string {
 // FindInReality resolves a location by name or ID within a specific reality,
 // i.e. among the copies of the world that share coord's non-physical axes. A
 // plain place name ("park") therefore resolves to the copy that sits in the
-// caller's current reality (e.g. "park-m1-u1-t1-c1"), not the base-reality
+// caller's current reality (e.g. "park-m1-u1-h1-c1"), not the base-reality
 // original. An exact same-reality ID match wins first; otherwise the physical
 // Location field is matched. Returns false when no same-reality match exists.
 func (u *Aggregate) FindInReality(coord CoordinateVO, name string) (LocationEntity, bool) {

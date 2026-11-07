@@ -26,15 +26,15 @@ func TestBranchName(t *testing.T) {
 	}{
 		{"base place stays bare", "Station", universe.DefaultCoordinateVO(), "Station"},
 		{"adds the shell for a new axis", "Station", coordWith(func(c *universe.CoordinateVO) { c.Quantum = "Q1" }), "Station (Q1)"},
-		{"replaces a moved axis in place", "Station (Q1) (T1)", coordWith(func(c *universe.CoordinateVO) { c.Quantum = "Q2"; c.Timeline = "T1" }), "Station (T1) (Q2)"},
-		{"drops a shell stepped back to base, even mid-name", "Station (Q1) (T1) (consensus 1)", coordWith(func(c *universe.CoordinateVO) { c.Timeline = "T1"; c.Consensus = 1 }), "Station (T1) (consensus 1)"},
-		{"drops a stale consensus shell", "Station (Q1) (T1) (consensus 1) (observer Bat)", coordWith(func(c *universe.CoordinateVO) { c.Timeline = "T1"; c.Observer = "Bat" }), "Station (T1) (observer Bat)"},
-		{"never shows two universes", "Home (U1) (T1) (M1) (U2) (Q1)", coordWith(func(c *universe.CoordinateVO) {
+		{"replaces a moved axis in place", "Station (Q1) (H1)", coordWith(func(c *universe.CoordinateVO) { c.Quantum = "Q2"; c.HubbleVolume = "H1" }), "Station (H1) (Q2)"},
+		{"drops a shell stepped back to base, even mid-name", "Station (Q1) (H1) (consensus 1)", coordWith(func(c *universe.CoordinateVO) { c.HubbleVolume = "H1"; c.Consensus = 1 }), "Station (H1) (consensus 1)"},
+		{"drops a stale consensus shell", "Station (Q1) (H1) (consensus 1) (observer Bat)", coordWith(func(c *universe.CoordinateVO) { c.HubbleVolume = "H1"; c.Observer = "Bat" }), "Station (H1) (observer Bat)"},
+		{"never shows two universes", "Home (U1) (H1) (M1) (U2) (Q1)", coordWith(func(c *universe.CoordinateVO) {
 			c.Universe = "U2"
-			c.Timeline = "T1"
+			c.HubbleVolume = "H1"
 			c.Mathematics = "M1"
 			c.Quantum = "Q1"
-		}), "Home (T1) (M1) (U2) (Q1)"},
+		}), "Home (H1) (M1) (U2) (Q1)"},
 		{"keeps the time shell", "Home (Q1)", coordWith(func(c *universe.CoordinateVO) { c.Quantum = "Q1"; c.Time = when }), "Home (Q1) (2042-01-02T03:04:05Z)"},
 		{"leaves non-shell parentheses alone", "Kirkstall (Abbey)", coordWith(func(c *universe.CoordinateVO) { c.Simulation = 2 }), "Kirkstall (Abbey) (sim:2)"},
 	}
@@ -54,16 +54,16 @@ func TestBranchNameIsIdempotent(t *testing.T) {
 func TestHealBranchNames(t *testing.T) {
 	u := universe.NewAggregate()
 	base := universe.DefaultCoordinateVO()
-	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "station-t1", Name: "Station (Q1) (T1)", Coordinate: coordWith(func(c *universe.CoordinateVO) { c.Timeline = "T1" })}))
+	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "station-h1", Name: "Station (Q1) (H1)", Coordinate: coordWith(func(c *universe.CoordinateVO) { c.HubbleVolume = "H1" })}))
 	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "home", Name: "Home", Coordinate: base}))
 	assert.Equal(t, 1, u.HealBranchNames())
-	got, _ := u.GetLocation("station-t1")
-	assert.Equal(t, "Station (T1)", got.Name)
+	got, _ := u.GetLocation("station-h1")
+	assert.Equal(t, "Station (H1)", got.Name)
 	assert.Equal(t, 0, u.HealBranchNames())
 }
 
 // Stepping back down an axis out of order must not leave names claiming the
-// reality just left (the reported "Station (Q1) (T1)" in Q0 bug).
+// reality just left (the reported "Station (Q1) (H1)" in Q0 bug).
 func TestStepBackOutOfOrderKeepsNamesTruthful(t *testing.T) {
 	u := universe.NewAggregate()
 	base := universe.DefaultCoordinateVO()
@@ -76,14 +76,14 @@ func TestStepBackOutOfOrderKeepsNamesTruthful(t *testing.T) {
 
 	require.NoError(t, universe.BranchQuantum(u, "home", base, "Home", "home-q1", "Q1"))
 	q1, _ := u.GetLocation("home-q1")
-	require.NoError(t, universe.BranchTimeline(u, "home-q1", q1.Coordinate, q1.Name, "home-q1-t1", "T1"))
-	// Shift back along quantum while staying in T1: a Q0/T1 reality that has
-	// never existed before is created from the Q1/T1 one.
-	lowerID, err := universe.EnsureLowerContext(u, "home-q1-t1", universe.QuantumShift)
+	require.NoError(t, universe.BranchHubbleVolume(u, "home-q1", q1.Coordinate, q1.Name, "home-q1-h1", "H1"))
+	// Shift back along quantum while staying in H1: a Q0/H1 reality that has
+	// never existed before is created from the Q1/H1 one.
+	lowerID, err := universe.EnsureLowerContext(u, "home-q1-h1", universe.QuantumShift)
 	require.NoError(t, err)
 	for _, loc := range u.AllLocations() {
 		assert.Equal(t, universe.BranchName(loc.Name, loc.Coordinate), loc.Name, "%s is named for its own reality", loc.ID)
 	}
 	lower, _ := u.GetLocation(lowerID)
-	assert.Equal(t, "Home (T1)", lower.Name)
+	assert.Equal(t, "Home (H1)", lower.Name)
 }

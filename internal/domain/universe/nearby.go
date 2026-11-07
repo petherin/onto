@@ -157,7 +157,7 @@ func HasPhysicalExit(u *Aggregate, id string) bool {
 // Escape-probability bounds. The chance that a dead end reached by a
 // non-physical move offers a physical way out scales with the σ cost of that
 // move: cheap transitions (an observer shift at 2 σ) rarely pay off, while
-// expensive ones (a mathematical-structure jump at 50000 σ) almost always do —
+// expensive ones (a mathematical-structure shift at 50000 σ) almost always do —
 // so the traveller gambles more σ for better odds of escaping. Costs span a
 // wide range, so the cost→probability mapping is logarithmic, clamped to
 // [EscapeCostMin, EscapeCostMax].

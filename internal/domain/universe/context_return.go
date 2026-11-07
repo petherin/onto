@@ -16,11 +16,11 @@ func LowerContextID(id string, mode TravelModeVO) (string, bool) {
 			return "", false
 		}
 		ax.quantum--
-	case TimelineShift:
-		if ax.timeline <= 0 {
+	case HubbleShift:
+		if ax.hubble <= 0 {
 			return "", false
 		}
-		ax.timeline--
+		ax.hubble--
 	case UniverseShift:
 		if ax.universe <= 0 {
 			return "", false
@@ -57,15 +57,15 @@ func LowerContextCoordinate(coord CoordinateVO, mode TravelModeVO) (CoordinateVO
 			return coord, false
 		}
 		coord.Quantum = fmt.Sprintf("Q%d", level-1)
-	case TimelineShift:
-		level := coord.TimelineLevel()
+	case HubbleShift:
+		level := coord.HubbleVolumeLevel()
 		if level <= 0 {
 			return coord, false
 		}
 		if level == 1 {
-			coord.Timeline = "Prime"
+			coord.HubbleVolume = "Local"
 		} else {
-			coord.Timeline = fmt.Sprintf("T%d", level-1)
+			coord.HubbleVolume = fmt.Sprintf("H%d", level-1)
 		}
 	case UniverseShift:
 		level := coord.UniverseLevel()
@@ -335,8 +335,8 @@ func isLowerContextCoord(from, to CoordinateVO, mode TravelModeVO) bool {
 	switch mode {
 	case QuantumShift:
 		return to.QuantumLevel() < from.QuantumLevel()
-	case TimelineShift:
-		return to.TimelineLevel() < from.TimelineLevel()
+	case HubbleShift:
+		return to.HubbleVolumeLevel() < from.HubbleVolumeLevel()
 	case UniverseShift:
 		return to.UniverseLevel() < from.UniverseLevel()
 	case MathematicalShift:
@@ -378,8 +378,8 @@ func contextPairCosts(mode TravelModeVO) (forward, reverse float64) {
 	switch mode {
 	case QuantumShift:
 		return QuantumShiftCost, QuantumShiftCost
-	case TimelineShift:
-		return TimelineShiftCost, TimelineShiftCost
+	case HubbleShift:
+		return HubbleShiftCost, HubbleShiftCost
 	case UniverseShift:
 		return UniverseShiftCost, UniverseShiftCost
 	case MathematicalShift:

@@ -44,7 +44,7 @@ Searching...
 2. Leeds.Outside
 3. Earth.Quantum+3
 4. Britain.MonarchyDivergence
-5. Timeline 447A
+5. Hubble volume H447
 6. Shakespeare.Alive
 
 Estimated Cost:
@@ -84,7 +84,7 @@ Reality
 
 3. Navigation: `route <destination>` returns path, distance, cost, sigma/entropy and risk metadata.
 
-4. After local navigation is solid, add higher-dimension transports (quantum shifts, timeline shifts, universe jumps). The commands remain the same; only the underlying graph and edge types change.
+4. After local navigation is solid, add higher-dimension transports (quantum shifts, Hubble-volume moves, universe shifts). The commands remain the same; only the underlying graph and edge types change.
 
 ## Command reference
 
@@ -108,7 +108,7 @@ These notes capture the idea that a location is more than a point in space — i
 
 ```
 Reality
-├── Which reality?    (Meta · Mathematics · Universe · Timeline · Quantum · Simulation · Consensus)
+├── Which reality?    (Meta · Mathematics · Universe · Hubble volume · Quantum · Simulation · Consensus)
 ├── Where in it?      (Galaxy → System → Planet → Country → Region → City → Location)
 ├── When?             (timestamp / temporal coordinate)
 └── Experienced how?  (Observer — the umwelt, the point of view reality is perceived from)
@@ -121,7 +121,7 @@ Example hierarchical path (readable):
 ```
 Reality:
 Origin
- └─ Prime
+ └─ Local
      └─ Milky Way
          └─ Solar System
              └─ Earth
@@ -139,19 +139,19 @@ Every coordinate serialises to a deterministic, parseable `onto://` address. Two
 **Full address** — all axes always present, unset fields rendered as `_`:
 
 ```
-onto://<math>/<universe>/<timeline>/<quantum>/<galaxy>/<system>/<planet>/<country>/<region>/<city>/<location>/sim:<n>/cons:<n>@<observer>+<RFC3339>
+onto://<math>/<universe>/<hubble-volume>/<quantum>/<galaxy>/<system>/<planet>/<country>/<region>/<city>/<location>/sim:<n>/cons:<n>@<observer>+<RFC3339>
 ```
 
 - The default Meta (`Origin`) is never rendered: the first segment is `<meta>.<math>` only with a non-default Meta, otherwise just `<math>` (the legacy `Origin.<math>` form still parses)
 - `sim:<n>` and `cons:<n>` are omitted when their value is 0
 - `+<RFC3339>` is omitted when time is the zero value
 - Spaces in field values are encoded as `_` (e.g. `United_Kingdom`)
-- `<timeline>` is the Level I **Hubble-volume** coordinate — which observable-universe-sized region of our own space you occupy (same physics, different history); see [Timeline axis and Level I Hubble volumes](#timeline-axis-and-level-i-hubble-volumes) below
+- `<hubble-volume>` is which Level I **Hubble volume** you occupy — `Local` for ours, then `H1`, `H2`, … (an observable-universe-sized region of our own space: same physics, different history); see [Hubble-volume axis (Tegmark Level I)](#hubble-volume-axis-tegmark-level-i) below. Addresses written with the old `Prime` / `T<n>` values still parse.
 
 Example (default position):
 
 ```
-onto://Classical/Origin/Prime/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human
+onto://Classical/Origin/Local/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human
 ```
 
 **Short address** — only non-default axes included, in order. Used in the CLI prompt and route summaries:
@@ -159,7 +159,7 @@ onto://Classical/Origin/Prime/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yor
 ```
 onto://Leeds/Home
 onto://Q1/Leeds/Station
-onto://T2/Leeds/Home@Machine
+onto://H2/Leeds/Home@Machine
 onto://Andromeda/Kepler-22/Kepler-22b/New_Athens/Home
 ```
 
@@ -169,7 +169,7 @@ Both forms are parseable with `ParseOntoAddress()`. The full address round-trips
 
 These axes map one-to-one onto the `CoordinateVO` value object in
 `internal/domain/universe/coordinate.go` — string fields for the named axes
-(Meta, Mathematics, Universe, Timeline, Quantum, Galaxy…Location, Observer),
+(Meta, Mathematics, Universe, HubbleVolume, Quantum, Galaxy…Location, Observer),
 integers for the counted axes (Simulation, Consensus), and a `time.Time` for
 *When*. That struct is the source of truth, so it isn't reproduced here.
 
@@ -183,13 +183,13 @@ Treat coordinates as vectors in a reality space: each field is an axis, and jour
 
 - Walk to a station: change only the `Location` axis.
 - Shift quantum variant: change `Quantum`.
-- Enter alternate history — jump to a different Level I **Hubble volume**: change `Timeline`.
-- Jump universes: change `Universe`.
+- Go to the same place in a different Level I **Hubble volume**: change `HubbleVolume`.
+- Shift universes: change `Universe`.
 
 ## Costs
 
 Costs arise from which axes change and by how much: a local step is cheap, a
-quantum shift more, a timeline jump more again, and a universe or
+quantum shift more, a Hubble-volume move more again, and a universe or
 mathematical-structure change is extreme. The exact, authoritative
 per-transition costs live in the README's "Contextual transition reference"
 table — they are not repeated here so the two can't drift.
@@ -208,28 +208,33 @@ uses this σ notation.
 
 This model keeps the CLI surface stable (same commands) while the routing backend interprets edges and costs across axes.
 
-## Timeline axis and Level I Hubble volumes
+## Hubble-volume axis (Tegmark Level I)
 
-The `Timeline` axis is not a mechanism of its own layered on top of space — it *is*
-Tegmark Level I made addressable. Space is (effectively) infinite, so it holds
-infinitely many **Hubble volumes**: regions the size of our own observable
-universe, each one another universe in the everyday sense — the *same* physical
-laws, constants, and particle types as ours, but a different arrangement of matter
-and therefore a different history. The pigeonhole principle guarantees every
-history that *can* happen already plays out in some Hubble volume: a coin that
-landed the other way, a war lost instead of won, an Earth where you were never
-born.
+The `HubbleVolume` axis is Tegmark Level I made addressable. Space is
+(effectively) infinite, so it holds infinitely many **Hubble volumes**: regions
+the size of our own observable universe, with the *same* physical laws,
+constants, and particle types as ours, but different initial conditions — so a
+different arrangement of matter and therefore a different history. The
+pigeonhole principle guarantees every history that *can* happen already plays
+out in some Hubble volume: a coin that landed the other way, a war lost instead
+of won, an Earth where you were never born.
 
-**The `Timeline` field is the Hubble-volume coordinate.** Each distinct timeline
-value names a different Level I Hubble volume — one that shares your local geography
-(same Earth, same city) but sits an astronomical distance away, where the
-accumulated separation left history room to diverge. So in the `onto://` address
-the `<timeline>` segment is precisely *which Hubble volume*; changing it is a Level
-I move, not a jump to a different kind of reality. `jump` does not rewrite history
-— it travels to the Hubble-volume address where history already went the other way,
-threading a wormhole across a distance no modeled physical mode could otherwise
-cross (see the README for the physical-vs-contextual reasoning behind why `jump` is
-grouped with the exotic transitions).
+These are not alternate timelines branching off ours (branching histories are
+closer to Level III, the quantum axis): each region has always had its own
+history. **The `HubbleVolume` field says which region you are in** — `Local` for
+ours, then `H1`, `H2`, … for ever more distant ones that share your local
+geography (same Earth, same city). Changing it is a Level I move to a real place
+in our own universe, not a move to a different kind of reality. `hubble` does not
+rewrite history; it goes to where history already went the other way.
+
+In reality the other Hubble volumes are beyond our cosmic horizon and can never
+be reached; the game grants the trip as a dedicated move rather than a very long
+`travel` (see the README for the physical-vs-contextual reasoning behind
+grouping `hubble` with the exotic transitions).
+
+Before this axis was named for Hubble volumes it was called "timeline" (values
+`Prime`, `T1`, `T2`…, command `jump`). Saves and quest addresses in the old form
+are migrated when loaded.
 
 ## Observer axis and the umwelt
 
@@ -270,10 +275,10 @@ structural — it keys off edge *modes*, never off a location's name or ID.
   is the only *pre-built edge back to the surface*, and so it is the one edge
   `home` (and `FindRoute`) traverses to leave the base-reality well. It is **not**
   the only non-physical move available, though: any contextual command
-  (`shift`, `jump`, `universe`, `mathematical`, `simulate`, `observe`, `time`,
+  (`shift`, `hubble`, `universe`, `mathematical`, `simulate`, `observe`, `time`,
   `drift`) branches the *current location* into a fresh nested reality without
   needing a pre-existing edge, so you can equally leave the well node into
-  `well@Q1`, a timeline branch, and so on. Those moves go *deeper* (into a nested
+  `well@Q1`, a distant Hubble volume, and so on. Those moves go *deeper* (into a nested
   copy of the well) rather than up to the surface, and there the cost-scaled
   escape gamble below may hand you a physical ladder; getting home from such a
   copy still funnels back through the drift (directly, or via `home`'s unwind).
@@ -282,7 +287,7 @@ This is internally consistent because "physically closed" and "reachable by
 `home`" are statements about **different edge classes**. The well's `well → park`
 drift exists in the seed graph at all times; ordinary movement simply declines to
 traverse non-physical edges on foot (you would normally spend a
-`drift`/`shift`/`jump` to cross a reality boundary). The sink rule governs
+`drift`/`shift`/`hubble` to cross a reality boundary). The sink rule governs
 physical edges only, so it is never in conflict with a command that uses a
 non-physical one.
 
@@ -310,7 +315,7 @@ honest "no route home" error instead of stranding the traveller mid-journey.
 
 ### Cost-scaled escape gamble
 
-When a *non-physical* move (drift, shift, jump, universe, mathematical, simulate,
+When a *non-physical* move (drift, shift, hubble, universe, mathematical, simulate,
 observe, time) lands the traveller on a dead end in a **nested** reality, whether
 that reality offers a physical way out (a "ladder") is decided by a cost-scaled
 gamble in `HasPhysicalEscape`. The odds scale with the σ spent on the move that
@@ -318,7 +323,7 @@ arrived there — you gamble more reality-debt for better escape odds:
 
 - The cost→probability mapping is logarithmic (`EscapeProbability`), clamped
   between `EscapeProbMin` (0.10, at the cheapest 2 σ observer shift) and
-  `EscapeProbMax` (0.90, at the dearest 50000 σ mathematical-structure jump) —
+  `EscapeProbMax` (0.90, at the dearest 50000 σ mathematical-structure shift) —
   mirroring the log edge-weighting used in the web layer.
 - The verdict is **deterministic per reality**: it is seeded from the
   destination coordinate (`coordinateSeed`), so the same reality always gives the
@@ -362,7 +367,7 @@ Generation policy (mirrors the existing deterministic gambles):
 The invariant that keeps this safe: **no trap is ever a hard-lock.** `home`
 always plans a route out (a physical walk, else the `FindRoute` fallback across
 non-physical edges), the cost-scaled gamble can still hand you a ladder, and any
-contextual command (`drift`/`shift`/`jump`/…) always branches to a fresh reality.
+contextual command (`drift`/`shift`/`hubble`/…) always branches to a fresh reality.
 A trap therefore raises the *cost* or *effort* of leaving, never the possibility.
 
 **Implemented — pure edge-wiring archetypes** (`GenerateTrap`), each reusing
@@ -459,7 +464,7 @@ yet except regenerating energy, which has shipped (see below):
 - **Return probability & risk.** Give exotic transitions a chance of failing or
   of stranding the traveller, and surface a per-route risk bar and
   probability-of-successful-return. Deep simulation and mathematical-structure
-  jumps would be the riskiest.
+  shifts would be the riskiest.
 - **Reality debt / instability.** Let accumulated σ have consequences: past a
   threshold the traveller is destabilised — random forced drifts, higher exit
   costs, or edges that temporarily close until σ is paid down by going home.
@@ -499,7 +504,7 @@ Presentation — cheap wins (the data is already sent by the API, just not drawn
 
 - **Edge cost / distance.** `EdgeSnapshot.Cost` and `.Distance` are sent but not
   rendered; label edges (or show on hover) and vary edge width/opacity by cost so
-  expensive exotic jumps *look* expensive. **Shipped:** an on-hover route
+  expensive exotic shifts *look* expensive. **Shipped:** an on-hover route
   preview with per-hop cost labels and a totals line, plus always-on edge
   weighting (width and opacity scale with cost).
 - **Full objective chain.** `Objectives[]` (with per-waypoint `Reached`) is sent
@@ -542,7 +547,7 @@ Enriching the graph-travel model:
   route to any coordinate, not just physical ones.
 - **Risk & return-probability.** Surface the risk bar and probability-of-return
   from the speculative sketch above on routes/edges, so deep simulation and
-  mathematical-structure jumps read as visibly risky.
+  mathematical-structure shifts read as visibly risky.
 - **σ / reality-debt as a live pressure.** Visualise accumulated cost as
   instability — the further you drift, the more the map destabilises (jitter,
   desaturation) — with `home` as the pressure-release, turning the cumulative

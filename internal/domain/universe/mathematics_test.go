@@ -85,6 +85,6 @@ func TestBranchMathematics_PreservesOtherCoordinateFields(t *testing.T) {
 	loc, _ := u.GetLocation("home-m1")
 	assert.Equal(t, coord.Planet, loc.Coordinate.Planet)
 	assert.Equal(t, coord.City, loc.Coordinate.City)
-	assert.Equal(t, coord.Timeline, loc.Coordinate.Timeline)
+	assert.Equal(t, coord.HubbleVolume, loc.Coordinate.HubbleVolume)
 	assert.Equal(t, coord.Universe, loc.Coordinate.Universe)
 }

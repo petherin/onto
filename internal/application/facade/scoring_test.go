@@ -62,9 +62,9 @@ func TestWin_StarRatingDetourEarnsFewerStars(t *testing.T) {
 
 	app.Execute("shift")
 	app.Execute("shift") // at target Q2 (cost 40)
-	// Waste cost without changing the win path: jump out and back (2 x 800).
-	app.Execute("jump")
-	app.Execute("jump back")
+	// Waste cost without changing the win path: hubble out and back (2 x 800).
+	app.Execute("hubble")
+	app.Execute("hubble back")
 	app.Execute("shift back")
 	app.Execute("shift back") // home; total cost 80 + 1600 = 1680, far over par
 

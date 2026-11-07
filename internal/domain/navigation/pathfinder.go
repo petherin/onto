@@ -81,7 +81,7 @@ func isTraversable(u *universe.Aggregate, edge universe.EdgeVO) bool {
 // ReachableFrom returns the set of location IDs reachable from `from` using only
 // physical travel — exactly the moves the travel command permits: physical-mode
 // edges whose endpoints share the same physical reality. Non-physical hops
-// (quantum, timeline, observer, etc.) are never followed, so a node reachable
+// (quantum, Hubble volume, observer, etc.) are never followed, so a node reachable
 // only via a shift is reported as unreachable. The origin itself is excluded.
 func ReachableFrom(u *universe.Aggregate, from string) map[string]bool {
 	reachable := map[string]bool{}

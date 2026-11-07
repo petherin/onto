@@ -29,7 +29,7 @@ func TestReturnHomePlan_RecordedStackShowsDecreasingLevels(t *testing.T) {
 	require.NoError(t, err)
 	_, err = (&commands.DriftCommand{Universe: u, Session: sess}).Execute()
 	require.NoError(t, err)
-	_, err = (&commands.JumpCommand{Universe: u, Session: sess}).Execute()
+	_, err = (&commands.HubbleCommand{Universe: u, Session: sess}).Execute()
 	require.NoError(t, err)
 	_, err = (&commands.ShiftCommand{Universe: u, Session: sess}).Execute()
 	require.NoError(t, err)
@@ -59,12 +59,12 @@ func TestReturnHomePlan_RecordedStackShowsDecreasingLevels(t *testing.T) {
 	steps, _ := cmd.Plan()
 	require.NotEmpty(t, steps)
 
-	// LIFO unwind: shift, jump, three aligns, mathematical, universe, simulate.
+	// LIFO unwind: shift, hubble, three aligns, mathematical, universe, simulate.
 	require.Equal(t, "shift back", steps[0].Action)
 	require.Equal(t, "quantum Q1 → Q0", steps[0].Detail)
 
-	require.Equal(t, "jump back", steps[1].Action)
-	require.Equal(t, "timeline T1 → Prime", steps[1].Detail)
+	require.Equal(t, "hubble back", steps[1].Action)
+	require.Equal(t, "Hubble volume H1 → Local", steps[1].Detail)
 
 	require.Equal(t, "align", steps[2].Action)
 	require.Equal(t, "consensus 3 → 2", steps[2].Detail)
@@ -83,7 +83,7 @@ func TestReturnHomePlan_RecordedStackShowsDecreasingLevels(t *testing.T) {
 	for _, step := range steps {
 		require.NotContains(t, step.Detail, " → 3", "step %q should not stall at consensus 3: %q", step.Action, step.Detail)
 		require.NotContains(t, step.Detail, "Q1 → Q1")
-		require.NotContains(t, step.Detail, "T1 → T1")
+		require.NotContains(t, step.Detail, "H1 → H1")
 		require.NotContains(t, step.Detail, "U1 → U1")
 		require.NotContains(t, step.Detail, "M1 → M1")
 		require.NotContains(t, step.Detail, "simulation 1 → 1")
@@ -102,7 +102,7 @@ func TestReturnHomePlan_RecordedStackShowsDecreasingLevels(t *testing.T) {
 		require.NotContains(t, step.Detail, "-c")
 		require.NotContains(t, step.Detail, "-u")
 		require.NotContains(t, step.Detail, "-m")
-		require.NotContains(t, step.Detail, "-t1")
+		require.NotContains(t, step.Detail, "-h1")
 	}
 }
 

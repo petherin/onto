@@ -8,7 +8,7 @@ import "time"
 // cost when descending deeper into a simulation and the exit cost when leaving.
 // The observer and time axes are not numeric ladders, so a change of either
 // costs a single flat shift. It covers every reality axis a quest objective can
-// vary and be reached (quantum, timeline, universe, mathematics, simulation,
+// vary and be reached (quantum, Hubble volume, universe, mathematics, simulation,
 // consensus, observer, time), so par is exact for objectives that differ only on
 // those axes — the default quest, the ONTO_OBJECTIVES pool, and any custom
 // reality objective. It does not itself account for physical travel between
@@ -17,7 +17,7 @@ import "time"
 // an objective differing on it cannot be reached at all.
 func TransitionCost(from, to CoordinateVO) float64 {
 	return axisStepCost(from.QuantumLevel(), to.QuantumLevel(), QuantumShiftCost, QuantumShiftCost) +
-		axisStepCost(from.TimelineLevel(), to.TimelineLevel(), TimelineShiftCost, TimelineShiftCost) +
+		axisStepCost(from.HubbleVolumeLevel(), to.HubbleVolumeLevel(), HubbleShiftCost, HubbleShiftCost) +
 		axisStepCost(from.UniverseLevel(), to.UniverseLevel(), UniverseShiftCost, UniverseShiftCost) +
 		axisStepCost(from.MathematicsLevel(), to.MathematicsLevel(), MathematicalShiftCost, MathematicalShiftCost) +
 		axisStepCost(from.Simulation, to.Simulation, SimulationEntryCost, SimulationExitCost) +
@@ -40,7 +40,7 @@ func observerStepCost(from, to string) float64 {
 // timeStepCost costs a change of temporal coordinate: a single TimeShiftCost
 // when the two times differ, zero when they match. Like the observer axis a time
 // move is flat (the time command costs the same regardless of how far
-// it jumps), rather than a numeric ladder.
+// it moves), rather than a numeric ladder.
 func timeStepCost(from, to time.Time) float64 {
 	if from.Equal(to) {
 		return 0

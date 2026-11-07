@@ -1,6 +1,6 @@
 // Package exploration tracks the user's position within a universe. The
 // Entity records the current location, coordinate, and travel history,
-// and exposes the movement methods (MoveTo, ShiftTo, JumpTo) that
+// and exposes the movement methods (MoveTo for travel, TransitionTo for every reality transition) that
 // commands call after a successful route or branch transition.
 package exploration
 
@@ -13,7 +13,7 @@ import (
 // Entity is a domain entity that tracks the user's position within the universe
 // across physical travel and reality transitions.
 // Fields are unexported to ensure all mutations go through the movement
-// methods (MoveTo, ShiftTo, JumpTo), keeping history and cost consistent.
+// methods (MoveTo for travel, TransitionTo for every reality transition), keeping history and cost consistent.
 type Entity struct {
 	currentLocation   string
 	currentCoordinate universe.CoordinateVO
@@ -276,6 +276,8 @@ func (s *Entity) TransitionTo(loc universe.LocationEntity, cost float64, mode un
 	s.evaluateGoal()
 	label := string(mode) + " shift"
 	switch mode {
+	case universe.HubbleShift:
+		label = "Hubble volume shift"
 	case universe.ConsensusShift:
 		label = "consensus drift"
 	case universe.MathematicalShift:
@@ -337,15 +339,15 @@ func (s *Entity) NextQuantumID() string {
 	return universe.CanonicalIDWithQuantum(s.currentLocation, s.QuantumLevel()+1)
 }
 
-// TimelineLevel returns the numeric timeline level of the current position ("Prime" → 0, "T1" → 1, …).
-func (s *Entity) TimelineLevel() int {
-	return s.currentCoordinate.TimelineLevel()
+// HubbleVolumeLevel returns the numeric Hubble-volume level of the current position ("Local" → 0, "H1" → 1, …).
+func (s *Entity) HubbleVolumeLevel() int {
+	return s.currentCoordinate.HubbleVolumeLevel()
 }
 
-// NextTimelineID returns the location ID that 'jump' would move to from the
+// NextHubbleVolumeID returns the location ID that 'hubble' would move to from the
 // current position, canonicalized (see NextQuantumID).
-func (s *Entity) NextTimelineID() string {
-	return universe.CanonicalIDWithTimeline(s.currentLocation, s.TimelineLevel()+1)
+func (s *Entity) NextHubbleVolumeID() string {
+	return universe.CanonicalIDWithHubbleVolume(s.currentLocation, s.HubbleVolumeLevel()+1)
 }
 
 // ConsensusLevel returns the current depth of divergence from shared consensus.

@@ -108,7 +108,7 @@ func checkIDMatchesCoordinate(location universe.LocationEntity) []string {
 		return nil
 	}
 
-	_, idMathematics, idUniverse, idQuantum, idTimeline, idConsensus, idSimulation, idTime, idObserver := universe.ParseLocationID(location.ID)
+	_, idMathematics, idUniverse, idQuantum, idHubble, idConsensus, idSimulation, idTime, idObserver := universe.ParseLocationID(location.ID)
 
 	var problems []string
 	if idMathematics != location.Coordinate.MathematicsLevel() {
@@ -126,10 +126,10 @@ func checkIDMatchesCoordinate(location universe.LocationEntity) []string {
 			"location %q: ID suggests quantum level %d but Coordinate.Quantum is %q (level %d)",
 			location.ID, idQuantum, location.Coordinate.Quantum, location.Coordinate.QuantumLevel()))
 	}
-	if idTimeline != location.Coordinate.TimelineLevel() {
+	if idHubble != location.Coordinate.HubbleVolumeLevel() {
 		problems = append(problems, fmt.Sprintf(
-			"location %q: ID suggests timeline level %d but Coordinate.Timeline is %q (level %d)",
-			location.ID, idTimeline, location.Coordinate.Timeline, location.Coordinate.TimelineLevel()))
+			"location %q: ID suggests Hubble-volume level %d but Coordinate.HubbleVolume is %q (level %d)",
+			location.ID, idHubble, location.Coordinate.HubbleVolume, location.Coordinate.HubbleVolumeLevel()))
 	}
 	if idConsensus != location.Coordinate.Consensus {
 		problems = append(problems, fmt.Sprintf(

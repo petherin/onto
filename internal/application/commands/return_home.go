@@ -216,8 +216,8 @@ func planDetailCoords(mode universe.TravelModeVO, from, to universe.CoordinateVO
 		return fmt.Sprintf("consensus %d → %d", from.Consensus, to.Consensus)
 	case universe.SimulationEntry:
 		return fmt.Sprintf("simulation %d → %d", from.Simulation, to.Simulation)
-	case universe.TimelineShift:
-		return fmt.Sprintf("timeline %s → %s", from.Timeline, to.Timeline)
+	case universe.HubbleShift:
+		return fmt.Sprintf("Hubble volume %s → %s", from.HubbleVolume, to.HubbleVolume)
 	case universe.QuantumShift:
 		return fmt.Sprintf("quantum %s → %s", from.Quantum, to.Quantum)
 	case universe.UniverseShift:
@@ -232,7 +232,7 @@ func (c *ReturnHomeCommand) returnDestination(from string, mode universe.TravelM
 	switch mode {
 	case universe.ObserverShift:
 		return c.observerReturn(from)
-	case universe.ConsensusShift, universe.SimulationEntry, universe.TimelineShift, universe.QuantumShift, universe.UniverseShift, universe.MathematicalShift:
+	case universe.ConsensusShift, universe.SimulationEntry, universe.HubbleShift, universe.QuantumShift, universe.UniverseShift, universe.MathematicalShift:
 		return c.lowerContext(from, mode)
 	}
 	return "", false
@@ -370,8 +370,8 @@ func returnDetail(mode universe.TravelModeVO, current, origin universe.LocationE
 		return fmt.Sprintf("%d", origin.Coordinate.Consensus)
 	case universe.SimulationEntry:
 		return fmt.Sprintf("%d", origin.Coordinate.Simulation)
-	case universe.TimelineShift:
-		return origin.Coordinate.Timeline
+	case universe.HubbleShift:
+		return origin.Coordinate.HubbleVolume
 	case universe.QuantumShift:
 		return origin.Coordinate.Quantum
 	case universe.UniverseShift:
@@ -400,8 +400,8 @@ func (c *ReturnHomeCommand) unwind(mode universe.TravelModeVO) error {
 	case universe.SimulationEntry:
 		_, err := (&SimulateCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
 		return err
-	case universe.TimelineShift:
-		_, err := (&JumpCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
+	case universe.HubbleShift:
+		_, err := (&HubbleCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
 		return err
 	case universe.QuantumShift:
 		_, err := (&ShiftCommand{Universe: c.Universe, Session: c.Session, Back: true}).Execute()
@@ -424,8 +424,8 @@ func returnAction(mode universe.TravelModeVO) string {
 		return "align"
 	case universe.SimulationEntry:
 		return "simulate back"
-	case universe.TimelineShift:
-		return "jump back"
+	case universe.HubbleShift:
+		return "hubble back"
 	case universe.QuantumShift:
 		return "shift back"
 	case universe.UniverseShift:
@@ -444,8 +444,8 @@ func returnCost(mode universe.TravelModeVO) float64 {
 		return universe.ConsensusShiftCost
 	case universe.SimulationEntry:
 		return universe.SimulationExitCost
-	case universe.TimelineShift:
-		return universe.TimelineShiftCost
+	case universe.HubbleShift:
+		return universe.HubbleShiftCost
 	case universe.QuantumShift:
 		return universe.QuantumShiftCost
 	case universe.UniverseShift:

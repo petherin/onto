@@ -11,7 +11,7 @@ import (
 // its full reality coordinate. It replaces flat placeholder text (e.g. the old
 // "Auto-generated nearby location") so every generated node reads as a distinct
 // place: a spatial opener anchors the setting, then each active non-default axis
-// — quantum, timeline, universe, mathematics, simulation, consensus, observer,
+// — quantum, Hubble volume, universe, mathematics, simulation, consensus, observer,
 // time — layers on an atmospheric clause describing how that reality frame
 // colours it.
 //
@@ -58,8 +58,8 @@ func axisClauses(coord CoordinateVO, pick func([]string) string) []string {
 	if coord.UniverseLevel() > 0 {
 		add(universeClauses, coord.Universe)
 	}
-	if coord.TimelineLevel() > 0 {
-		add(timelineClauses, coord.Timeline)
+	if coord.HubbleVolumeLevel() > 0 {
+		add(hubbleClauses, coord.HubbleVolume)
 	}
 	if coord.QuantumLevel() > 0 {
 		add(quantumClauses, coord.Quantum)

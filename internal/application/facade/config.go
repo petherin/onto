@@ -14,7 +14,7 @@ const DefaultEnergyMax = 1000.0
 // DefaultRegenPerMove is the flat energy refund applied after each successful
 // move. At 5, walking (1-2), observer (2), drift (5) and simulation entry (10,
 // net -5) are sustainable, shift (20) needs a few cheap moves to recover, and
-// jump/universe/mathematical require real saving — the patient-routing payoff.
+// hubble/universe/mathematical require real saving — the patient-routing payoff.
 const DefaultRegenPerMove = 5.0
 
 // EnergyExhaustedMarker labels a finite energy pool that has been spent down to

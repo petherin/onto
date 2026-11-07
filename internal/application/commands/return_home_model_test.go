@@ -123,7 +123,7 @@ func (e *modelExplorer) dfs(u *universe.Aggregate, sess *exploration.Entity, dep
 // and so reach no state that dedup would not already collapse.
 func (e *modelExplorer) candidateMoves(u *universe.Aggregate, sess *exploration.Entity) []journeyMove {
 	moves := []journeyMove{
-		{kind: "shift"}, {kind: "jump"}, {kind: "universe"},
+		{kind: "shift"}, {kind: "hubble"}, {kind: "universe"},
 		{kind: "mathematical"}, {kind: "simulate"}, {kind: "drift"},
 		{kind: "explore"},
 	}
@@ -148,8 +148,8 @@ func (e *modelExplorer) applyMove(u *universe.Aggregate, sess *exploration.Entit
 	case "shift":
 		_, err := (&commands.ShiftCommand{Universe: u, Session: sess}).Execute()
 		return err
-	case "jump":
-		_, err := (&commands.JumpCommand{Universe: u, Session: sess}).Execute()
+	case "hubble":
+		_, err := (&commands.HubbleCommand{Universe: u, Session: sess}).Execute()
 		return err
 	case "universe":
 		_, err := (&commands.UniverseCommand{Universe: u, Session: sess}).Execute()
@@ -313,7 +313,7 @@ func (e *modelExplorer) checkInvariants(u *universe.Aggregate, sess *exploration
 	require.Equalf(t, "home", xs.Location(), "return-home did not land at home from %s [journey: %s]", sess.Location(), journey)
 	require.Equal(t, 0, xs.UniverseLevel())
 	require.Equal(t, 0, xs.QuantumLevel())
-	require.Equal(t, 0, xs.TimelineLevel())
+	require.Equal(t, 0, xs.HubbleVolumeLevel())
 	require.Equal(t, 0, xs.MathematicsLevel())
 	require.Equal(t, 0, xs.ConsensusLevel())
 	require.Equal(t, 0, xs.SimulationLevel())

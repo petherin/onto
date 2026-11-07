@@ -17,14 +17,14 @@ func journeyKinds(a *App) map[JourneyKind]bool {
 
 // The journey list must offer every return the commands would actually carry
 // out — not only the reverse of the most recent transition. `shift back`
-// still works after a later `jump`, and `align` after a later `observe`.
+// still works after a later `hubble`, and `align` after a later `observe`.
 func TestJourneyOptions_ListEveryWorkingReturn(t *testing.T) {
 	a := newGameApp(t)
 	a.Execute("shift")
-	a.Execute("jump")
+	a.Execute("hubble")
 	kinds := journeyKinds(a)
-	assert.True(t, kinds[JourneyShiftBack], "shift back is offered after a later jump")
-	assert.True(t, kinds[JourneyJumpBack])
+	assert.True(t, kinds[JourneyShiftBack], "shift back is offered after a later hubble")
+	assert.True(t, kinds[JourneyHubbleBack])
 
 	a.Execute("drift")
 	a.Execute("observe Bat")
@@ -41,7 +41,7 @@ func TestJourneyOptions_ListEveryWorkingReturn(t *testing.T) {
 
 func TestJourneyOptions_NoReturnsAtBase(t *testing.T) {
 	kinds := journeyKinds(newGameApp(t))
-	for _, k := range []JourneyKind{JourneyShiftBack, JourneyJumpBack, JourneyUniverseBack, JourneyMathematicalBack, JourneySimulateBack, JourneyAlign, JourneyObserveBack} {
+	for _, k := range []JourneyKind{JourneyShiftBack, JourneyHubbleBack, JourneyUniverseBack, JourneyMathematicalBack, JourneySimulateBack, JourneyAlign, JourneyObserveBack} {
 		assert.False(t, kinds[k], "no return offered at base reality (kind %d)", k)
 	}
 }

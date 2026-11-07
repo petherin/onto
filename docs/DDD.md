@@ -43,7 +43,7 @@ flowchart TB
 
     subgraph Application["Application layer — orchestrates use cases"]
         Facade["Facade: facade.App<br/>Delivery-agnostic entry point;<br/>dispatches input to commands/queries<br/>and formats results as strings"]
-        Commands["Commands: Travel, Shift, Jump, Universe, Structure,<br/>Simulate, Drift, Observe, Time, GenerateNearbyLocation, ReturnHome<br/>Coordinate domain work and persistence"]
+        Commands["Commands: Travel, Shift, Hubble, Universe, Structure,<br/>Simulate, Drift, Observe, Time, GenerateNearbyLocation, ReturnHome<br/>Coordinate domain work and persistence"]
         Queries["Queries: Lookup, Route<br/>Read domain state without mutation"]
         Facade --> Commands
         Facade --> Queries
@@ -94,7 +94,7 @@ This means the graph can never be left in a half-constructed state by a caller t
 
 `LocationEntity` has a stable ID (lowercase-hyphenated, e.g. `home`, `home-q1`). Two locations with the same coordinates but different IDs are different places. The ID is the identity.
 
-`exploration.Entity` in `internal/domain/exploration/session.go` tracks where the user is right now — current location ID, current coordinate, travel history, and cumulative journey cost. It is an entity because it has a clear identity (it is *this* user's session) and its state changes over time as the user moves. Its movement methods (`MoveTo`, `ShiftTo`, `JumpTo`, `DriftTo`, and `ObserveTo`) each accept a cost and accumulate it into `CumulativeCost`.
+`exploration.Entity` in `internal/domain/exploration/session.go` tracks where the user is right now — current location ID, current coordinate, travel history, and cumulative journey cost. It is an entity because it has a clear identity (it is *this* user's session) and its state changes over time as the user moves. Its movement methods (`MoveTo` for physical travel, `TransitionTo` for every reality transition) each accept a cost and accumulate it into `CumulativeCost`.
 
 ### Value objects — `CoordinateVO`, `EdgeVO`, `TravelModeVO`
 
@@ -102,13 +102,13 @@ This means the graph can never be left in a half-constructed state by a caller t
 
 `EdgeVO` is a directed connection between two location IDs. It is defined by its data (from, to, mode, cost, distance); there is no "edge #42". Replacing one `EdgeVO` with another that has the same fields is a no-op.
 
-`TravelModeVO` is a string type (`walk`, `quantum`, `timeline`, etc.) — a value object by nature, since two `walk` values are identical.
+`TravelModeVO` is a string type (`walk`, `quantum`, `hubble`, etc.) — a value object by nature, since two `walk` values are identical.
 
 ### Domain functions — contextual branching
 
-Creating a quantum, timeline, or consensus branch is not something a `LocationEntity` does to itself, and it is not something `UniverseAggregate` should know the details of. It is a process: create the destination location, materialize coordinate-matched copies of the reachable physical graph, add physical and contextual return edges, and enforce idempotency.
+Creating a quantum, Hubble-volume, or consensus branch is not something a `LocationEntity` does to itself, and it is not something `UniverseAggregate` should know the details of. It is a process: create the destination location, materialize coordinate-matched copies of the reachable physical graph, add physical and contextual return edges, and enforce idempotency.
 
-`BranchContextual` in `internal/domain/universe/branch.go` owns that shared process. `ContextualTransitionSpec` declares the shared transition policy (mode, cost, optional reverse cost, labels, and descriptions), while the caller supplies the destination coordinate. `BranchQuantum`, `BranchTimeline`, `BranchUniverse`, `BranchMathematics`, `BranchSimulation`, `BranchConsensus`, and `BranchObserver` provide the policies and destination coordinates for their respective axes. This keeps the aggregate responsible for storing graph state while these stateless domain functions protect navigation invariants. They are plain package-level functions rather than services — they have no dependencies to inject and no interface to swap, so the `Service` suffix would misleadingly imply otherwise.
+`BranchContextual` in `internal/domain/universe/branch.go` owns that shared process. `ContextualTransitionSpec` declares the shared transition policy (mode, cost, optional reverse cost, labels, and descriptions), while the caller supplies the destination coordinate. `BranchQuantum`, `BranchHubbleVolume`, `BranchUniverse`, `BranchMathematics`, `BranchSimulation`, `BranchConsensus`, and `BranchObserver` provide the policies and destination coordinates for their respective axes. This keeps the aggregate responsible for storing graph state while these stateless domain functions protect navigation invariants. They are plain package-level functions rather than services — they have no dependencies to inject and no interface to swap, so the `Service` suffix would misleadingly imply otherwise.
 
 `PathfinderService` in `internal/domain/navigation/pathfinder.go` is a genuine domain
 service: it is an interface with a swappable implementation (`BFSPathfinder`),
@@ -147,7 +147,7 @@ The application layer in `internal/application/` contains use cases, not busines
 **Commands** (in `commands/`) mutate state and persist the result:
 - `TravelCommand` — validates a physical route, moves the session, accumulates cost, handles dead ends, saves.
 - `ShiftCommand` — calls `BranchQuantum`, moves the session, accumulates quantum shift cost, saves.
-- `JumpCommand` — calls `BranchTimeline`, moves the session, accumulates timeline shift cost, saves.
+- `HubbleCommand` — calls `BranchHubbleVolume`, moves the session, accumulates the Hubble-volume shift cost, saves.
 - `UniverseCommand` — calls `BranchUniverse`, moves the session, accumulates bubble-universe shift cost, saves.
 - `MathematicalCommand` — calls `BranchMathematics`, moves the session, accumulates mathematical-structure shift cost, saves.
 - `SimulateCommand` — calls `BranchSimulation`, moves the session, accumulates simulation entry/exit cost, saves.
@@ -161,7 +161,7 @@ The application layer in `internal/application/` contains use cases, not busines
 
 `ReturnHomeCommand` in the application layer orchestrates multiple commands in
 sequence (repeated `ObserveCommand` returns, `DriftCommand` alignment,
-`SimulateCommand` exits, `TimeCommand` returns, `JumpCommand` back, `ShiftCommand`
+`SimulateCommand` exits, `TimeCommand` returns, `HubbleCommand` back, `ShiftCommand`
 back, `UniverseCommand` back, `StructureCommand` back, then `TravelCommand` to the
 start location). The facade's `GoHome` and `GoHomeConfirm` methods format the
 plan and result; the interface layer only asks for confirmation and prints the
@@ -232,4 +232,4 @@ described above.
 
 ### Type-name suffixes
 
-Every exported domain type carries its role as a suffix — `Aggregate`, `Entity`, `VO`, `Service`, `Repository`, or `Spec`. This makes the role visible at the call site without needing to look up the definition. When you see `universe.CoordinateVO` in application code, you know immediately that it is a value object defined in the domain. The `Service` suffix is reserved for genuine services — interfaces with swappable implementations, such as `PathfinderService` — and is deliberately omitted from stateless domain functions like `BranchQuantum` or `BranchTimeline`, which are plain functions, not services.
+Every exported domain type carries its role as a suffix — `Aggregate`, `Entity`, `VO`, `Service`, `Repository`, or `Spec`. This makes the role visible at the call site without needing to look up the definition. When you see `universe.CoordinateVO` in application code, you know immediately that it is a value object defined in the domain. The `Service` suffix is reserved for genuine services — interfaces with swappable implementations, such as `PathfinderService` — and is deliberately omitted from stateless domain functions like `BranchQuantum` or `BranchHubbleVolume`, which are plain functions, not services.

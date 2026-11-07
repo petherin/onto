@@ -124,8 +124,8 @@ test("modeStyle returns solid blue for physical modes", () => {
 
 test("modeStyle returns a distinct dashed style per transition", () => {
   assert.deepEqual(modeStyle("quantum").dash, [4, 4]);
-  assert.deepEqual(modeStyle("timeline").dash, [7, 4]);
-  assert.notEqual(modeStyle("quantum").rgb, modeStyle("timeline").rgb);
+  assert.deepEqual(modeStyle("hubble").dash, [7, 4]);
+  assert.notEqual(modeStyle("quantum").rgb, modeStyle("hubble").rgb);
 });
 
 test("modeStyle falls back for unknown modes", () => {
@@ -160,7 +160,7 @@ test("effectSpec returns the duration for its kind", () => {
 test("soundSpec gives each reality transition its own character", () => {
   // Cues lead with a noise texture (whoosh/swell) then stack their tonal body,
   // so the tonal character lives in the layers rather than the first voice.
-  assert.ok(soundSpec("timeline").voices.some((v) => v.type === "sawtooth"), "timeline has a saw riser");
+  assert.ok(soundSpec("hubble").voices.some((v) => v.type === "sawtooth"), "a Hubble-volume move has a saw riser");
   assert.ok(soundSpec("simulation").voices.some((v) => v.type === "square"), "simulation is buzzy squares");
   // The clock still lands two crisp ticks at the same pitch, one after the other.
   const ticks = soundSpec("time").voices.filter((v) => v.type === "sine" && v.freq === 1200);
@@ -287,7 +287,7 @@ test("detectTransition returns null when no reality axis changed", () => {
 });
 
 test("detectTransition names the changed axis", () => {
-  const base = { Quantum: "Q0", Timeline: "Prime", Observer: "Human", Time: "t0" };
+  const base = { Quantum: "Q0", HubbleVolume: "Local", Observer: "Human", Time: "t0" };
   assert.equal(detectTransition(base, { ...base, Quantum: "Q1" }), "quantum");
   assert.equal(detectTransition(base, { ...base, Observer: "Bat" }), "observer");
   assert.equal(detectTransition(base, { ...base, Time: "t1" }), "time");
@@ -302,7 +302,7 @@ test("detectTransition prefers the most-exotic axis when several change", () => 
 
 test("detectTransition names the mathematical axis with the shared 'math' mode", () => {
   // Regression: the mode string detectTransition returns must match the key the
-  // style, effect, and sound tables use (all "math"), so a structure jump gets
+  // style, effect, and sound tables use (all "math"), so a structure shift gets
   // its own teal grid + crystal chord instead of falling back to the ripple and
   // the default tone. The bug was a "maths" typo in the TRANSITIONS entry.
   const base = { Mathematics: "Classical" };
@@ -319,7 +319,7 @@ test("transitionIntensity rises with cost, is 0 for the cheapest, 1 for the dear
   // cost in between, so shake/storm/sound all track what a move costs.
   assert.equal(transitionIntensity("observer"), 0);
   assert.equal(transitionIntensity("math"), 1);
-  const ordered = ["observer", "consensus", "simulation", "quantum", "time", "timeline", "universe", "math"];
+  const ordered = ["observer", "consensus", "simulation", "quantum", "time", "hubble", "universe", "math"];
   for (let k = 1; k < ordered.length; k++) {
     assert.ok(
       transitionIntensity(ordered[k]) > transitionIntensity(ordered[k - 1]),
@@ -341,7 +341,7 @@ test("dramaSpec suppresses the number storm below the threshold and scales it ab
 
   const big = dramaSpec(transitionIntensity("math"));
   assert.equal(big.shatter, true);
-  assert.ok(big.glyphs > 0, "a structure jump throws glyphs");
+  assert.ok(big.glyphs > 0, "a structure shift throws glyphs");
   assert.ok(big.shakeAmp > cheap.shakeAmp, "a dearer move shakes harder");
   assert.ok(big.duration > dramaSpec(SHATTER_MIN_INTENSITY).duration, "and runs longer");
 
@@ -402,7 +402,7 @@ test("requiredTransition returns null when a snapshot is missing", () => {
 });
 
 test("requiredTransition returns null when the node is in the same reality", () => {
-  const sess = { Universe: "Origin", Timeline: "Prime", Quantum: "Q0", Mathematics: "Classical", Simulation: 0, Consensus: 0, Observer: "Human" };
+  const sess = { Universe: "Origin", HubbleVolume: "Local", Quantum: "Q0", Mathematics: "Classical", Simulation: 0, Consensus: 0, Observer: "Human" };
   // Same reality, different physical place — reachable by ordinary travel.
   const node = { ...sess, Location: "park" };
   assert.equal(requiredTransition(sess, node), null);
@@ -416,12 +416,12 @@ test("requiredTransition names the transition and command for the differing axis
 });
 
 test("requiredTransition names the back command when the node is nearer base", () => {
-  const sess = { Quantum: "Q2", Consensus: 1, Simulation: 2, Timeline: "T1", Universe: "U1", Mathematics: "M1" };
+  const sess = { Quantum: "Q2", Consensus: 1, Simulation: 2, HubbleVolume: "H1", Universe: "U1", Mathematics: "M1" };
   assert.equal(requiredTransition({ Quantum: "Q2" }, { Quantum: "Q0" }).command, "shift back ×2");
   assert.equal(requiredTransition({ Quantum: "Q2" }, { Quantum: "Q1" }).command, "shift back");
   assert.equal(requiredTransition({ Consensus: 1 }, { Consensus: 0 }).command, "align");
   assert.equal(requiredTransition({ Simulation: 2 }, { Simulation: 1 }).command, "simulate back");
-  assert.equal(requiredTransition({ Timeline: "T1" }, { Timeline: "Prime" }).command, "jump back");
+  assert.equal(requiredTransition({ HubbleVolume: "H1" }, { HubbleVolume: "Local" }).command, "hubble back");
   assert.equal(requiredTransition({ Universe: "U1" }, { Universe: "Origin" }).command, "universe back");
   assert.equal(requiredTransition({ Mathematics: "M1" }, { Mathematics: "Classical" }).command, "mathematical back");
   assert.equal(requiredTransition(sess, { ...sess, Quantum: "Q3" }).command, "shift");
@@ -447,7 +447,7 @@ test("isPhysical: the travel-command modes are physical, transitions are not", (
     assert.equal(isPhysical(mode), true, `${mode} should be physical`);
     assert.ok(PHYSICAL_MODES.has(mode), `${mode} should be in PHYSICAL_MODES`);
   }
-  for (const mode of ["quantum", "timeline", "universe", "observer", "time", undefined, "nonsense"]) {
+  for (const mode of ["quantum", "hubble", "universe", "observer", "time", undefined, "nonsense"]) {
     assert.equal(isPhysical(mode), false, `${String(mode)} should not be physical`);
   }
 });
@@ -554,7 +554,7 @@ test("edgeRestLength: physical modes rest short so a reality's locations cluster
 
 test("edgeRestLength: reality transitions rest longer, pushing child sub-graphs out", () => {
   assert.equal(edgeRestLength("quantum"), REST_TRANSITION);
-  assert.equal(edgeRestLength("timeline"), REST_TRANSITION);
+  assert.equal(edgeRestLength("hubble"), REST_TRANSITION);
   assert.ok(REST_TRANSITION > REST_PHYSICAL);
 });
 
@@ -584,7 +584,7 @@ test("edgeWeight: cost at/over the cap saturates at the thick, opaque end", () =
 test("edgeWeight: width and alpha rise monotonically with cost", () => {
   const cheap = edgeWeight(2);       // an observe shift
   const mid = edgeWeight(500);
-  const dear = edgeWeight(50000);    // a mathematical jump
+  const dear = edgeWeight(50000);    // a mathematical shift
   assert.ok(cheap.width < mid.width && mid.width < dear.width);
   assert.ok(cheap.alpha < mid.alpha && mid.alpha < dear.alpha);
 });
@@ -634,7 +634,7 @@ test("depthAlpha: a distant node is dimmer than a near one across the same range
 });
 
 test("abbreviateLabel: names within the limit are returned unchanged", () => {
-  assert.equal(abbreviateLabel("Prime"), "Prime");
+  assert.equal(abbreviateLabel("Local"), "Local");
   const exact = "x".repeat(LABEL_MAX);
   assert.equal(abbreviateLabel(exact), exact);
 });
@@ -658,7 +658,7 @@ test("abbreviateLabel: non-string input yields an empty string", () => {
 
 test("escapeHtml: leaves ordinary text untouched", () => {
   assert.equal(escapeHtml("Bat"), "Bat");
-  assert.equal(escapeHtml("Timeline Prime-2"), "Timeline Prime-2");
+  assert.equal(escapeHtml("Hubble volume H2-2"), "Hubble volume H2-2");
 });
 
 test("escapeHtml: neutralises markup so values can't inject HTML", () => {
@@ -682,7 +682,7 @@ test("hashString is deterministic and non-negative", () => {
 });
 
 test("axisLevel: base value and empty resolve to zero", () => {
-  assert.equal(axisLevel("Prime", DEFAULTS.Timeline), 0);
+  assert.equal(axisLevel("Local", DEFAULTS.HubbleVolume), 0);
   assert.equal(axisLevel("Q0", DEFAULTS.Quantum), 0);
   assert.equal(axisLevel("", DEFAULTS.Universe), 0);
   assert.equal(axisLevel(undefined, DEFAULTS.Observer), 0);
@@ -690,7 +690,7 @@ test("axisLevel: base value and empty resolve to zero", () => {
 });
 
 test("axisLevel: numbers and trailing-number labels read as their level", () => {
-  assert.equal(axisLevel("T1", DEFAULTS.Timeline), 1);
+  assert.equal(axisLevel("H1", DEFAULTS.HubbleVolume), 1);
   assert.equal(axisLevel("Q3", DEFAULTS.Quantum), 3);
   assert.equal(axisLevel(2, 0), 2); // simulation / consensus ints
 });
@@ -702,19 +702,19 @@ test("axisLevel: arbitrary labels get a small stable non-zero offset", () => {
 });
 
 test("realityCenter: base reality sits at the origin", () => {
-  const c = realityCenter({ Timeline: "Prime", Quantum: "Q0", Universe: "Origin", Mathematics: "Classical", Simulation: 0, Consensus: 0, Observer: "Human" });
+  const c = realityCenter({ HubbleVolume: "Local", Quantum: "Q0", Universe: "Origin", Mathematics: "Classical", Simulation: 0, Consensus: 0, Observer: "Human" });
   assert.equal(c.x, 0);
   assert.equal(c.y, 0);
 });
 
 test("realityCenter: each axis fans out in its own fixed direction and scales with level", () => {
-  const t1 = realityCenter({ Timeline: "T1" });
-  assert.deepEqual([t1.x, t1.y], [AXIS_DIR.timeline[0] * REALITY_SPREAD, AXIS_DIR.timeline[1] * REALITY_SPREAD]);
-  // A quantum shift leans left, a timeline jump leans right.
+  const t1 = realityCenter({ HubbleVolume: "H1" });
+  assert.deepEqual([t1.x, t1.y], [AXIS_DIR.hubble[0] * REALITY_SPREAD, AXIS_DIR.hubble[1] * REALITY_SPREAD]);
+  // A quantum shift leans left, a Hubble-volume move leans right.
   const q1 = realityCenter({ Quantum: "Q1" });
   assert.ok(q1.x < 0 && t1.x > 0);
   // Two steps out sits twice as far as one.
-  const t2 = realityCenter({ Timeline: "T2" });
+  const t2 = realityCenter({ HubbleVolume: "H2" });
   assert.equal(t2.x, t1.x * 2);
 });
 
@@ -727,7 +727,7 @@ test("every axis direction points downward, so a new reality never appears above
 
 test("realityCenter: every single-axis reality sits below base reality", () => {
   const cases = [
-    { Timeline: "T1" },
+    { HubbleVolume: "H1" },
     { Quantum: "Q1" },
     { Universe: "Elsewhere" },
     { Mathematics: "Intuitionist" },
@@ -744,7 +744,7 @@ test("layoutTarget: even a non-home place in a new reality lands below base real
   // The physical ring can nudge a node upward within its reality, but the
   // downward reality offset must always win so nodes are created downward.
   for (const place of ["Park", "Station", "City Centre", "Museum", "Harbour"]) {
-    assert.ok(layoutTarget({ Location: place, Timeline: "T1" }).y > 0, `${place} should sit below base`);
+    assert.ok(layoutTarget({ Location: place, HubbleVolume: "H1" }).y > 0, `${place} should sit below base`);
     assert.ok(layoutTarget({ Location: place, Quantum: "Q1" }).y > 0, `${place} should sit below base`);
   }
 });
@@ -764,7 +764,7 @@ test("layoutTarget: the same place lands at the same relative offset in every re
 });
 
 test("layoutTarget: non-home places sit exactly PHYS_RADIUS from their reality centre", () => {
-  const node = { Location: "Station", Timeline: "T1" };
+  const node = { Location: "Station", HubbleVolume: "H1" };
   const c = realityCenter(node);
   const p = layoutTarget(node);
   const r = Math.hypot(p.x - c.x, p.y - c.y);
@@ -772,7 +772,7 @@ test("layoutTarget: non-home places sit exactly PHYS_RADIUS from their reality c
 });
 
 test("layoutTarget is deterministic for the same node", () => {
-  const node = { Location: "City Centre", Quantum: "Q2", Timeline: "T1" };
+  const node = { Location: "City Centre", Quantum: "Q2", HubbleVolume: "H1" };
   assert.deepEqual(layoutTarget(node), layoutTarget(node));
 });
 
@@ -781,7 +781,7 @@ test("chainIndices: splits a generated ID into its anchor and numeric chain", ()
   // (hyphenated slugs included) and expose only the pure-digit chain segments;
   // reality-axis suffixes (q1/t1) are neither anchor nor chain.
   assert.deepEqual(chainIndices("well-1-2-3"), { anchor: "well", indices: ["1", "2", "3"] });
-  assert.deepEqual(chainIndices("well-1-1-q1-t1"), { anchor: "well", indices: ["1", "1"] });
+  assert.deepEqual(chainIndices("well-1-1-q1-h1"), { anchor: "well", indices: ["1", "1"] });
   assert.deepEqual(chainIndices("kirkstall-abbey-1"), { anchor: "kirkstall-abbey", indices: ["1"] });
 });
 
@@ -798,11 +798,11 @@ test("layoutTarget: a generated chain node descends one CHAIN_STEP per depth", (
   // depth d sits at y = centre + PHYS_RADIUS + d*CHAIN_STEP. Because y only ever
   // increases with depth, a child is always below its parent — new nodes are
   // created downward and never come back up.
-  const c = realityCenter({ Quantum: "Q1", Timeline: "T1" });
+  const c = realityCenter({ Quantum: "Q1", HubbleVolume: "H1" });
   let lastY = -Infinity;
   for (let d = 1; d <= 4; d++) {
-    const id = "well-" + Array(d).fill("1").join("-") + "-q1-t1";
-    const p = layoutTarget({ ID: id, Location: "Node", Quantum: "Q1", Timeline: "T1" });
+    const id = "well-" + Array(d).fill("1").join("-") + "-q1-h1";
+    const p = layoutTarget({ ID: id, Location: "Node", Quantum: "Q1", HubbleVolume: "H1" });
     assert.ok(Math.abs((p.y - c.y) - (PHYS_RADIUS + d * CHAIN_STEP)) < 1e-9, `depth ${d} y offset`);
     assert.ok(p.y > lastY, `depth ${d} sits strictly below depth ${d - 1}`);
     lastY = p.y;
@@ -815,13 +815,13 @@ test("layoutTarget: a generated chain child never rises above its parent", () =>
   // several distinct anchors and branch indices — no step ever moves upward.
   const chains = [
     ["well-1-q1", "well-1-1-q1", "well-1-1-1-q1", "well-1-1-1-1-q1"],
-    ["snicket-2-t1", "snicket-2-1-t1", "snicket-2-1-3-t1"],
-    ["ginnel-3-2-q2-t1", "ginnel-3-2-1-q2-t1"],
+    ["snicket-2-h1", "snicket-2-1-h1", "snicket-2-1-3-h1"],
+    ["ginnel-3-2-q2-h1", "ginnel-3-2-1-q2-h1"],
   ];
   for (const chain of chains) {
     let lastY = -Infinity;
     for (const id of chain) {
-      const p = layoutTarget({ ID: id, Location: "Node", Quantum: "Q1", Timeline: "T1" });
+      const p = layoutTarget({ ID: id, Location: "Node", Quantum: "Q1", HubbleVolume: "H1" });
       assert.ok(p.y >= lastY - 1e-9, `${id} must not rise above its parent (y ${p.y} < ${lastY})`);
       lastY = p.y;
     }
@@ -832,9 +832,9 @@ test("layoutTarget: sibling generated nodes separate horizontally instead of sta
   // Same anchor and depth but a different final chain index must fan apart across
   // x (at the same y row), so a cluster's siblings are individually clickable
   // rather than collapsed onto one point.
-  const base = { Quantum: "Q1", Timeline: "T1", Location: "Node" };
-  const a = layoutTarget({ ...base, ID: "well-1-1-q1-t1" });
-  const b = layoutTarget({ ...base, ID: "well-1-2-q1-t1" });
+  const base = { Quantum: "Q1", HubbleVolume: "H1", Location: "Node" };
+  const a = layoutTarget({ ...base, ID: "well-1-1-q1-h1" });
+  const b = layoutTarget({ ...base, ID: "well-1-2-q1-h1" });
   // Siblings share a depth, so they share a row.
   assert.ok(Math.abs(a.y - b.y) < 1e-9, "siblings sit on the same downward row");
   // Adjacent indices fan a full CHAIN_FAN apart — enough to hit-test each one.
@@ -842,7 +842,7 @@ test("layoutTarget: sibling generated nodes separate horizontally instead of sta
 });
 
 test("layoutTarget: a generated chain node is deterministic", () => {
-  const node = { ID: "well-1-2-1-q1-t1", Location: "Node", Quantum: "Q1", Timeline: "T1" };
+  const node = { ID: "well-1-2-1-q1-h1", Location: "Node", Quantum: "Q1", HubbleVolume: "H1" };
   assert.deepEqual(layoutTarget(node), layoutTarget(node));
 });
 
@@ -851,31 +851,31 @@ test("realityShells: an empty set yields no shells", () => {
 });
 
 test("realityShells: base-only nodes nest one shell per level, outermost first", () => {
-  // All base (Classical/Origin/Prime), so the three levels share the same member
+  // All base (Classical/Origin/Local), so the three levels share the same member
   // cloud: one math shell (Level IV), one universe shell (Level II) and one
-  // timeline shell (Level I). They arrive outermost-first (math, universe,
-  // timeline) so the caller paints big faint shells behind the nested ones.
+  // Hubble-volume shell (Level I). They arrive outermost-first (math, universe,
+  // Hubble volume) so the caller paints big faint shells behind the nested ones.
   const shells = realityShells([
     { ID: "a", Location: "Alpha" },
     { ID: "b", Location: "Beta" },
     { ID: "c", Location: "Gamma" },
   ]);
-  assert.deepEqual(shells.map((s) => s.kind), ["math", "universe", "timeline"]);
+  assert.deepEqual(shells.map((s) => s.kind), ["math", "universe", "hubble"]);
   for (const s of shells) assert.equal(s.count, 3);
 });
 
 test("realityShells: a nested shell's radius sits inside its parent's", () => {
   // One member cloud shared across all three levels, so the levels share a centroid
   // and raw radius. Each parent is then grown to enclose its child by SHELL_GAP
-  // (encloseChildren), so math ⊃ universe ⊃ timeline holds by exactly one gap each.
-  const [math, universe, timeline] = realityShells([
+  // (encloseChildren), so math ⊃ universe ⊃ Hubble volume holds by exactly one gap each.
+  const [math, universe, hubble] = realityShells([
     { ID: "a", Location: "Alpha" },
     { ID: "b", Location: "Beta" },
   ]);
   assert.ok(math.radius > universe.radius, "math shell encloses the universe shell");
-  assert.ok(universe.radius > timeline.radius, "universe shell encloses the timeline shell");
+  assert.ok(universe.radius > hubble.radius, "universe shell encloses the Hubble-volume shell");
   assert.ok(Math.abs((math.radius - universe.radius) - SHELL_GAP) < 1e-9);
-  assert.ok(Math.abs((universe.radius - timeline.radius) - SHELL_GAP) < 1e-9);
+  assert.ok(Math.abs((universe.radius - hubble.radius) - SHELL_GAP) < 1e-9);
 });
 
 test("realityShells: a shell's centre is the centroid of its members' homes", () => {
@@ -891,18 +891,18 @@ test("realityShells: a shell's centre is the centroid of its members' homes", ()
 test("realityShells: two universes under one structure share a math shell but split the universe shell", () => {
   // Both nodes keep Classical maths, so there is a single math shell enclosing
   // both; they differ by Universe, so each gets its own universe shell (and its
-  // own timeline shell, since a timeline is nested inside a universe).
+  // own Hubble-volume shell, since a Hubble volume is nested inside a universe).
   const shells = realityShells([
     { ID: "a", Location: "Home" },
     { ID: "b", Location: "Home", Universe: "U1" },
   ]);
   const math = shells.filter((s) => s.kind === "math");
   const universe = shells.filter((s) => s.kind === "universe");
-  const timeline = shells.filter((s) => s.kind === "timeline");
+  const hubble = shells.filter((s) => s.kind === "hubble");
   assert.equal(math.length, 1);
   assert.equal(math[0].count, 2);
   assert.equal(universe.length, 2);
-  assert.equal(timeline.length, 2);
+  assert.equal(hubble.length, 2);
 });
 
 test("realityShells: a quantum branch adds no shell of its own", () => {
@@ -913,7 +913,7 @@ test("realityShells: a quantum branch adds no shell of its own", () => {
     { ID: "a", Location: "Home" },
     { ID: "b", Location: "Home", Quantum: "Q1" },
   ]);
-  assert.deepEqual(shells.map((s) => s.kind), ["math", "universe", "timeline"]);
+  assert.deepEqual(shells.map((s) => s.kind), ["math", "universe", "hubble"]);
   for (const s of shells) assert.equal(s.count, 2);
 });
 
@@ -929,7 +929,7 @@ test("realityShells: a distinct mathematical structure gets its own math shell",
 
 test("realityShells is deterministic for the same nodes", () => {
   const nodes = [
-    { ID: "a", Location: "Alpha", Universe: "U1", Timeline: "T1" },
+    { ID: "a", Location: "Alpha", Universe: "U1", HubbleVolume: "H1" },
     { ID: "b", Location: "Beta", Quantum: "Q2" },
   ];
   assert.deepEqual(realityShells(nodes), realityShells(nodes));
@@ -943,7 +943,7 @@ test("realityShells: grows a shell to enclose the live positions it is given", (
   const live = { a: { x: 0, y: 0, z: 0 }, b: { x: 400, y: 0, z: 0 } };
   const math = realityShells(nodes, (n) => live[n.ID]).find((s) => s.kind === "math");
   // Centre is the midpoint (200,0); the far member sits 200 out, plus SHELL_PAD.
-  // These base-only nodes also share a nested universe and timeline shell at the
+  // These base-only nodes also share a nested universe and Hubble-volume shell at the
   // same centroid, so the math shell is grown two SHELL_GAP steps to enclose them.
   assert.ok(Math.abs(math.cx - 200) < 1e-9);
   assert.ok(Math.abs(math.radius - (200 + SHELL_PAD + 2 * SHELL_GAP)) < 1e-9);
@@ -979,26 +979,26 @@ function keyOf(value, base) {
 }
 
 // nodeShells finds the three shells a node belongs to (its math / universe /
-// timeline), matched by the same axis keys realityShells groups on.
+// Hubble volume), matched by the same axis keys realityShells groups on.
 function nodeShells(shells, n) {
   const m = keyOf(n.Mathematics, DEFAULTS.Mathematics);
   const u = keyOf(n.Universe, DEFAULTS.Universe);
-  const t = keyOf(n.Timeline, DEFAULTS.Timeline);
+  const t = keyOf(n.HubbleVolume, DEFAULTS.HubbleVolume);
   return {
     math: shells.find((s) => s.kind === "math" && s.math === m),
     universe: shells.find((s) => s.kind === "universe" && s.math === m && s.universe === u),
-    timeline: shells.find((s) => s.kind === "timeline" && s.math === m && s.universe === u && s.timeline === t),
+    hubble: shells.find((s) => s.kind === "hubble" && s.math === m && s.universe === u && s.hubble === t),
   };
 }
 
-// A spread of nodes across several structures, universes and timelines (plus a
+// A spread of nodes across several structures, universes and Hubble volumes (plus a
 // quantum branch that adds no shell), used by the containment/nesting tests.
 const SHELL_NODES = [
   { ID: "n0", Location: "Home" },
   { ID: "n1", Location: "Home", Universe: "U1" },
-  { ID: "n2", Location: "Home", Universe: "U1", Timeline: "T1" },
+  { ID: "n2", Location: "Home", Universe: "U1", HubbleVolume: "H1" },
   { ID: "n3", Location: "Home", Mathematics: "M1" },
-  { ID: "n4", Location: "Home", Mathematics: "M1", Universe: "U2", Timeline: "T2" },
+  { ID: "n4", Location: "Home", Mathematics: "M1", Universe: "U2", HubbleVolume: "H2" },
   { ID: "n5", Location: "Home", Quantum: "Q1" },
 ];
 
@@ -1016,7 +1016,7 @@ test("realityShells: every node sits inside each of its shells, wherever it is p
   for (const n of SHELL_NODES) {
     const p = pos.get(n.ID);
     const own = nodeShells(shells, n);
-    for (const kind of ["math", "universe", "timeline"]) {
+    for (const kind of ["math", "universe", "hubble"]) {
       const s = own[kind];
       assert.ok(s, `node ${n.ID} has a ${kind} shell`);
       const d = Math.hypot(p.x - s.cx, p.y - s.cy);
@@ -1036,11 +1036,11 @@ test("realityShells: every child shell is fully enclosed by its parent, wherever
     const reach = Math.hypot(u.cx - parent.cx, u.cy - parent.cy) + u.radius;
     assert.ok(reach <= parent.radius + 1e-9, "universe shell is inside its math shell");
   }
-  for (const t of shells.filter((s) => s.kind === "timeline")) {
+  for (const t of shells.filter((s) => s.kind === "hubble")) {
     const parent = universes.find((s) => s.math === t.math && s.universe === t.universe);
-    assert.ok(parent, `timeline shell ${t.math}/${t.universe}/${t.timeline} has a universe parent`);
+    assert.ok(parent, `Hubble-volume shell ${t.math}/${t.universe}/${t.hubble} has a universe parent`);
     const reach = Math.hypot(t.cx - parent.cx, t.cy - parent.cy) + t.radius;
-    assert.ok(reach <= parent.radius + 1e-9, "timeline shell is inside its universe shell");
+    assert.ok(reach <= parent.radius + 1e-9, "Hubble-volume shell is inside its universe shell");
   }
 });
 
@@ -1060,9 +1060,9 @@ function pointInPolygon(p, poly) {
 test("realityShells: spheres are measured in 3D, so depth spread grows the radius", () => {
   const nodes = [{ ID: "a", Location: "Home" }, { ID: "b", Location: "Home" }];
   const live = { a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 300 } };
-  const timeline = realityShells(nodes, (n) => live[n.ID]).find((s) => s.kind === "timeline");
-  approx(timeline.cz, 150);
-  approx(timeline.radius, 150 + SHELL_PAD);
+  const hubble = realityShells(nodes, (n) => live[n.ID]).find((s) => s.kind === "hubble");
+  approx(hubble.cz, 150);
+  approx(hubble.radius, 150 + SHELL_PAD);
 });
 
 test("shellSilhouette: every node inside a sphere projects inside its outline, at any angle", () => {
@@ -1129,11 +1129,11 @@ test("shellKeys: match the keys realityShells gives each shell", () => {
   const shells = realityShells([n]);
   for (const s of shells) assert.equal(s.key, keys[s.kind]);
   assert.equal(shells.find((s) => s.kind === "universe").parentKey, keys.math);
-  assert.equal(shells.find((s) => s.kind === "timeline").parentKey, keys.universe);
+  assert.equal(shells.find((s) => s.kind === "hubble").parentKey, keys.universe);
   assert.equal(shells.find((s) => s.kind === "math").parentKey, "");
 });
 
-// A map like a real session: base reality, a universe shift, a jump, then a new
+// A map like a real session: base reality, a universe shift, a Hubble-volume move, then a new
 // structure explored a little — enough for sibling spheres to collide.
 const PLACES = ["Home", "Station", "Park", "Well", "City Centre"];
 function realityNodes(axes, depth, suffix) {
@@ -1142,10 +1142,10 @@ function realityNodes(axes, depth, suffix) {
 const SESSION = [
   ...realityNodes({}, 0, ""),
   ...realityNodes({ Universe: "U1" }, 1, "-u1"),
-  ...realityNodes({ Universe: "U1", Timeline: "T1" }, 2, "-u1-t1"),
-  ...realityNodes({ Mathematics: "M1", Universe: "U1", Timeline: "T1" }, 3, "-m1-u1-t1"),
-  ...realityNodes({ Mathematics: "M1", Universe: "U2", Timeline: "T1" }, 4, "-m1-u2-t1"),
-  ...realityNodes({ Mathematics: "M1", Universe: "U2", Timeline: "T1", Quantum: "Q1" }, 5, "-m1-u2-q1-t1"),
+  ...realityNodes({ Universe: "U1", HubbleVolume: "H1" }, 2, "-u1-h1"),
+  ...realityNodes({ Mathematics: "M1", Universe: "U1", HubbleVolume: "H1" }, 3, "-m1-u1-h1"),
+  ...realityNodes({ Mathematics: "M1", Universe: "U2", HubbleVolume: "H1" }, 4, "-m1-u2-h1"),
+  ...realityNodes({ Mathematics: "M1", Universe: "U2", HubbleVolume: "H1", Quantum: "Q1" }, 5, "-m1-u2-q1-h1"),
 ];
 const offsetHomes = (offsets) => (n) => {
   const h = layoutTarget(n);
@@ -1184,12 +1184,12 @@ test("separateShells: is deterministic and leaves an already-clear layout alone"
 
 test("realityShells: each shell is labelled with the reality version it denotes", () => {
   const shells = realityShells([
-    { ID: "a", Location: "Home", Universe: "U1", Timeline: "T1", Mathematics: "M1" },
+    { ID: "a", Location: "Home", Universe: "U1", HubbleVolume: "H1", Mathematics: "M1" },
   ]);
   const byKind = Object.fromEntries(shells.map((s) => [s.kind, s.label]));
   assert.equal(byKind.math, "M1");
   assert.equal(byKind.universe, "U1");
-  assert.equal(byKind.timeline, "T1");
+  assert.equal(byKind.hubble, "H1");
 });
 
 test("realityShells: a base shell's label falls back to the default reality name", () => {
@@ -1197,21 +1197,21 @@ test("realityShells: a base shell's label falls back to the default reality name
   const byKind = Object.fromEntries(shells.map((s) => [s.kind, s.label]));
   assert.equal(byKind.math, DEFAULTS.Mathematics);
   assert.equal(byKind.universe, DEFAULTS.Universe);
-  assert.equal(byKind.timeline, DEFAULTS.Timeline);
+  assert.equal(byKind.hubble, DEFAULTS.HubbleVolume);
 });
 
 test("shellStyle: known kinds resolve, unknown falls back to math", () => {
   assert.equal(shellStyle("universe"), SHELL_STYLE.universe);
-  assert.equal(shellStyle("timeline"), SHELL_STYLE.timeline);
+  assert.equal(shellStyle("hubble"), SHELL_STYLE.hubble);
   assert.equal(shellStyle("nope"), SHELL_STYLE.math);
 });
 
 test("shell colours match their reality transition's edge colour", () => {
   // A shell, the transition edges that cross it, and the legend all read the same
-  // hue: SHELL_STYLE mirrors MODE_STYLE for math, universe and timeline.
+  // hue: SHELL_STYLE mirrors MODE_STYLE for math, universe and Hubble volume.
   assert.equal(SHELL_STYLE.math.rgb, modeStyle("math").rgb);
   assert.equal(SHELL_STYLE.universe.rgb, modeStyle("universe").rgb);
-  assert.equal(SHELL_STYLE.timeline.rgb, modeStyle("timeline").rgb);
+  assert.equal(SHELL_STYLE.hubble.rgb, modeStyle("hubble").rgb);
 });
 
 // ── Orbit camera ────────────────────────────────────────────────────────────
@@ -1459,8 +1459,8 @@ test("searchNodes: exact beats prefix beats word-prefix beats substring", () => 
 });
 
 test("journeyStep: one hop of the required transition, then travel", () => {
-  const sess = { Location: "home", Mathematics: "Classical", Universe: "Origin", Timeline: "Prime", Quantum: "Q0", Simulation: 0, Consensus: 0, Observer: "Human" };
-  const q2 = { id: "home-q2", reachable: false, Mathematics: "Classical", Universe: "Origin", Timeline: "Prime", Quantum: "Q2", Simulation: 0, Consensus: 0, Observer: "Human" };
+  const sess = { Location: "home", Mathematics: "Classical", Universe: "Origin", HubbleVolume: "Local", Quantum: "Q0", Simulation: 0, Consensus: 0, Observer: "Human" };
+  const q2 = { id: "home-q2", reachable: false, Mathematics: "Classical", Universe: "Origin", HubbleVolume: "Local", Quantum: "Q2", Simulation: 0, Consensus: 0, Observer: "Human" };
   assert.deepEqual(journeyStep(sess, q2), { command: "shift", mode: "quantum" });
   assert.deepEqual(journeyStep({ ...sess, Quantum: "Q3" }, q2), { command: "shift back", mode: "quantum" });
   assert.deepEqual(journeyStep({ ...sess, Quantum: "Q2" }, { ...q2, reachable: true }), { command: "travel home-q2", mode: "travel" });
@@ -1470,13 +1470,13 @@ test("journeyStep: one hop of the required transition, then travel", () => {
 });
 
 test("forwardMoves: one ghost per transition, one level out and one layer down", () => {
-  const cur = { ID: "home", Location: "Home", Mathematics: "Classical", Universe: "U1", Timeline: "Prime", Quantum: "Q2", Simulation: 1, Consensus: 0, Observer: "Human", Depth: 4 };
+  const cur = { ID: "home", Location: "Home", Mathematics: "Classical", Universe: "U1", HubbleVolume: "Local", Quantum: "Q2", Simulation: 1, Consensus: 0, Observer: "Human", Depth: 4 };
   const moves = forwardMoves(cur);
   assert.equal(moves.length, TRANSITIONS.length);
   const by = Object.fromEntries(moves.map((m) => [m.mode, m]));
   assert.equal(by.quantum.snapshot.Quantum, "Q3");
   assert.equal(by.universe.snapshot.Universe, "U2");
-  assert.equal(by.timeline.snapshot.Timeline, "T1");
+  assert.equal(by.hubble.snapshot.HubbleVolume, "H1");
   assert.equal(by.math.snapshot.Mathematics, "M1");
   assert.equal(by.simulation.snapshot.Simulation, 2);
   assert.equal(by.consensus.snapshot.Consensus, 1);
