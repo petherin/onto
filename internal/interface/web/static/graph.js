@@ -2,7 +2,7 @@
 // into it (positions persist, so the map stays stable) and layoutStep runs one
 // frame of the force layout that settles every node at its home.
 
-import { edgeRestLength, isPhysical, layerZ, layoutTarget, separateShells, shellKeys, shellOffsetX } from "./logic.js";
+import { edgeRestLength, HUD_AXES, isPhysical, layerZ, layoutTarget, separateShells, shellKeys, shellOffsetX } from "./logic.js";
 
 export let edges = [];
 export const nodes = new Map(); // id -> {id, name, x, y, z, vx, vy, vz}
@@ -78,13 +78,8 @@ function nodeInfo(n) {
     description: n.Description || "",
     address: n.OntoAddress || "",
     reachable: !!n.Reachable,
-    Mathematics: n.Mathematics,
-    Universe: n.Universe,
-    HubbleVolume: n.HubbleVolume,
-    Quantum: n.Quantum,
-    Simulation: n.Simulation,
-    Consensus: n.Consensus,
-    Observer: n.Observer,
+    // Each reality axis's value (a NodeSnapshot carries every axis but time).
+    ...Object.fromEntries(HUD_AXES.map((t) => [t.axis, n[t.axis]])),
   };
 }
 

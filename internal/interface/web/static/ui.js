@@ -2,7 +2,7 @@
 // energy, objective), the log, the inspector, the header toggles and help, the
 // command buttons, the home confirmation, the console drawer and the legends.
 
-import { DEFAULTS, escapeHtml, modeStyle, physicalRoute, requiredTransition, routeTotals, shellStyle, TRANSITION_LEGEND, TRANSITIONS_BY_COST } from "./logic.js";
+import { axisActive, escapeHtml, HUD_AXES, modeStyle, physicalRoute, requiredTransition, routeTotals, shellStyle, TRANSITION_LEGEND, TRANSITIONS_BY_COST } from "./logic.js";
 import { S } from "./state.js";
 import { DOUBLE, DOUBLE_OR_ENTER, refreshThemeColors, TAP } from "./dom.js";
 import { edges, nodes } from "./graph.js";
@@ -62,15 +62,8 @@ export function renderHUD(sess) {
   const rest = (sess.ShortOntoAddress || "").replace(/^onto:\/\//, "");
   brandEl.innerHTML = `onto<span>://</span><b class="brand-addr">${escapeHtml(rest)}</b>`;
   brandEl.title = sess.OntoAddress || sess.ShortOntoAddress || "";
-  const parts = [
-    badge("math", sess.Mathematics, sess.Mathematics !== DEFAULTS.Mathematics),
-    badge("universe", sess.Universe, sess.Universe !== DEFAULTS.Universe),
-    badge("Hubble", sess.HubbleVolume, sess.HubbleVolume !== DEFAULTS.HubbleVolume),
-    badge("quantum", sess.Quantum, sess.Quantum !== DEFAULTS.Quantum),
-    badge("sim", sess.Simulation, sess.Simulation > 0),
-    badge("cons", sess.Consensus, sess.Consensus > 0),
-    badge("observer", sess.Observer, sess.Observer !== DEFAULTS.Observer),
-  ];
+  // One chip per reality axis (HUD_AXES), lit while you are away from base.
+  const parts = HUD_AXES.map((t) => badge(t.badge, sess[t.axis], axisActive(t, sess[t.axis])));
   axesEl.innerHTML = parts.join("");
   costEl.textContent = Math.round(sess.CumulativeCost || 0);
   renderGame(sess);
