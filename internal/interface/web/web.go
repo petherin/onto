@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -50,6 +51,12 @@ type Server struct {
 	// everything except /healthz. Empty means the server is open, as for
 	// local play with make web.
 	password string
+
+	// Defences for running in public (protect.go): the wrong-password
+	// lockout, the per-client command rate limit, and the map size cap.
+	auth         *authLimiter
+	commands     *rateLimiter
+	maxLocations int
 }
 
 // stateDTO is the JSON payload returned to the browser after every request.
@@ -65,7 +72,14 @@ type stateDTO struct {
 }
 
 // NewServer builds a Server ready to be mounted with Handler.
-func NewServer(app *facade.App) *Server { return &Server{app: app} }
+func NewServer(app *facade.App) *Server {
+	return &Server{
+		app:          app,
+		auth:         newAuthLimiter(),
+		commands:     newRateLimiter(cmdRatePerSec, cmdBurst),
+		maxLocations: maxLocationsFromEnv(),
+	}
+}
 
 // Handler returns the HTTP handler serving the SPA and JSON API.
 func (s *Server) Handler() http.Handler {
@@ -91,17 +105,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok\n"))
 	})
-	if s.password == "" {
-		return mux
+	// Outermost first: security headers on every response, then the password
+	// (when set), then the API guards (same-site, JSON, size, rate).
+	h := s.protectAPI(mux)
+	if s.password != "" {
+		h = s.requirePassword(h)
 	}
-	return s.requirePassword(mux)
+	return securityHeaders(h)
 }
 
 // requirePassword wraps next in HTTP Basic auth. The browser shows its own
 // sign-in box and then sends the password with every request, including the
 // page's own API calls, so the front end needs no changes. Any username is
 // accepted; only the password is checked, in constant time (both sides are
-// hashed first so their lengths don't leak either). /healthz stays open.
+// hashed first so their lengths don't leak either). /healthz stays open. After
+// authMaxFailures wrong passwords a client is locked out for a while
+// (protect.go), so the password can't be guessed by brute force.
 func (s *Server) requirePassword(next http.Handler) http.Handler {
 	want := sha256.Sum256([]byte(s.password))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -109,11 +128,23 @@ func (s *Server) requirePassword(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		ip := clientIP(r)
+		if wait := s.auth.lockedFor(ip); wait > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+			http.Error(w, "Too many wrong passwords; try again later.", http.StatusTooManyRequests)
+			return
+		}
 		_, pw, ok := r.BasicAuth()
 		got := sha256.Sum256([]byte(pw))
 		if ok && subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
+			s.auth.succeeded(ip)
 			next.ServeHTTP(w, r)
 			return
+		}
+		// A request with no password at all is just the browser asking which
+		// password to use; only a wrong one counts towards the lockout.
+		if ok {
+			s.auth.failed(ip)
 		}
 		w.Header().Set("WWW-Authenticate", `Basic realm="Onto", charset="UTF-8"`)
 		http.Error(w, "Password required.", http.StatusUnauthorized)
@@ -168,7 +199,16 @@ func Run(app *facade.App, addr string) error {
 // saves unsaved mutations (SaveIfDirty). It returns a serve error, or a save
 // error, if either happens.
 func serve(ctx context.Context, s *Server, ln net.Listener) error {
-	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	// Timeouts and a header cap stop slow or oversized requests from holding
+	// connections open.
+	srv := &http.Server{
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	select {
@@ -220,6 +260,10 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.mapFull(body.Command) {
+		s.writeState(w, fmt.Sprintf("The map is full (%d places). Press reset map to start again.", s.maxLocations))
+		return
+	}
 	s.writeState(w, s.execute(body.Command))
 }
 

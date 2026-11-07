@@ -1,6 +1,6 @@
 module github.com/petherin/onto
 
-go 1.26.5
+go 1.26.10
 
 require (
 	github.com/chzyer/readline v1.5.1

@@ -9,7 +9,9 @@
 # Build context is the repository root.
 
 # ── Build stage ──────────────────────────────────────────────────────────────
-FROM golang:1.26-alpine AS builder
+# Base images are pinned by digest (the tag is kept for readability) so a
+# re-pushed tag can't change what's built; Dependabot proposes updates.
+FROM golang:1.26-alpine@sha256:87c65a688975c0b1d4585d204874c45ca78354670e3a5f11368c5a492303d696 AS builder
 
 WORKDIR /build
 
@@ -20,7 +22,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o onto-web ./cmd/web
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
-FROM alpine:3.20
+FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 
 # An unprivileged user to run the server as. The entrypoint starts as root only
 # to make the data volume writable (a freshly created Fly volume is root-owned).

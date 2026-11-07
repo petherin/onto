@@ -161,6 +161,7 @@ Environment variables can be set in `.env` (copy `.env.example` to get started) 
 | `ONTO_WEB_ADDR` | `:8090` | Listen address for the browser Reality Map (`make web`) |
 | `ONTO_WEB_PASSWORD` | unset | Password the browser version asks for (any username). Unset means open, which is fine for local play |
 | `ONTO_REQUIRE_PASSWORD` | unset | When on (`fly.toml` sets it), the browser version refuses to start without `ONTO_WEB_PASSWORD` |
+| `ONTO_MAX_LOCATIONS` | `3000` | Browser version: once the map has this many places, moves are refused until *reset map* (keeps a long session, or a script, from exhausting the server) |
 | `ONTO_GAME` | `1` (on) | [Game mode](#game-mode) toggle; set to `0`/`false`/`off` to disable energy and objective |
 | `ONTO_ENERGY_MAX` | `1000` | Energy pool cap when game mode is on; a positive value overrides the default (`ONTO_BUDGET` is a legacy fallback) |
 | `ONTO_REGEN` | `5` | Flat energy refund per successful move when game mode is on |
@@ -625,7 +626,16 @@ sign-in box; type anything as the username). It is the Fly secret
 `ONTO_WEB_PASSWORD`, and `fly.toml` sets `ONTO_REQUIRE_PASSWORD`, so the server
 refuses to start without one: the site can't go live open by accident. Only
 `/healthz` (used by Fly's health check) answers without it. Use a long,
-random password; there is no lockout after wrong guesses.
+random password.
+
+**Other protections** (`internal/interface/web/protect.go`):
+- **Password guessing:** after 10 wrong passwords from one address within 15 minutes, that address is locked out for 15 minutes.
+- **Cross-site requests:** the game's API refuses requests other websites make your browser send (checked with `Sec-Fetch-Site` / `Origin`, plus a JSON-only content type), so a page you visit while signed in can't drive or reset your game.
+- **Rate and size limits:** commands are rate-limited per address, request bodies are capped at 4 KB, the server has read/write/idle timeouts, and the map is capped at `ONTO_MAX_LOCATIONS` places.
+- **Security headers:** a Content-Security-Policy (only the site's own scripts), no framing by other sites, `nosniff`, no referrer, and HSTS over HTTPS.
+- **Connection limits:** `fly.toml` limits concurrent requests, so a flood is held back at Fly's edge.
+
+CI also runs `govulncheck`, and Dependabot keeps the GitHub Actions, Go modules and Docker base images (pinned by digest) up to date.
 
 **One machine, one game.** The server holds a single game in memory, shared by
 everyone who has the password, and any of them can press *reset map*. Keep it

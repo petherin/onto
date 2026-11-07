@@ -46,6 +46,15 @@ kill_timeout = "10s"
   auto_start_machines = true
   min_machines_running = 0
 
+  # Cap concurrent requests to the machine. Past the soft limit Fly would
+  # prefer other machines (there are none); past the hard limit this machine
+  # is sent no more until it frees up, so a flood is held back at Fly's edge
+  # instead of piling onto the one small machine.
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 25
+    hard_limit = 50
+
   [[http_service.checks]]
     grace_period = "10s"
     interval = "30s"

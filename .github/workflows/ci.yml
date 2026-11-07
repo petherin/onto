@@ -74,6 +74,21 @@ jobs:
             | ONTO_GAME=0 ONTO_DATA_FILE="$map" go run ./cmd/cli > /dev/null
           go run ./scripts/validate_locations.go -file "$map"
 
+  vulncheck:
+    name: Vulnerability check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # Reports known vulnerabilities in the Go code and standard library the
+      # app actually calls. The pinned version is verified by Go's checksum
+      # database.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+
   docker:
     name: Docker build
     runs-on: ubuntu-latest
@@ -87,7 +102,7 @@ jobs:
 
   tag:
     name: Auto-Tag SemVer
-    needs: [test, test-js, lint, validate-locations, docker]
+    needs: [test, test-js, lint, validate-locations, vulncheck, docker]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

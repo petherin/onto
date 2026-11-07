@@ -1,6 +1,7 @@
-# Keeps the pinned GitHub Actions (full commit SHAs in .github/workflows/)
-# up to date: Dependabot opens a PR when a new version is released, and CI
-# runs on it like any other PR.
+# Keeps dependencies current: Dependabot opens a PR when a new version is
+# released, and CI runs on it like any other PR. Covers the pinned GitHub
+# Actions (full commit SHAs in .github/workflows/), the Go modules, and the
+# Docker base images (pinned by digest in deploy/web/Dockerfile).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -10,3 +11,14 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /deploy/web
+    schedule:
+      interval: weekly
