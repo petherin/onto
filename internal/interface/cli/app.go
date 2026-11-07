@@ -6,6 +6,7 @@ package cli
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -16,13 +17,17 @@ import (
 // App is the CLI delivery wrapper. It holds a facade.App and owns the
 // readline/bufio run loop; it has no application logic of its own.
 type App struct {
-	app               *facade.App
-	interactiveReader *bufio.Reader
+	app *facade.App
+	// in and out are where the plain REPL reads commands and everything is
+	// printed: the terminal in production, a script and a buffer in tests.
+	in  io.Reader
+	out io.Writer
 }
 
-// New wraps a fully-wired facade.App in the CLI delivery mechanism.
+// New wraps a fully-wired facade.App in the CLI delivery mechanism, reading
+// from stdin and printing to stdout.
 func New(app *facade.App) *App {
-	return &App{app: app}
+	return &App{app: app, in: os.Stdin, out: os.Stdout}
 }
 
 // Execute delegates to the facade.
@@ -39,7 +44,7 @@ func (a *App) SaveIfDirty() error { return a.app.SaveIfDirty() }
 
 func (a *App) warnIfSaveBeforeExitFails() {
 	if err := a.app.SaveIfDirty(); err != nil {
-		fmt.Printf(fmtExitSaveWarning+"\n", err)
+		a.say(fmt.Sprintf(fmtExitSaveWarning, err))
 	}
 }
 
@@ -48,14 +53,14 @@ func (a *App) warnIfSaveBeforeExitFails() {
 // read it (readline vs bufio), so that is passed in as a closure.
 func (a *App) handleHome(readConfirm func() string) {
 	plan := a.app.GoHome()
-	fmt.Println(plan)
+	a.say(plan)
 	if !facade.NeedsHomeConfirm(plan) {
 		return
 	}
 	if strings.ToLower(strings.TrimSpace(readConfirm())) == "y" {
-		fmt.Println(a.app.GoHomeConfirm())
+		a.say(a.app.GoHomeConfirm())
 	} else {
-		fmt.Println("Cancelled.")
+		a.say("Cancelled.")
 	}
 }
 
@@ -65,11 +70,11 @@ func (a *App) runCommand(trimmed string) bool {
 	response := a.app.Execute(trimmed)
 	if response == msgGoodbye {
 		a.warnIfSaveBeforeExitFails()
-		fmt.Println(response)
+		a.say(response)
 		return true
 	}
 	if response != "" {
-		fmt.Println(response)
+		a.say(response)
 	}
 	return false
 }
@@ -91,8 +96,6 @@ func (a *App) Run() {
 		return
 	}
 	defer func() { _ = rl.Close() }()
-
-	a.interactiveReader = bufio.NewReader(os.Stdin)
 
 	for {
 		rl.SetPrompt(a.Prompt())
@@ -118,12 +121,12 @@ func (a *App) Run() {
 	}
 }
 
-// runPlain is the non-readline fallback REPL used when stdin is not a TTY.
+// runPlain is the non-readline fallback REPL, used when readline cannot start.
+// It reads commands line by line from a.in.
 func (a *App) runPlain() {
-	reader := bufio.NewReader(os.Stdin)
-	a.interactiveReader = reader
+	reader := bufio.NewReader(a.in)
 	for {
-		fmt.Print(a.Prompt())
+		a.write(a.Prompt())
 		input, err := reader.ReadString('\n')
 		if err != nil {
 			a.warnIfSaveBeforeExitFails()
@@ -146,11 +149,17 @@ func (a *App) runPlain() {
 }
 
 func (a *App) printWelcome() {
-	fmt.Println(AppVersion)
-	fmt.Println()
-	fmt.Println("Type 'help' to see the available commands. Press Tab to complete commands and destinations.")
-	fmt.Println()
-	fmt.Println("Current Position")
-	fmt.Println(a.app.Where())
-	fmt.Println()
+	a.say(AppVersion)
+	a.say()
+	a.say("Type 'help' to see the available commands. Press Tab to complete commands and destinations.")
+	a.say()
+	a.say("Current Position")
+	a.say(a.app.Where())
+	a.say()
 }
+
+// say prints a line of output, and write prints text with no newline. A
+// failed write to the terminal has nowhere to be reported, so it is ignored.
+func (a *App) say(args ...any) { _, _ = fmt.Fprintln(a.out, args...) }
+
+func (a *App) write(s string) { _, _ = fmt.Fprint(a.out, s) }
