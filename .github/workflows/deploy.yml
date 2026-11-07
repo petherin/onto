@@ -6,9 +6,10 @@
 # data volume; later runs just deploy.
 #
 # Needs two repository secrets:
-#   FLY_API_TOKEN       a Fly.io organisation token, so it can create the app and
-#                       volume as well as deploy. Until it exists the job is
-#                       skipped with a note rather than failing.
+#   FLY_API_TOKEN       a Fly.io token. The first deploy needs an organisation
+#                       token (to create the app); after that, a deploy token
+#                       scoped to the app is enough and safer. Until it exists
+#                       the job is skipped with a note rather than failing.
 #   ONTO_WEB_PASSWORD   the password the site asks for. Each deploy copies it
 #                       to the Fly secret of the same name; without it the
 #                       deploy fails, because the server won't start unprotected.
@@ -107,7 +108,9 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           FLY_ORG: ${{ vars.FLY_ORG }}
         run: |
-          if flyctl apps list --json | jq -e --arg a "$APP" 'any(.[]; .Name == $a or .ID == $a)' >/dev/null; then
+          # Ask about this one app rather than listing the organisation's apps,
+          # so an app-scoped deploy token (which can't list them) works too.
+          if flyctl status --app "$APP" >/dev/null 2>&1; then
             echo "App $APP already exists."
           else
             echo "Creating app $APP…"
