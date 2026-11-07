@@ -21,7 +21,7 @@ const (
 	cmdHome         = "home"
 	cmdCost         = "cost"
 	cmdShift        = "shift"
-	cmdJump         = "jump"
+	cmdHubble       = "hubble"
 	cmdUniverse     = "universe"
 	cmdMathematical = "mathematical"
 	cmdSimulate     = "simulate"

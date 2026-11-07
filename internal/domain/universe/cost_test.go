@@ -28,7 +28,7 @@ func TestTransitionCost(t *testing.T) {
 
 	mixed := base
 	mixed.Quantum = "Q1"
-	mixed.Timeline = "T1"
+	mixed.HubbleVolume = "H1"
 
 	tests := []struct {
 		name     string
@@ -46,7 +46,7 @@ func TestTransitionCost(t *testing.T) {
 		{name: "time changed (flat, one shift)", from: base, to: future, want: TimeShiftCost},
 		{name: "time restored (symmetric)", from: future, to: base, want: TimeShiftCost},
 		{name: "time with another axis sums", from: base, to: func() CoordinateVO { c := future; c.Quantum = "Q1"; return c }(), want: QuantumShiftCost + TimeShiftCost},
-		{name: "mixed axes sum", from: base, to: mixed, want: QuantumShiftCost + TimelineShiftCost},
+		{name: "mixed axes sum", from: base, to: mixed, want: QuantumShiftCost + HubbleShiftCost},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

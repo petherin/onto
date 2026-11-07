@@ -57,13 +57,13 @@ func BranchContextual(
 // shellAxes is every axis a name can carry a shell for, in the order missing
 // shells are appended.
 var shellAxes = []TravelModeVO{
-	QuantumShift, TimelineShift, UniverseShift, MathematicalShift,
+	QuantumShift, HubbleShift, UniverseShift, MathematicalShift,
 	ConsensusShift, SimulationEntry, ObserverShift, TimeShift,
 }
 
 var (
 	reShellQuantum   = regexp.MustCompile(`^Q\d+$`)
-	reShellTimeline  = regexp.MustCompile(`^T\d+$`)
+	reShellHubble    = regexp.MustCompile(`^H\d+$`)
 	reShellUniverse  = regexp.MustCompile(`^U\d+$`)
 	reShellMath      = regexp.MustCompile(`^M\d+$`)
 	reShellConsensus = regexp.MustCompile(`^consensus \d+$`)
@@ -78,8 +78,8 @@ func shellAxis(text string) TravelModeVO {
 	switch {
 	case reShellQuantum.MatchString(text):
 		return QuantumShift
-	case reShellTimeline.MatchString(text):
-		return TimelineShift
+	case reShellHubble.MatchString(text):
+		return HubbleShift
 	case reShellUniverse.MatchString(text):
 		return UniverseShift
 	case reShellMath.MatchString(text):
@@ -152,7 +152,7 @@ func BranchName(name string, coord CoordinateVO) string {
 // axisShellLabel returns the display shell coord shows for the given axis: the
 // suffix a name carries while it sits at that axis value. It returns "" when
 // the coordinate is at the axis's base value, which never appears in names
-// (Q0, Prime, Origin, Classical, consensus/sim 0, zero time, default observer).
+// (Q0, Local, Origin, Classical, consensus/sim 0, zero time, default observer).
 func axisShellLabel(mode TravelModeVO, fromCoord CoordinateVO) string {
 	switch mode {
 	case QuantumShift:
@@ -160,11 +160,11 @@ func axisShellLabel(mode TravelModeVO, fromCoord CoordinateVO) string {
 			return ""
 		}
 		return fmt.Sprintf("Q%d", fromCoord.QuantumLevel())
-	case TimelineShift:
-		if fromCoord.TimelineLevel() <= 0 {
+	case HubbleShift:
+		if fromCoord.HubbleVolumeLevel() <= 0 {
 			return ""
 		}
-		return fmt.Sprintf("T%d", fromCoord.TimelineLevel())
+		return fmt.Sprintf("H%d", fromCoord.HubbleVolumeLevel())
 	case UniverseShift:
 		if fromCoord.UniverseLevel() <= 0 {
 			return ""
@@ -324,8 +324,8 @@ func neighborBranchID(neighborID string, mode TravelModeVO, destAxes axisSuffixe
 	switch mode {
 	case QuantumShift:
 		ax.quantum = destAxes.quantum
-	case TimelineShift:
-		ax.timeline = destAxes.timeline
+	case HubbleShift:
+		ax.hubble = destAxes.hubble
 	case ConsensusShift:
 		ax.consensus = destAxes.consensus
 	case TimeShift:
@@ -346,7 +346,7 @@ func withRealityContext(coord, context CoordinateVO) CoordinateVO {
 	coord.Meta = context.Meta
 	coord.Mathematics = context.Mathematics
 	coord.Universe = context.Universe
-	coord.Timeline = context.Timeline
+	coord.HubbleVolume = context.HubbleVolume
 	coord.Quantum = context.Quantum
 	coord.Simulation = context.Simulation
 	coord.Consensus = context.Consensus

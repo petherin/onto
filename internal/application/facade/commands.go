@@ -39,8 +39,8 @@ func (a *App) Travel(target string) string {
 			if norm == a.session.NextQuantumID() {
 				return fmt.Sprintf("%s is a quantum branch — use 'shift' to enter it", target)
 			}
-			if norm == a.session.NextTimelineID() {
-				return fmt.Sprintf("%s is a timeline branch — use 'jump' to enter it", target)
+			if norm == a.session.NextHubbleVolumeID() {
+				return fmt.Sprintf("%s is in another Hubble volume — use 'hubble' to get there", target)
 			}
 			if norm == a.session.NextUniverseID() {
 				return fmt.Sprintf("%s is a bubble universe — use 'universe' to enter it", target)
@@ -128,32 +128,32 @@ func (a *App) ShiftBack() string {
 	return a.formatShiftResult(result)
 }
 
-// Jump advances the session to the next timeline branch of the current location.
-func (a *App) Jump() string {
-	if msg, ok := a.afford("jump", universe.TimelineShiftCost); !ok {
+// Hubble moves the session to the same place in the next Hubble volume.
+func (a *App) Hubble() string {
+	if msg, ok := a.afford("hubble", universe.HubbleShiftCost); !ok {
 		return msg
 	}
-	cmd := &commands.JumpCommand{Universe: a.univ, Session: a.session}
+	cmd := &commands.HubbleCommand{Universe: a.univ, Session: a.session}
 	result, err := cmd.Execute()
 	if result == nil {
-		return fmt.Sprintf("Jump failed: %v", err)
+		return fmt.Sprintf("Hubble volume move failed: %v", err)
 	}
 	a.markDirty()
-	return a.maybeGenerateEscape(result.Location, universe.TimelineShiftCost, a.formatJumpResult(result))
+	return a.maybeGenerateEscape(result.Location, universe.HubbleShiftCost, a.formatHubbleResult(result))
 }
 
-// JumpBack returns the session to the previous timeline branch.
-func (a *App) JumpBack() string {
-	if msg, ok := a.afford("jump back", universe.TimelineShiftCost); !ok {
+// HubbleBack returns the session to the previous Hubble volume.
+func (a *App) HubbleBack() string {
+	if msg, ok := a.afford("hubble back", universe.HubbleShiftCost); !ok {
 		return msg
 	}
-	cmd := &commands.JumpCommand{Universe: a.univ, Session: a.session, Back: true}
+	cmd := &commands.HubbleCommand{Universe: a.univ, Session: a.session, Back: true}
 	result, err := cmd.Execute()
 	if result == nil {
-		return fmt.Sprintf("Cannot jump back: %v", err)
+		return fmt.Sprintf("Cannot return to the previous Hubble volume: %v", err)
 	}
 	a.markDirty()
-	return a.formatJumpResult(result)
+	return a.formatHubbleResult(result)
 }
 
 // Universe shifts the session to the next bubble universe of the current location.

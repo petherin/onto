@@ -540,7 +540,7 @@ function renderHUD(sess) {
   const parts = [
     badge("math", sess.Mathematics, sess.Mathematics !== DEFAULTS.Mathematics),
     badge("universe", sess.Universe, sess.Universe !== DEFAULTS.Universe),
-    badge("timeline", sess.Timeline, sess.Timeline !== DEFAULTS.Timeline),
+    badge("Hubble", sess.HubbleVolume, sess.HubbleVolume !== DEFAULTS.HubbleVolume),
     badge("quantum", sess.Quantum, sess.Quantum !== DEFAULTS.Quantum),
     badge("sim", sess.Simulation, sess.Simulation > 0),
     badge("cons", sess.Consensus, sess.Consensus > 0),
@@ -641,7 +641,7 @@ function nodeInfo(n) {
     reachable: !!n.Reachable,
     Mathematics: n.Mathematics,
     Universe: n.Universe,
-    Timeline: n.Timeline,
+    HubbleVolume: n.HubbleVolume,
     Quantum: n.Quantum,
     Simulation: n.Simulation,
     Consensus: n.Consensus,
@@ -915,8 +915,8 @@ const effects = [];
 // via transitionIntensity/dramaSpec — also shakes the screen, harder the dearer
 // the move, so cheap shifts get a near-zero shake and keep their quiet character.
 // The number-storm overlay that bursts the old structure apart and reassembles
-// it as the new one is the mathematical-structure jump's signature alone: it
-// fires only for mode "math" (at full intensity), so other big moves (timeline,
+// it as the new one is the mathematical-structure shift's signature alone: it
+// fires only for mode "math" (at full intensity), so other big moves (Hubble volume,
 // universe) still shake with cost but don't borrow the numbers — their own
 // dramatic flourishes are still to be designed.
 function triggerEffect(mode, intensity = 0) {
@@ -969,7 +969,7 @@ function shakeOffset() {
 // and a DynamicsCompressor (glue + peak taming) before the destination.
 // MASTER_GAIN keeps the mix gentle so a move never startles.
 //
-// One exception to the all-synthesised rule: the mathematical-structure jump
+// One exception to the all-synthesised rule: the mathematical-structure shift
 // also layers a single real recorded explosion (a CC0 sample, see
 // MATH_EXPLOSION_URL) under its crystal chord, so the dearest move detonates.
 const MASTER_GAIN = 0.12;
@@ -977,7 +977,7 @@ const REVERB_SECONDS = 3.4;   // impulse length — how long the tail rings
 const REVERB_DECAY = 2.2;     // higher = faster decay (steeper tail)
 const REVERB_WET = 0.38;      // reverb send level relative to the dry bus
 const REVERB_PREDELAY = 0.03; // gap before the tail — pushes the space back
-// The mathematical-structure jump layers a real recorded explosion under its
+// The mathematical-structure shift layers a real recorded explosion under its
 // synthesised crystal chord — the one audio asset in the app: a CC0 "weird
 // explosion" (freesound.org/s/336009, public domain, no attribution required),
 // embedded and served with the SPA. MATH_EXPLOSION_GAIN is its level relative to
@@ -1247,7 +1247,7 @@ function playSound(mode, intensity = 0) {
       source.start(t0);
       source.stop(t2 + 0.05);
     }
-    // The mathematical-structure jump's signature: a real recorded explosion
+    // The mathematical-structure shift's signature: a real recorded explosion
     // fired at the top of the cue, beneath the synthesised crystal chord, so the
     // dearest move actually detonates instead of only chiming. Math-only, scaled
     // by the same intensity lift as the voices, and skipped silently if the
@@ -1417,7 +1417,7 @@ function nodeRadius(isCur, p) {
 // drawRealityShells paints the nested reality spheres (realityShells in
 // logic.js) behind the graph, so the map's Tegmark nesting reads at rest: the
 // mathematical structure (Level IV) outermost, a bubble universe (Level II)
-// nested inside it, and a timeline (Level I) innermost with a thin dashed rim.
+// nested inside it, and a Hubble volume (Level I) innermost with a thin dashed rim.
 // The quantum branch (Level III) has no shell — its nodes stay tinted.
 //
 // The spheres are measured in world space from the nodes' live positions and
@@ -2034,9 +2034,9 @@ function drawEffects(curId) {
 // ctx.save()/restore() so they can set alpha, line styles, and clips freely.
 //
 // buildShatter creates the one-off cloud of glyphs the mathematical-structure
-// jump shatters into: each glyph gets a random outward direction and distance
+// shift shatters into: each glyph gets a random outward direction and distance
 // (scaled by the move's spread), a spin, a size (bigger at full intensity, which
-// is where the math jump runs), a short numeric-or-symbolic token, and a target
+// is where the math shift runs), a short numeric-or-symbolic token, and a target
 // node on the new structure — sampled from the live graph with a small
 // offset — to reassemble onto. A per-glyph launch delay staggers the burst so
 // the explosion ripples out rather than leaving all at once. With no nodes yet
@@ -2127,7 +2127,7 @@ const EFFECT_RENDERERS = {
     }
   },
 
-  // Timeline jump: a bright bar sweeps sideways across the map with a trailing
+  // Hubble-volume move: a bright bar sweeps sideways across the map with a trailing
   // wake, like scrubbing along a filmstrip.
   sweep(t, rgb, o, w, h) {
     const x = t * (w + 160) - 80;
@@ -2227,7 +2227,7 @@ const EFFECT_RENDERERS = {
     ctx.stroke();
   },
 
-  // The mathematical-structure jump's signature (armed for mode "math" only in
+  // The mathematical-structure shift's signature (armed for mode "math" only in
   // triggerEffect): the old structure detonates into a storm of numbers that
   // shoots out from where you are — fast, on an ease-out burst so it explodes
   // then coasts — before reassembling onto the new structure's node positions.
@@ -2795,7 +2795,7 @@ try { setConsoleOpen(localStorage.getItem("onto.console") === "1"); } catch { se
   const rows = [
     { kind: "math", label: "mathematical", level: "IV" },
     { kind: "universe", label: "universe", level: "II" },
-    { kind: "timeline", label: "timeline", level: "I" },
+    { kind: "hubble", label: "Hubble volume", level: "I" },
   ];
   el.innerHTML =
     '<span class="legend-title">reality shells</span>' +

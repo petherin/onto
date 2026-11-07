@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/petherin/onto/internal/domain/universe"
 )
@@ -39,6 +41,8 @@ func (r *JSONRepository) Load() (*universe.Aggregate, error) {
 		return nil, err
 	}
 
+	migrateLegacyHubbleVolume(data, &s)
+
 	defaults := universe.DefaultCoordinateVO()
 	for i := range s.Locations {
 		s.Locations[i].Coordinate = mergeCoordinate(s.Locations[i].Coordinate, defaults)
@@ -57,6 +61,71 @@ func (r *JSONRepository) Load() (*universe.Aggregate, error) {
 		}
 	}
 	return u, nil
+}
+
+// legacyFile captures the pre-rename "Timeline" coordinate key, which decoding
+// into the current types silently drops.
+type legacyFile struct {
+	Locations []struct {
+		Coordinate struct{ Timeline string }
+	} `json:"locations"`
+}
+
+var (
+	legacyHubbleSegRe  = regexp.MustCompile(`^t(\d+)$`)
+	legacyHubbleNameRe = regexp.MustCompile(`\(T(\d+)\)`)
+	legacyHubbleTokRe  = regexp.MustCompile(`\bT(\d+)\b`)
+)
+
+// migrateLegacyHubbleVolume upgrades a save written before the Level I axis was
+// renamed from "timeline" to "Hubble volume": the coordinate key Timeline →
+// HubbleVolume and its values Prime/T<n> → Local/H<n>, location-ID suffixes
+// -t<n> → -h<n> (on locations and edge endpoints alike), "(T<n>)" name tags,
+// and edge mode "timeline" → "hubble". Current saves pass through unchanged.
+// Free-text location descriptions keep their old wording.
+func migrateLegacyHubbleVolume(data []byte, s *serialized) {
+	var old legacyFile
+	if json.Unmarshal(data, &old) == nil && len(old.Locations) == len(s.Locations) {
+		for i := range s.Locations {
+			if s.Locations[i].Coordinate.HubbleVolume == "" {
+				s.Locations[i].Coordinate.HubbleVolume = old.Locations[i].Coordinate.Timeline
+			}
+		}
+	}
+	for i := range s.Locations {
+		l := &s.Locations[i]
+		l.Coordinate.HubbleVolume = universe.LegacyHubbleVolume(l.Coordinate.HubbleVolume)
+		l.ID = legacyHubbleID(l.ID)
+		l.Name = legacyHubbleNameRe.ReplaceAllString(l.Name, "(H$1)")
+	}
+	for i := range s.Edges {
+		e := &s.Edges[i]
+		e.From, e.To = legacyHubbleID(e.From), legacyHubbleID(e.To)
+		if e.Mode == "timeline" {
+			e.Mode = universe.HubbleShift
+			d := strings.Replace(e.Description, "Timeline shift", "Hubble volume shift", 1)
+			d = legacyHubbleTokRe.ReplaceAllString(d, "H$1")
+			e.Description = strings.ReplaceAll(d, "Prime", "Local")
+		}
+	}
+}
+
+// legacyHubbleID rewrites a location ID's old "-t<n>" Hubble-volume suffix to
+// "-h<n>". Like the ID parser it stops at an observer marker ("o"), whose token
+// may contain anything, and skips the token after a time marker ("at").
+func legacyHubbleID(id string) string {
+	parts := strings.Split(id, "-")
+	for i := 1; i < len(parts); i++ {
+		switch {
+		case parts[i] == "o":
+			return strings.Join(parts, "-")
+		case parts[i] == "at":
+			i++
+		case legacyHubbleSegRe.MatchString(parts[i]):
+			parts[i] = "h" + parts[i][1:]
+		}
+	}
+	return strings.Join(parts, "-")
 }
 
 // canonicalizeIDs repairs location IDs written by older versions whose
@@ -124,8 +193,8 @@ func mergeCoordinate(c, defaults universe.CoordinateVO) universe.CoordinateVO {
 	if c.Universe == "" {
 		c.Universe = defaults.Universe
 	}
-	if c.Timeline == "" {
-		c.Timeline = defaults.Timeline
+	if c.HubbleVolume == "" {
+		c.HubbleVolume = defaults.HubbleVolume
 	}
 	if c.Quantum == "" {
 		c.Quantum = defaults.Quantum

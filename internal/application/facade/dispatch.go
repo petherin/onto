@@ -66,11 +66,11 @@ func (a *App) dispatch(input string) string {
 			return a.ShiftBack()
 		}
 		return a.Shift()
-	case "jump":
+	case "hubble":
 		if args == "back" {
-			return a.JumpBack()
+			return a.HubbleBack()
 		}
-		return a.Jump()
+		return a.Hubble()
 	case "universe":
 		if args == "back" {
 			return a.UniverseBack()

@@ -22,13 +22,13 @@ func TestBranchSimulation_CreatesLocationWithCorrectDepth(t *testing.T) {
 func TestBranchSimulation_PreservesOtherAxes(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 	coord.Quantum = "Q2"
-	coord.Timeline = "T1"
+	coord.HubbleVolume = "H1"
 
 	require.NoError(t, universe.BranchSimulation(u, "home", coord, "Home", "home-s1", 1))
 
 	loc, _ := u.GetLocation("home-s1")
 	assert.Equal(t, "Q2", loc.Coordinate.Quantum)
-	assert.Equal(t, "T1", loc.Coordinate.Timeline)
+	assert.Equal(t, "H1", loc.Coordinate.HubbleVolume)
 	assert.Equal(t, coord.Universe, loc.Coordinate.Universe)
 }
 

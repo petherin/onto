@@ -15,8 +15,8 @@ const (
 	JourneyTravel           JourneyKind = iota // physical travel to an adjacent location
 	JourneyShift                               // advance to the next quantum branch
 	JourneyShiftBack                           // return to the previous quantum branch
-	JourneyJump                                // jump drive: thread a wormhole to a distant Hubble volume (timeline)
-	JourneyJumpBack                            // return to the previous Hubble volume
+	JourneyHubble                              // travel to a distant Hubble volume (Tegmark Level I)
+	JourneyHubbleBack                          // return to the previous Hubble volume
 	JourneyUniverse                            // shift to the next bubble universe
 	JourneyUniverseBack                        // return to the previous bubble universe
 	JourneyMathematical                        // shift to the next mathematical structure
@@ -48,7 +48,7 @@ type JourneyOption struct {
 func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 	var options []JourneyOption
 	hasReverseQuantum := false
-	hasReverseTimeline := false
+	hasReverseHubble := false
 	hasReverseUniverse := false
 	hasReverseMathematics := false
 	hasReverseSimulation := false
@@ -73,10 +73,10 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 					hasReverseQuantum = true
 				}
 			}
-		case universe.TimelineShift:
+		case universe.HubbleShift:
 			if dest, ok := a.univ.GetLocation(edge.To); ok {
-				if dest.Coordinate.TimelineLevel() < a.session.TimelineLevel() {
-					hasReverseTimeline = true
+				if dest.Coordinate.HubbleVolumeLevel() < a.session.HubbleVolumeLevel() {
+					hasReverseHubble = true
 				}
 			}
 		case universe.UniverseShift:
@@ -113,10 +113,10 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 	// A numeric axis can always be stepped back down while it is above base:
 	// the *back commands (and align) find or create the lower reality on demand
 	// (EnsureLowerContext), even when no reverse edge exists here yet — e.g.
-	// `shift back` after a later `jump`. List the return whenever the command
+	// `shift back` after a later `hubble`. List the return whenever the command
 	// would work, not only when an edge already happens to exist.
 	hasReverseQuantum = hasReverseQuantum || a.session.QuantumLevel() > 0
-	hasReverseTimeline = hasReverseTimeline || a.session.TimelineLevel() > 0
+	hasReverseHubble = hasReverseHubble || a.session.HubbleVolumeLevel() > 0
 	hasReverseUniverse = hasReverseUniverse || a.session.UniverseLevel() > 0
 	hasReverseMathematics = hasReverseMathematics || a.session.MathematicsLevel() > 0
 	hasReverseSimulation = hasReverseSimulation || a.session.SimulationLevel() > 0
@@ -128,7 +128,7 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 
 	// Contextual transitions are listed cheapest-first by forward cost, each
 	// forward option immediately followed by its return: drift (5), simulate
-	// (10), shift (20), jump (800), universe (5,000), mathematical (50,000). The
+	// (10), shift (20), hubble (800), universe (5,000), mathematical (50,000). The
 	// observer (2) and time (100) affordances are back-only here and trail the
 	// branch group.
 	options = append(options, JourneyOption{Kind: JourneyDrift, Description: fmt.Sprintf("%s (consensus divergence, %.0f — drift)", a.session.NextConsensusID(), universe.ConsensusShiftCost)})
@@ -143,9 +143,9 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 	if hasReverseQuantum {
 		options = append(options, JourneyOption{Kind: JourneyShiftBack, Description: "Return to the previous quantum branch (shift back)"})
 	}
-	options = append(options, JourneyOption{Kind: JourneyJump, Description: fmt.Sprintf("%s (Hubble volume, %.0f — jump)", a.session.NextTimelineID(), universe.TimelineShiftCost)})
-	if hasReverseTimeline {
-		options = append(options, JourneyOption{Kind: JourneyJumpBack, Description: "Return to the previous Hubble volume (jump back)"})
+	options = append(options, JourneyOption{Kind: JourneyHubble, Description: fmt.Sprintf("%s (Hubble volume, %.0f — hubble)", a.session.NextHubbleVolumeID(), universe.HubbleShiftCost)})
+	if hasReverseHubble {
+		options = append(options, JourneyOption{Kind: JourneyHubbleBack, Description: "Return to the previous Hubble volume (hubble back)"})
 	}
 	options = append(options, JourneyOption{Kind: JourneyUniverse, Description: fmt.Sprintf("%s (universe, %.0f — universe)", a.session.NextUniverseID(), universe.UniverseShiftCost)})
 	if hasReverseUniverse {
@@ -175,10 +175,10 @@ func (a *App) ExecuteJourney(number int) string {
 		return a.Shift()
 	case JourneyShiftBack:
 		return a.ShiftBack()
-	case JourneyJump:
-		return a.Jump()
-	case JourneyJumpBack:
-		return a.JumpBack()
+	case JourneyHubble:
+		return a.Hubble()
+	case JourneyHubbleBack:
+		return a.HubbleBack()
 	case JourneyUniverse:
 		return a.Universe()
 	case JourneyUniverseBack:

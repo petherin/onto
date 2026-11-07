@@ -62,11 +62,11 @@ per node, so the colouring reflects real routing rather than a client-side guess
 
 **Reality spheres** — translucent spheres show how realities nest: each
 mathematical structure (teal) contains its bubble universes (purple), which
-contain their timelines (amber, dashed). Each sphere is labelled with what it is
+contain their Hubble volumes (amber, dashed). Each sphere is labelled with what it is
 (e.g. `structure · M1`, `universe · U2`). Sibling spheres are pushed apart
 sideways so they never overlap, however much you explore inside them.
 Edges are **solid blue** for ordinary physical travel; every contextual
-transition (quantum, timeline, universe, simulation, consensus, observer, time,
+transition (quantum, Hubble volume, universe, simulation, consensus, observer, time,
 structure) gets its own hue and dash pattern, keyed in the top-right legend. When
 a transition lands, a colour-matched ripple radiates from your current location.
 
@@ -83,7 +83,7 @@ you are looking at one street or thousands of realities.
 | scroll / pinch | zoom toward the cursor (no practical zoom-out limit) |
 | click a node | select it and fly the focus to it (the inspector shows how to get there) |
 | double-click a node / Enter | go to the selected node: travel there, or run whatever chain of reality transitions (and then travel) reaches it, one step at a time |
-| double-click a ghost / Enter | make that forward move (`shift`, `jump`, `drift`, `simulate`, `universe`, `mathematical`); the observe and time ghosts open a small picker first |
+| double-click a ghost / Enter | make that forward move (`shift`, `hubble`, `drift`, `simulate`, `universe`, `mathematical`); the observe and time ghosts open a small picker first |
 | M (or the "moves" button) | show / hide the ghost moves |
 | one-finger drag (touch) | orbit |
 | two-finger drag (touch) | pan |
@@ -188,7 +188,7 @@ Pushes to `main` automatically run unit tests, linting, and saved-universe valid
 
 ## Core idea
 
-The long-term idea is simple: whether you are walking to a station, shifting to a different timeline, entering a simulation, or moving between imagined worlds, the interface should feel like the same operation: routing through a graph of possible locations.
+The long-term idea is simple: whether you are walking to a station, shifting to a different quantum branch, entering a simulation, or moving between imagined worlds, the interface should feel like the same operation: routing through a graph of possible locations.
 
 This project begins small, but it is designed to grow into a reality navigator rather than a traditional filesystem or command-line tool.
 
@@ -213,9 +213,9 @@ Level I + Level III: Spatial regions with quantum branching (same physics, diffe
 **The key insight:** Level III (quantum branches) is not a separate level in the hierarchy above Level I. Instead, Level III and Level I are **orthogonal dimensions of the same universe**. Every location in space (Level I) has quantum branches threading through it (Level III). You do not move to "Level III space" — rather, you shift to a different quantum branch *at your current location*.
 
 #### Spatial regions _(Tegmark Level I)_
-**Level I is infinite Hubble volumes, and every one of them is another universe** — not in the Level II sense of different physics, but in the plainest sense: each is a whole observable-universe-sized region (radius ~4.6×10²⁶ m) of *our* space, running the *same* physical laws, constants, and particle types, but holding a different arrangement of matter and therefore a different history. Space is (effectively) infinite, but the ways a finite volume of particles can be arranged are not (a Hubble volume holds ~10¹¹⁸ particles), so by the pigeonhole principle every arrangement recurs somewhere: past roughly 10^(10^29) metres sits an identical copy of you; past roughly 10^(10^115) metres sits an identical copy of the entire observable universe. Every distance short of that holds a *near*-match — including copies of Earth where a war was lost instead of won, or a coin landed the other way. Onto addresses *which* Hubble volume you occupy on the [`Timeline`](#timeline) axis.
+**Level I is infinite Hubble volumes, and every one of them is another universe** — not in the Level II sense of different physics, but in the plainest sense: each is a whole observable-universe-sized region (radius ~4.6×10²⁶ m) of *our* space, running the *same* physical laws, constants, and particle types, but holding a different arrangement of matter and therefore a different history. Space is (effectively) infinite, but the ways a finite volume of particles can be arranged are not (a Hubble volume holds ~10¹¹⁸ particles), so by the pigeonhole principle every arrangement recurs somewhere: past roughly 10^(10^29) metres sits an identical copy of you; past roughly 10^(10^115) metres sits an identical copy of the entire observable universe. Every distance short of that holds a *near*-match — including copies of Earth where a war was lost instead of won, or a coin landed the other way. Onto addresses *which* Hubble volume you occupy on the [Hubble volume](#hubble-volume) axis.
 
-This is all still ordinary space and ordinary travel, just unreachably far away: local travel (walking, driving, flying) operates within reach of any physical mode, and no engine we model — not even `warp` — can cross the full distance, which is why the dedicated `jump` exists.
+This is all still ordinary space, just unreachably far away: the other Hubble volumes lie beyond our cosmic horizon, so in reality nothing from here can ever reach them. Local travel (walking, driving, flying) works within reach of a physical mode, and no engine we model — not even `warp` — can cross the full distance, which is why the game grants the trip as its own move, `hubble`.
 
 #### Bubble universes _(Tegmark Level II)_
 Other universes produced by the same inflationary process as ours, but with different physical constants — a different speed of light, different fundamental forces. Not quantum branches; entirely separate bubbles. Each bubble has its own Level I spatial structure, and quantum branches (Level III) thread through all of it. A `universe` shift moves between bubbles; `universe back` returns to the previous one. (Very expensive — see the [contextual transition reference](#contextual-transition-reference) for exact costs.)
@@ -236,17 +236,17 @@ You have identified your bubble and mathematical structure (Tegmark II and IV). 
 
 On top of these, four more independent dimensions allow you to navigate *how* you exist:
 
-#### Timeline
-A macroscopic divergence point — a war, a technology, a civilisation that went differently. This isn't a mechanism of its own; it's Tegmark Level I made navigable, and **it is still physical travel, not a different kind of reality**. In the coordinate model the `Timeline` axis *is* the Hubble-volume address: each distinct timeline value names one of Level I's infinitely many Hubble volumes — an observable-universe-sized region of our own space with the same physics but a different history. A timeline is another real Level I region, one that happens to share your local geography (same Earth, same city) but sits an astronomical distance away — many Hubble volumes out — in that (effectively) infinite space, where the accumulated distance meant history had room to diverge. `jump` is a journey to one of those regions — you don't rewrite history, you travel to the address where it already went the other way. No amount of speed gets you there, though: even `warp` still crosses every metre of intervening space, and the distance is too vast for that to ever finish. What makes `jump` a separate command instead of a very long `travel` is a dedicated jump drive that threads a wormhole straight to the target Hubble volume — a shortcut through spacetime, not a faster crossing of it. `jump back` returns. Multiple timelines can exist within a single quantum branch, since Level I addresses and Level III branches are orthogonal.
+#### Hubble volume
+Which of Tegmark Level I's Hubble volumes you are in. **This is not a different kind of reality, and it is not an alternate timeline**: every Hubble volume is a real, observable-universe-sized region of *our own* space, with the same physics but different initial conditions, so its matter is arranged differently and its history has always run differently. Nothing branches off our history to make it; it has been out there all along. Far enough away, some of them contain a place with your local geography (same Earth, same city) where events went another way — a war, a technology, a civilisation. `hubble` takes you to the same place in the next, more distant Hubble volume (`Local` is ours, then `H1`, `H2`, …); `hubble back` returns. They lie beyond our cosmic horizon, so in reality they are unreachable and no amount of speed would get you there — even `warp` would still be crossing every metre of intervening space. The game simply grants the trip as one move. Multiple Hubble volumes can exist within a single quantum branch, since Level I regions and Level III branches are orthogonal.
 
 #### Time
-Every universe has a temporal dimension. Navigating to a different point in time within the same location, branch, and timeline — past or future — is cheaper than most transitions, and costs the same flat amount however far you go.
+Every universe has a temporal dimension. Navigating to a different point in time within the same location, branch, and Hubble volume — past or future — is cheaper than most transitions, and costs the same flat amount however far you go.
 
 #### Simulation depth
 If a reality can be computed, it can be nested. Simulation depth tracks whether you are in base reality or inside a computed world running on top of it. A simulated reality contains its own complete universe: its own Level I spatial regions, Level III quantum branches, and all the branching/temporal axes within. `simulate` enters one layer deeper; `simulate back` exits one layer toward base reality — and it is deliberately harder to leave than to enter (see the [contextual transition reference](#contextual-transition-reference)).
 
 #### Observer (umwelt)
-Reality is never perceived directly — it is filtered through the senses and cognition of an observer. Two observers in the same location, same quantum branch, same timeline, same time, same simulation depth can inhabit entirely different experienced worlds. A bat, a human, and an AI standing in the same room share the same full coordinate but different umwelts. An observer shift changes whose perceptual frame you occupy. Cost: low, and `observe back` returns you just as cheaply.
+Reality is never perceived directly — it is filtered through the senses and cognition of an observer. Two observers in the same location, same quantum branch, same Hubble volume, same time, same simulation depth can inhabit entirely different experienced worlds. A bat, a human, and an AI standing in the same room share the same full coordinate but different umwelts. An observer shift changes whose perceptual frame you occupy. Cost: low, and `observe back` returns you just as cheaply.
 
 #### Consensus divergence
 Reality exists on a spectrum between collective consensus (everyone agrees on the rules) and individual divergence (your world operates by different rules). Consensus divergence tracks whether you are in the shared consensus reality (0) or inside a state where the rules are different (1+): dreams, delusions, hallucinations, altered consciousness, psychosis, fiction, mythology, fantasy. These are not simulated (not computational) and not merely perceptual (the rules themselves change, not just what you sense). A delusion is as real-to-you as waking reality is, but it's divergent from consensus. Dreams follow dream-logic. Hallucinations are sensory divergences. Altered states (meditation, intoxication) change how causality itself works. `drift` enters a divergent state; `align` returns to consensus. Cost: low, but dangerous—deeper divergences make consensus reality harder to access. Nesting possible: dream within a hallucination, psychotic episode within a dream, story within a delusion. **Note:** Consensus divergence applies only to observers with subjective experience. Non-conscious entities (rocks, algorithms without experience) remain at consensus=0 by definition—they have no inner world to diverge.
@@ -268,7 +268,7 @@ Reality exists on a spectrum between collective consensus (everyone agrees on th
    - These determine your *where* and *which outcome*.
 
 3. **Experience overlays** (five independent axes you navigate within your universe):
-   - Which timeline — i.e. which Level I **Hubble volume** (a journey to an observable-universe-sized region of our own space where history diverged)?
+   - Which Level I **Hubble volume** (an observable-universe-sized region of our own space, with the same physics but a different history)?
    - Which time (temporal position)?
    - Which simulation depth (base or nested, computational)?
    - Which consensus divergence (consensus reality or divergent state)?
@@ -280,28 +280,28 @@ Reality exists on a spectrum between collective consensus (everyone agrees on th
 
 - **Level I and Level III are orthogonal coordinates of the same space.** Shifting quantum branches doesn't move you physically; moving physically doesn't change your quantum branch. A "position" requires both: "Earth, Quantum branch Q3" is different from "Earth, Quantum branch Q1," but both are still Earth.
 
-- **Timeline, Time, Simulation, Consensus divergence, and Observer are independent overlays.** You can:
-  - Shift quantum branches without changing your timeline
-  - Jump to a different timeline (a Level I journey to a region sharing your local geography but not your history) without changing your quantum branch
-  - Move through time without leaving your timeline
-  - Enter a simulation while staying in the same branch, location, and timeline (the simulation contains its own nested Level I/III structure)
-  - Drift into a divergent state (dream, delusion, hallucination, psychosis) without leaving your simulation, location, or timeline (you can dream while awake, hallucinate while in a simulation, be delusional within a dream)
+- **Hubble volume, Time, Simulation, Consensus divergence, and Observer are independent overlays.** You can:
+  - Shift quantum branches without changing your Hubble volume
+  - Move to a different Hubble volume (a Level I region sharing your local geography but not your history) without changing your quantum branch
+  - Move through time without leaving your Hubble volume
+  - Enter a simulation while staying in the same branch, location, and Hubble volume (the simulation contains its own nested Level I/III structure)
+  - Drift into a divergent state (dream, delusion, hallucination, psychosis) without leaving your simulation, location, or Hubble volume (you can dream while awake, hallucinate while in a simulation, be delusional within a dream)
   - Change observer without any physical or temporal movement
 
-- **Local coordinates (galaxy, planet, city, location) are always nested within your current Level I region**, regardless of which quantum branch, timeline, time, or simulation depth you occupy.
+- **Local coordinates (galaxy, planet, city, location) are always nested within your current Level I region**, regardless of which quantum branch, Hubble volume, time, or simulation depth you occupy.
 
 **Cost hierarchy (cheapest to most expensive):**
 - **Cheapest**: physical travel — walking/driving within one region (1–2 σ)
 - **Very cheap**: observer shifts — changing perceptual perspective (2 σ), imagination transitions — entering/exiting dreams, stories (5 σ)
 - **Low**: simulation boundary crossings (10 σ in / 50 σ out), quantum shifts — Level III branches (20 σ)
 - **Moderate**: time travel (100 σ)
-- **High**: timeline jumps — threading a wormhole to a distant Hubble volume with diverged history (800 σ)
+- **High**: Hubble-volume moves — to the same place in a distant region of our universe with a different history (800 σ)
 - **Very expensive**: universe shifts — Level II bubbles (5000 σ)
 - **Extreme**: mathematical structure transitions — Level IV (50000 σ)
 
 **Why this model works:**
 
-The design unifies all navigation under a single principle: *routing through a graph*. Whether you're walking to a store, shifting to a different quantum outcome, jumping to an alternate history, or entering a simulation, the CLI treats it as the same operation: move from coordinate A to coordinate B. The difference is the edge type (physical, quantum, temporal, etc.) and its cost.
+The design unifies all navigation under a single principle: *routing through a graph*. Whether you're walking to a store, shifting to a different quantum outcome, travelling to a distant Hubble volume, or entering a simulation, the CLI treats it as the same operation: move from coordinate A to coordinate B. The difference is the edge type (physical, quantum, temporal, etc.) and its cost.
 
 ---
 
@@ -347,12 +347,12 @@ Here's the complete coordinate space visualized:
           NOW, LAYER THESE FIVE INDEPENDENT EXPERIENCE AXES:
 
          ┌──────────────┬──────────────┬─────────────┬──────────────┬────────────────┐
-         │  Timeline    │  Time        │  Simulation │ Consensus    │  Observer      │
-         │  Which hist? │  When?       │  Depth?     │ Divergence?  │  Whose eyes?   │
+         │ Hubble volume│  Time        │  Simulation │ Consensus    │  Observer      │
+         │ Which region?│  When?       │  Depth?     │ Divergence?  │  Whose eyes?   │
          │  (cost 800)  │  (cost 100)  │  (cost low) │  (cost low)  │  (cost low)    │
          │              │              │             │              │                │
-         │  T1, T2, T3  │  timestamp   │  0, 1, 2... │  0, 1, 2...  │  human, bat,   │
-         │  (branches)  │  (position)  │  (nesting)  │  (consensus  │  ai, ...       │
+         │  H1, H2, H3  │  timestamp   │  0, 1, 2... │  0, 1, 2...  │  human, bat,   │
+         │  (regions)   │  (position)  │  (nesting)  │  (consensus  │  ai, ...       │
          │              │              │             │   to dream)  │                │
          └──────────────┴──────────────┴─────────────┴──────────────┴────────────────┘
               ⊕            ⊕               ⊕              ⊕              ⊕
@@ -362,27 +362,27 @@ Here's the complete coordinate space visualized:
 
 EXAMPLE COMPLETE COORDINATES:
 
-  [MathA / BubbleX / Earth / Q3 / T2 / 2025-08-06 / sim=0 / cons=0 / human]
-  "Earth in MathStructure A's Bubble X, quantum branch Q3, alternate timeline T2,
+  [MathA / BubbleX / Earth / Q3 / H2 / 2025-08-06 / sim=0 / cons=0 / human]
+  "Earth in MathStructure A's Bubble X, quantum branch Q3, distant Hubble volume H2,
    August 6th 2025, base reality, consensus reality, perceived through human senses"
 
-  [MathA / BubbleX / Earth / Q3 / T2 / 2025-08-06 / sim=0 / cons=1 / human]
+  [MathA / BubbleX / Earth / Q3 / H2 / 2025-08-06 / sim=0 / cons=1 / human]
   "Same location and timestamp, but in a DREAM (cons=1): the rules of waking physics
    don't apply. Flying is possible, physics bends, dream-logic governs."
 
-  [MathA / BubbleX / Earth / Q3 / T2 / 2025-08-06 / sim=0 / cons=2 / human]
+  [MathA / BubbleX / Earth / Q3 / H2 / 2025-08-06 / sim=0 / cons=2 / human]
   "Same location and timestamp, but in PSYCHOSIS or SEVERE DELUSION (cons=2): the
    world is fundamentally distorted. Walls may breathe, thoughts seem external,
    causality is broken. More divergent from consensus than a dream."
 
-  [MathA / BubbleX / Earth / Q3 / T2 / 2025-08-06 / sim=0 / cons=1-halluc / human]
+  [MathA / BubbleX / Earth / Q3 / H2 / 2025-08-06 / sim=0 / cons=1-halluc / human]
   "Consensus divergence through HALLUCINATION: you're still in consensus reality
    (cons=1) but experiencing sensory events no one else perceives. You see things
    that aren't there, but the world's rules are still normal."
 
-  [MathA / BubbleX / Earth / Q1 / T2 / 2024-01-01 / sim=1 / cons=2 / human]
+  [MathA / BubbleX / Earth / Q1 / H2 / 2024-01-01 / sim=1 / cons=2 / human]
   "Nested divergences: inside a simulation (sim=1), in a psychotic episode (cons=2),
-   in a different quantum branch and timeline. Dream-logic stacks on simulation-logic."
+   in a different quantum branch and Hubble volume. Dream-logic stacks on simulation-logic."
 
 ═══════════════════════════════════════════════════════════════════════════════
 
@@ -419,11 +419,11 @@ LOCAL COORDINATES (nested within Level I region)
 
 - **Level I ⊕ Level III** are orthogonal: "Earth in Q3" is different from "Earth in Q1," but both are Earth. Shifting branches doesn't move you spatially.
 
-- **The five experience axes** (Timeline, Time, Simulation, Consensus divergence, Observer) can all change independently. You can be at the same location in multiple different combinations of these. Consensus divergence is particularly flexible: you can dream while physically awake, hallucinate within a simulation, fall into psychosis within a timeline, or stack divergences (a delusion within a dream).
+- **The five experience axes** (Hubble volume, Time, Simulation, Consensus divergence, Observer) can all change independently. You can be at the same location in multiple different combinations of these. Consensus divergence is particularly flexible: you can dream while physically awake, hallucinate within a simulation, fall into psychosis in a distant Hubble volume, or stack divergences (a delusion within a dream).
 
-- **Timeline is Level I, abstracted — and still just travel.** T1, T2, T3 aren't a separate kind of branch — they're labels for distinct, real Level I regions that happen to share your local geography. Level I is (effectively) infinite, and the pigeonhole principle guarantees every historical divergence already exists somewhere out there — identical copies of you within ~10^(10^29) m, identical copies of the whole observable universe within ~10^(10^115) m. `jump` is shorthand for travelling to one of the nearer, near-identical regions; it's grouped with the exotic transitions only because reaching that distance takes a jump drive that threads a wormhole there, not because it's a different kind of reality.
+- **The Hubble-volume axis is Level I, abstracted — and still just distance.** H1, H2, H3 aren't branches — they're labels for distinct, real Level I regions that happen to share your local geography. Level I is (effectively) infinite, and the pigeonhole principle guarantees every variation already exists somewhere out there — identical copies of you within ~10^(10^29) m, identical copies of the whole observable universe within ~10^(10^115) m. `hubble` is shorthand for reaching one of the nearer, near-identical regions; it's grouped with the exotic transitions only because no physical journey could ever get there, not because it's a different kind of reality.
 
-- **The local hierarchy** (Galaxy → Location) exists entirely within your Level I region and is the same across all quantum branches, timelines, and observer perspectives (only your perception changes).
+- **The local hierarchy** (Galaxy → Location) exists entirely within your Level I region and is the same across all quantum branches, Hubble volumes, and observer perspectives (only your perception changes).
 
 ## Coordinate model
 
@@ -434,7 +434,7 @@ type CoordinateVO struct {
     Meta        string
     Mathematics string
     Universe    string
-    Timeline    string
+    HubbleVolume string
     Quantum     string
     Simulation  int
     Consensus   int
@@ -450,19 +450,19 @@ type CoordinateVO struct {
 }
 ```
 
-The current implementation navigates the physical layers (planet through location), quantum, timeline (Tegmark Level I — the Hubble-volume coordinate), consensus, observer, simulation, universe (Tegmark Level II), and mathematical-structure (Tegmark Level IV) axes. The `Timeline` field is the **Hubble-volume** coordinate: which of Level I's infinitely many observable-universe-sized regions (same physics, different history) you occupy, changed by `jump`.
+The current implementation navigates the physical layers (planet through location), quantum, Hubble volume (Tegmark Level I), consensus, observer, simulation, universe (Tegmark Level II), and mathematical-structure (Tegmark Level IV) axes. The `HubbleVolume` field is which of Level I's infinitely many observable-universe-sized regions (same physics, different history) you occupy — `Local` for ours, then `H1`, `H2`, … — changed by `hubble`.
 
 ### Two kinds of movement: physical travel vs. contextual transitions
 
 Every move in Onto is an edge in the same graph, but those edges come in exactly two families — and **everything except physical travel is contextual**:
 
-- **Physical travel** — the `travel` command (and the final leg of `home`). This is the *only* kind of movement that is **not** contextual. It moves you around the *local hierarchy* (galaxy → system → planet → country → region → city → location) **without changing any reality axis**. You stay in the same quantum branch, timeline, simulation depth, consensus level, universe, structure, and observer. These physical edges are the only ones `travel` is allowed to cross.
+- **Physical travel** — the `travel` command (and the final leg of `home`). This is the *only* kind of movement that is **not** contextual. It moves you around the *local hierarchy* (galaxy → system → planet → country → region → city → location) **without changing any reality axis**. You stay in the same quantum branch, Hubble volume, simulation depth, consensus level, universe, structure, and observer. These physical edges are the only ones `travel` is allowed to cross.
 
-- **Contextual transitions** — *everything else, except time*. A contextual transition changes exactly one **non-spatial reality axis** while keeping your physical location fixed: it changes your *context*, not your whereabouts. This one label covers the whole range, from the cheap experience overlays right up to the exotic Tegmark levels: quantum branch (`shift`, Tegmark III), timeline (`jump`, a Tegmark I journey), consensus divergence (`drift` / `align`), simulation depth (`simulate`), observer / umwelt (`observe`), bubble universe (`universe`, Tegmark II), and mathematical structure (`mathematical`, Tegmark IV). Their exact costs are in the reference table below. Time (`time`) is not contextual: it moves you to a temporal location the way `travel` moves you to a physical one, and time moves do not stack.
+- **Contextual transitions** — *everything else, except time*. A contextual transition changes exactly one **non-spatial reality axis** while keeping your physical location fixed: it changes your *context*, not your whereabouts. This one label covers the whole range, from the cheap experience overlays right up to the exotic Tegmark levels: quantum branch (`shift`, Tegmark III), Hubble volume (`hubble`, Tegmark I), consensus divergence (`drift` / `align`), simulation depth (`simulate`), observer / umwelt (`observe`), bubble universe (`universe`, Tegmark II), and mathematical structure (`mathematical`, Tegmark IV). Their exact costs are in the reference table below. Time (`time`) is not contextual: it moves you to a temporal location the way `travel` moves you to a physical one, and time moves do not stack.
 
-So to answer the obvious question directly: **yes** — changing your Tegmark bubble universe or mathematical structure is contextual, and so are observer, timeline, simulation, and consensus shifts. They all share the same machinery. Physical `travel` is the one thing that is *not* contextual.
+So to answer the obvious question directly: **yes** — changing your Tegmark bubble universe or mathematical structure is contextual, and so are observer, Hubble-volume, simulation, and consensus shifts. They all share the same machinery. Physical `travel` is the one thing that is *not* contextual.
 
-**Timeline is the one exception worth calling out.** Quantum, universe, and mathematical-structure shifts are contextual for a *conceptual* reason — they are not journeys through space at all (a different outcome, a different physics, a different formal system). Timeline is contextual only for an *engineering* reason: `jump` is, physically, still travel through ordinary space to a real, distant Level I region — it is just travel across a distance so extreme (many Hubble volumes) that no modeled physical mode, not even `warp`, can make the trip in finite time (you would still be crossing every metre of intervening space). It is grouped with the contextual commands because reaching it takes a dedicated jump drive that threads a wormhole straight to the target Hubble volume — a shortcut through spacetime, not a faster crossing of it — not because the destination is a different kind of reality.
+**The Hubble volume is the one exception worth calling out.** Quantum, universe, and mathematical-structure shifts are contextual for a *conceptual* reason — they are not journeys through space at all (a different outcome, a different physics, a different formal system). A Hubble-volume move is contextual only for a *practical* reason: the destination is a real, distant region of our own space, but it lies beyond our cosmic horizon, so no physical journey — not even `warp` — could ever arrive. In reality it is unreachable; the game grants it as a dedicated move, `hubble`, rather than pretending it is a very long `travel`. The destination is not a different kind of reality.
 
 "Contextual" is simply shorthand for "changes a reality-context axis, not a physical one." Whenever you make a contextual transition, Onto materializes coordinate-matched copies of every physical location reachable from where you stand, so ordinary local `travel` — and the route back — keeps working inside the new context.
 
@@ -480,7 +480,7 @@ So to answer the obvious question directly: **yes** — changing your Tegmark bu
 
 #### Contextual transition reference
 
-Contextual transitions **stack**: each one changes only its own axis and preserves every other active context. That is what lets you be, for example, in an alternate timeline, inside a nested simulation, and viewed through a non-default observer all at once — nothing gets reset until you explicitly unwind it. Time moves do not stack: each `time` move simply re-anchors you at the new temporal location.
+Contextual transitions **stack**: each one changes only its own axis and preserves every other active context. That is what lets you be, for example, in a distant Hubble volume, inside a nested simulation, and viewed through a non-default observer all at once — nothing gets reset until you explicitly unwind it. Time moves do not stack: each `time` move simply re-anchors you at the new temporal location.
 
 | Transition | Command (forward / back) | Axis changed | Cost (forward / reverse) |
 |---|---|---|---|
@@ -489,14 +489,14 @@ Contextual transitions **stack**: each one changes only its own axis and preserv
 | Simulation entry | `simulate` / `simulate back` | Simulation depth | 10 / 50 |
 | Quantum shift | `shift` / `shift back` | Quantum branch (Tegmark III) | 20 / 20 |
 | Time travel | `time <RFC3339>` | Time (temporal location, does not stack) | 100 |
-| Timeline jump | `jump` / `jump back` | Timeline / Hubble volume (Tegmark I — selects a different Level I Hubble volume; a jump drive threads a wormhole to it) | 800 / 800 |
+| Hubble-volume move | `hubble` / `hubble back` | Hubble volume (Tegmark I — the same place in a different, distant Level I region of our own universe) | 800 / 800 |
 | Universe shift | `universe` / `universe back` | Bubble universe (Tegmark II) | 5000 / 5000 |
 | Mathematical shift | `mathematical` / `mathematical back` | Mathematical structure (Tegmark IV) | 50000 / 50000 |
 
 Every transition above preserves all other axes and resets nothing on its own —
 simulation entry is the only one whose reverse costs more than its forward
 (harder to leave than to enter). `home` is the explicit unwind operation: it
-returns consensus, simulation, timeline, quantum, universe, and
+returns consensus, simulation, Hubble-volume, quantum, universe, and
 mathematical-structure axes to their base levels and restores the default
 observer before travelling physically back to the start location. A temporal
 displacement is not part of the unwind stack: `home` reaches across time the
@@ -504,12 +504,12 @@ same way it crosses any other distance, via the graph route home.
 
 ## Example CLI experience
 
-The prompt reflects your current position, including non-default quantum, timeline, and consensus levels:
+The prompt reflects your current position, including non-default quantum, Hubble-volume, and consensus levels:
 
 ```text
 [Leeds/Home] >
 [Q1/Leeds/Station] >
-[T2/Q1/Leeds/Station] >
+[H2/Q1/Leeds/Station] >
 [cons:1/Leeds/Station] >
 ```
 
@@ -522,10 +522,10 @@ ls                     List connected locations and available transitions
 route <destination>    Plan a route without moving
 travel <destination>   Move to a destination (physical edges only)
 home                   Show the route home and estimated cost, then confirm before executing
-shift                  Jump to the next quantum branch (cost 20)
+shift                  Move to the next quantum branch (cost 20)
 shift back             Return to the previous quantum branch
-jump                   Jump drive to the next timeline's Hubble volume (cost 800)
-jump back              Return to the previous Hubble volume
+hubble                 Travel to the same place in the next, more distant Hubble volume (cost 800)
+hubble back            Return to the previous Hubble volume
 universe               Shift forward to the next bubble universe (cost 5000)
 universe back          Return to the previous bubble universe
 mathematical           Shift forward to the next mathematical structure (cost 50000)
@@ -549,7 +549,7 @@ exit                   Leave the CLI
 
 The explorer can run as a small game. When enabled (the default for both `cmd/cli` and `cmd/web`), two rules apply on top of ordinary navigation:
 
-- **Energy.** You start with a regenerating energy pool (cap `1000`, regen `5/move` by default). Every move spends its cost against current energy — physical travel costs the sum of its edges, and each contextual transition costs the amount shown in the [contextual transition reference](#contextual-transition-reference) (e.g. `shift` 20, `jump` 800) — then refills the flat regen amount (capped at max). Cheap moves are sustainable while expensive ones require saving, rewarding patient routing. A move you cannot afford is **refused and spends nothing**, so the session is never left half-moved. The most expensive transitions (`universe`, `mathematical`) are out of immediate reach, so energy is felt.
+- **Energy.** You start with a regenerating energy pool (cap `1000`, regen `5/move` by default). Every move spends its cost against current energy — physical travel costs the sum of its edges, and each contextual transition costs the amount shown in the [contextual transition reference](#contextual-transition-reference) (e.g. `shift` 20, `hubble` 800) — then refills the flat regen amount (capped at max). Cheap moves are sustainable while expensive ones require saving, rewarding patient routing. A move you cannot afford is **refused and spends nothing**, so the session is never left half-moved. The most expensive transitions (`universe`, `mathematical`) are out of immediate reach, so energy is felt.
 - **Objective.** You are given a **quest chain**: an ordered list of target coordinates, each completed as its own **round trip**. The default chain has two waypoints on different reality axes — first the second quantum branch of home (`Q2`), then one simulation layer deep (`sim:1`). You reach the current waypoint, then return home to complete that objective before the next begins. Reaching a waypoint announces the return-home step ("Objective reached — now return home to complete it."); returning home banks it and names the next ("Objective 1 of 2 complete — next: reach …"); the last return home, once every objective is done, announces "You win!". A single-objective quest is just a chain of length one.
 - **Rating.** Each quest has a **par** — the optimal cost, summed over every objective's round trip out and back (`140` for the default chain: two `shift`s out and two back for `Q2`, then `simulate` in and out for `sim:1`). On winning you earn a **1–3 star efficiency rating**: three stars for finishing at or under par, two within twice par, and one for any slower win. Par is shown from the start so you know the score to beat.
 
@@ -566,13 +566,13 @@ The app is functional. It includes:
 - a command entrypoint in `cmd/cli` (plain REPL) and a browser-based Reality Map in `cmd/web` (interactive 3D graph with reachability colouring and per-transition edge styles — see [Reality Map (browser)](#reality-map-browser))
 - the full command set listed under [Example CLI experience](#example-cli-experience)
 - BFS-based graph routing across locations with travel modes (walk, rail, etc.)
-- contextual navigation along all seven non-physical reality axes — quantum (`shift`), timeline (`jump`), bubble universe (`universe`), mathematical structure (`mathematical`), simulation depth (`simulate`), consensus divergence (`drift` / `align`) and observer (`observe`) — each with a paired reverse, plus time travel (`time <RFC3339>`), which moves you to a temporal location like `travel` moves you to a place and has no `back`; see the [contextual transition reference](#contextual-transition-reference) for costs and behaviour
+- contextual navigation along all seven non-physical reality axes — quantum (`shift`), Hubble volume (`hubble`), bubble universe (`universe`), mathematical structure (`mathematical`), simulation depth (`simulate`), consensus divergence (`drift` / `align`) and observer (`observe`) — each with a paired reverse, plus time travel (`time <RFC3339>`), which moves you to a temporal location like `travel` moves you to a place and has no `back`; see the [contextual transition reference](#contextual-transition-reference) for costs and behaviour
 - each contextual transition creates coordinate-matched physical locations and return edges, so local travel and returning remain available throughout a branch
 - `travel` rejects routes that cross any reality boundary — physical and contextual travel are kept separate
-- `home` command: shows the full plan and estimated cost to unwind every contextual axis (restore observer, align consensus, exit simulation, and reverse temporal, timeline, quantum, universe, and mathematical shifts), then travel back to the start location before asking for confirmation
+- `home` command: shows the full plan and estimated cost to unwind every contextual axis (restore observer, align consensus, exit simulation, and reverse temporal, Hubble-volume, quantum, universe, and mathematical shifts), then travel back to the start location before asking for confirmation
 - cumulative journey cost tracked across the session and shown in `where` output and after every move
 - an optional [game mode](#game-mode) (on by default): regenerating energy that refuses unaffordable moves, an ordered multi-objective quest chain of round trips (reach each waypoint in order, returning home after each; the last return home wins), and a par-based 1–3 star efficiency rating on winning, surfaced in `where` and the browser HUD
-- a full coordinate model covering mathematical structure, universe, timeline, quantum, simulation, consensus, physical location, observer, and time
+- a full coordinate model covering mathematical structure, universe, Hubble volume, quantum, simulation, consensus, physical location, observer, and time
 - location and edge data loaded from `data/locations.json`, with a built-in fallback map
 - `make validate-locations` checks saved location IDs, edge references, and physical reality boundaries before committing graph data
 - `make toc` regenerates this README's table of contents
@@ -665,7 +665,7 @@ time; check their pricing page before deploying.
 2. ~~Add location lookup and basic routing.~~ ✓
 3. ~~Track cumulative journey cost across the session.~~ ✓
 4. ~~Support quantum transitions.~~ ✓ (`shift` / `shift back`)
-5. ~~Support timeline transitions.~~ ✓ (`jump` / `jump back`)
+5. ~~Support Hubble-volume (Tegmark Level I) transitions.~~ ✓ (`hubble` / `hubble back`)
 6. ~~Add `home` command to return to start, unwinding all branches with confirmation.~~ ✓
 7. ~~Support consensus divergence transitions.~~ ✓ (`drift` / `align`)
 8. ~~Support universe transitions (higher-cost exotic modes).~~ ✓ (`universe` / `universe back`)
@@ -689,6 +689,6 @@ concept, the `onto://` address format, and the coordinate/cost design — see
 The name "Onto" is chosen deliberately for two related reasons:
 
 - Ontological: the prefix "onto-" (as in ontology) points to being and existence — the project models different modes of existence (what exists) as layered coordinates.
-- Onto-as-motion: colloquially "onto" suggests movement (putting something onto something else). The CLI is about moving "onto" other places, timelines, and perspectives — so the name also reads as an action.
+- Onto-as-motion: colloquially "onto" suggests movement (putting something onto something else). The CLI is about moving "onto" other places, realities, and perspectives — so the name also reads as an action.
 
 The dual meaning signals the project's intent: it's both a tool for describing kinds of existence (an ontology) and a navigator for moving through them. The UI reflects that by showing your current coordinate and making movement (routing/travel) the central operation.

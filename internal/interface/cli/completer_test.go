@@ -21,7 +21,7 @@ func TestCompleter_EmptyLine_OffersAllCommands(t *testing.T) {
 
 	assert.Equal(t, 0, length)
 	names := runeStr(candidates)
-	for _, cmd := range []string{cmdWhere, cmdTravel, cmdShift, cmdJump, cmdSave, cmdExit} {
+	for _, cmd := range []string{cmdWhere, cmdTravel, cmdShift, cmdHubble, cmdSave, cmdExit} {
 		assert.Contains(t, names, cmd)
 	}
 }
@@ -98,9 +98,9 @@ func TestCompleter_AfterShift_OffersBack(t *testing.T) {
 	assert.Contains(t, names, "back")
 }
 
-func TestCompleter_AfterJump_OffersBack(t *testing.T) {
+func TestCompleter_AfterHubble_OffersBack(t *testing.T) {
 	c := NewCompleter(newTestApp(t))
-	candidates, _ := c.Do([]rune("jump "), 5)
+	candidates, _ := c.Do([]rune("hubble "), 7)
 
 	names := runeStr(candidates)
 	assert.Contains(t, names, "back")

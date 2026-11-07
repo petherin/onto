@@ -96,7 +96,7 @@ func TestLoad_MergeCoordinate_FillsMissingFieldsFromDefaults(t *testing.T) {
 	defaults := universe.DefaultCoordinateVO()
 	assert.Equal(t, defaults.Planet, loc.Coordinate.Planet, "Planet should be merged from defaults")
 	assert.Equal(t, defaults.Country, loc.Coordinate.Country, "Country should be merged from defaults")
-	assert.Equal(t, defaults.Timeline, loc.Coordinate.Timeline, "Timeline should be merged from defaults")
+	assert.Equal(t, defaults.HubbleVolume, loc.Coordinate.HubbleVolume, "HubbleVolume should be merged from defaults")
 	assert.Equal(t, defaults.Quantum, loc.Coordinate.Quantum, "Quantum should be merged from defaults")
 	assert.Equal(t, "Leeds", loc.Coordinate.City, "City explicitly set should be preserved")
 }
@@ -105,7 +105,7 @@ func TestLoad_MergeCoordinate_PreservesExistingValues(t *testing.T) {
 	u := universe.NewAggregate()
 	coord := universe.DefaultCoordinateVO()
 	coord.Planet = "Mars"
-	coord.Timeline = "T3"
+	coord.HubbleVolume = "H3"
 	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "base", Name: "Martian Base", Coordinate: coord}))
 
 	path := filepath.Join(t.TempDir(), "mars.json")
@@ -117,7 +117,7 @@ func TestLoad_MergeCoordinate_PreservesExistingValues(t *testing.T) {
 
 	loc, _ := loaded.GetLocation("base")
 	assert.Equal(t, "Mars", loc.Coordinate.Planet, "non-default planet must not be overwritten")
-	assert.Equal(t, "T3", loc.Coordinate.Timeline, "non-default timeline must not be overwritten")
+	assert.Equal(t, "H3", loc.Coordinate.HubbleVolume, "non-default Hubble volume must not be overwritten")
 }
 
 // TestLoad_RepairsNonCanonicalIDs reproduces a save written by an older version
@@ -176,4 +176,47 @@ func TestLoad_RepairsNonCanonicalIDs(t *testing.T) {
 	destID, err := universe.EnsureLowerContext(loaded, "park-1-u1", universe.UniverseShift)
 	require.NoError(t, err)
 	assert.Equal(t, "park-1", destID)
+}
+
+// TestLoad_MigratesLegacyTimelineSave covers saves written before the Level I
+// axis was renamed from "timeline" to "Hubble volume": the old coordinate key
+// and values, "-t<n>" ID suffixes, "(T<n>)" name tags and "timeline" edges all
+// load as their Hubble-volume equivalents, so an existing save keeps working.
+func TestLoad_MigratesLegacyTimelineSave(t *testing.T) {
+	legacy := `{
+  "locations": [
+    {"ID": "home", "Name": "Home", "Coordinate": {"Mathematics": "Classical", "Universe": "Origin", "Timeline": "Prime", "Quantum": "Q0", "City": "Leeds", "Location": "Home", "Observer": "Human"}},
+    {"ID": "home-q1-t2", "Name": "Home (Q1) (T2)", "Coordinate": {"Mathematics": "Classical", "Universe": "Origin", "Timeline": "T2", "Quantum": "Q1", "City": "Leeds", "Location": "Home", "Observer": "Human"}}
+  ],
+  "edges": [
+    {"From": "home", "To": "home-q1-t2", "Mode": "timeline", "Cost": 800, "Description": "Timeline shift to T2"},
+    {"From": "home-q1-t2", "To": "home", "Mode": "timeline", "Cost": 800, "Description": "Timeline shift back to Prime"}
+  ]
+}`
+	path := filepath.Join(t.TempDir(), "locations.json")
+	require.NoError(t, os.WriteFile(path, []byte(legacy), 0644))
+
+	u, err := persistence.NewJSONRepository(path).Load()
+	require.NoError(t, err)
+
+	home, ok := u.GetLocation("home")
+	require.True(t, ok)
+	assert.Equal(t, "Local", home.Coordinate.HubbleVolume)
+
+	_, oldID := u.GetLocation("home-q1-t2")
+	assert.False(t, oldID, "the old -t2 ID is renamed")
+	far, ok := u.GetLocation("home-q1-h2")
+	require.True(t, ok)
+	assert.Equal(t, "H2", far.Coordinate.HubbleVolume)
+	assert.Equal(t, 2, far.Coordinate.HubbleVolumeLevel())
+	assert.Equal(t, "Home (Q1) (H2)", far.Name)
+
+	out := u.EdgesFrom("home")
+	require.Len(t, out, 1)
+	assert.Equal(t, "home-q1-h2", out[0].To)
+	assert.Equal(t, universe.HubbleShift, out[0].Mode)
+	assert.Equal(t, "Hubble volume shift to H2", out[0].Description)
+	back := u.EdgesFrom("home-q1-h2")
+	require.Len(t, back, 1)
+	assert.Equal(t, "Hubble volume shift back to Local", back[0].Description)
 }

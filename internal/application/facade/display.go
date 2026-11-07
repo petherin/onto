@@ -16,9 +16,9 @@ func (a *App) Where() string {
 	r := q.Where()
 	coord := r.Coordinate
 	return fmt.Sprintf(
-		"Reality Coordinate\n%s\n\nMathematics: %s\nUniverse : %s\nTimeline : %s\nQuantum  : %s\nSimulation: %d\nConsensus: %d\nPlanet   : %s\nCountry  : %s\nRegion   : %s\nCity     : %s\nLocation : %s\nObserver : %s\n\nCumulative journey cost\n%.0f%s\n\nPossible journeys\n%s",
+		"Reality Coordinate\n%s\n\nMathematics: %s\nUniverse : %s\nHubble volume: %s\nQuantum  : %s\nSimulation: %d\nConsensus: %d\nPlanet   : %s\nCountry  : %s\nRegion   : %s\nCity     : %s\nLocation : %s\nObserver : %s\n\nCumulative journey cost\n%.0f%s\n\nPossible journeys\n%s",
 		coord.OntoAddress(),
-		coord.Mathematics, coord.Universe, coord.Timeline, coord.Quantum, coord.Simulation, coord.Consensus,
+		coord.Mathematics, coord.Universe, coord.HubbleVolume, coord.Quantum, coord.Simulation, coord.Consensus,
 		coord.Planet, coord.Country, coord.Region, coord.City, coord.Location, coord.Observer,
 		a.session.CumulativeCost(),
 		a.objectiveStatus(),
@@ -102,13 +102,13 @@ func (a *App) formatShiftResult(r *commands.ShiftResult) string {
 	)
 }
 
-func (a *App) formatJumpResult(r *commands.JumpResult) string {
+func (a *App) formatHubbleResult(r *commands.HubbleResult) string {
 	verb := "Arrived in a distant Hubble volume"
 	if r.Reversed {
 		verb = "Returned from the distant Hubble volume"
 	}
-	return fmt.Sprintf("Jumping (threading a wormhole to a farther Hubble volume)...\n\n%s: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.NextTimeline, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+	return fmt.Sprintf("Travelling to a farther Hubble volume...\n\n%s: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
+		verb, r.NextHubbleVolume, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 

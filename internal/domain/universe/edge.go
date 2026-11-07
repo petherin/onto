@@ -4,26 +4,23 @@ import "strings"
 
 // TravelModeVO is a value object identifying how a traveller moves along an
 // edge. Physical modes (Walk through Warp) are usable with the travel command;
-// non-physical modes require dedicated commands (shift, jump, etc.).
+// non-physical modes require dedicated commands (shift, hubble, etc.).
 //
-// TimelineShift is a special case: unlike Quantum/Universe/Mathematical shifts
+// HubbleShift is a special case: unlike Quantum/Universe/Mathematical shifts
 // — which are not journeys through space at all (a branching outcome, a
-// different set of physical constants, a different formal system) —
-// a timeline is just an ordinary, extremely distant region of the *same*
-// Level I universe (see BranchTimeline). The destination is real and the
-// physics is unchanged, but the distance (many Hubble volumes) is far beyond
-// anything even Warp could cross in finite time: no amount of speed helps,
-// because you would still be traversing the intervening space. Reaching it
-// takes a jump drive that threads a wormhole straight to the target Hubble
-// volume — a shortcut through spacetime, not a faster crawl through it. It is
-// grouped with the non-physical, dedicated-command modes here purely because
-// that shortcut is required — not because the destination is a different kind
-// of reality.
+// different set of physical constants, a different formal system) — another
+// Hubble volume is just an ordinary, extremely distant region of the *same*
+// Level I universe (see BranchHubbleVolume): same physics, different initial
+// conditions and so a different history. It lies beyond our cosmic horizon, so
+// no physical mode, not even Warp, can reach it: in reality it is unreachable,
+// and the game grants the trip by fiat. It is grouped with the dedicated-
+// command modes for that reason, not because the destination is a different
+// kind of reality.
 type TravelModeVO string
 
 // Travel mode constants ordered from most mundane to most exotic.
 // Walk through Warp are physical modes usable with the travel command.
-// The remaining modes require dedicated commands (shift, jump, etc.).
+// The remaining modes require dedicated commands (shift, hubble, etc.).
 const (
 	Walk              TravelModeVO = "walk"       // on foot
 	Cycle             TravelModeVO = "cycle"      // by bicycle
@@ -33,7 +30,7 @@ const (
 	Orbit             TravelModeVO = "orbit"      // sub-orbital / space shuttle
 	Warp              TravelModeVO = "warp"       // faster-than-light
 	QuantumShift      TravelModeVO = "quantum"    // cross to an adjacent quantum branch (not travel — a different outcome, same place)
-	TimelineShift     TravelModeVO = "timeline"   // travel to a distant Hubble volume with a different history (needs a wormhole-threading jump drive)
+	HubbleShift       TravelModeVO = "hubble"     // travel to a distant Hubble volume with a different history (Tegmark Level I)
 	UniverseShift     TravelModeVO = "universe"   // cross to a parallel universe (not travel — different physical constants)
 	SimulationEntry   TravelModeVO = "simulation" // enter or exit a simulation layer
 	ObserverShift     TravelModeVO = "observer"   // change observer perspective
@@ -42,23 +39,22 @@ const (
 	MathematicalShift TravelModeVO = "math"       // traverse a mathematical abstraction (not travel — a different formal system)
 )
 
-// QuantumShiftCost is the cost of a single quantum branch jump.
+// QuantumShiftCost is the cost of a single quantum branch shift.
 const QuantumShiftCost = 20.0
 
-// TimelineShiftCost is the cost of a single timeline jump — modeled as the
-// energy/risk of threading a wormhole to a distant Hubble volume of the same
-// Level I universe. It is ordinary travel in kind, just travel far beyond the
-// reach of any implemented physical mode, made possible only by a shortcut
-// through spacetime rather than a faster crossing of it.
-const TimelineShiftCost = 800.0
+// HubbleShiftCost is the cost of a single move to the next Hubble volume of the
+// same Level I universe. It is ordinary travel in kind, just travel far beyond
+// the reach of any implemented physical mode, so it is priced well above every
+// physical journey.
+const HubbleShiftCost = 800.0
 
-// UniverseShiftCost is the cost of a single bubble-universe jump (Tegmark
-// Level II). It is deliberately higher than TimelineShiftCost — crossing into
+// UniverseShiftCost is the cost of a single bubble-universe shift (Tegmark
+// Level II). It is deliberately higher than HubbleShiftCost — crossing into
 // a parallel universe with different physical constants is more fundamental
-// than a timeline fork, but still below the mathematical layer.
+// than reaching another region of our own, but still below the mathematical layer.
 const UniverseShiftCost = 5000.0
 
-// MathematicalShiftCost is the cost of a single mathematical-structure jump
+// MathematicalShiftCost is the cost of a single mathematical-structure shift
 // (Tegmark Level IV). It is the most expensive implemented transition —
 // leaving one formal system for another is more extreme than changing
 // physical constants within the same mathematics.
@@ -82,11 +78,10 @@ const SimulationEntryCost = 10.0
 const SimulationExitCost = 50.0
 
 // IsPhysical reports whether a TravelModeVO can be used with the travel command.
-// Non-physical modes (quantum, timeline, etc.) require dedicated commands.
-// TimelineShift is conceptually still physical travel (see the TravelModeVO
-// doc comment); it is excluded here only because the trip needs a
-// wormhole-threading jump drive rather than any modeled physical mode, not
-// because it changes anything other than location.
+// Non-physical modes (quantum, Hubble volume, etc.) require dedicated commands.
+// HubbleShift is conceptually still physical travel (see the TravelModeVO
+// doc comment); it is excluded here only because no modeled physical mode can
+// cover the distance, not because it changes anything other than location.
 func (m TravelModeVO) IsPhysical() bool {
 	switch m {
 	case Walk, Cycle, Drive, Rail, Flight, Orbit, Warp:
@@ -99,7 +94,7 @@ func (m TravelModeVO) IsPhysical() bool {
 func (m TravelModeVO) IsKnown() bool {
 	switch m {
 	case Walk, Cycle, Drive, Rail, Flight, Orbit, Warp,
-		QuantumShift, TimelineShift, UniverseShift, SimulationEntry,
+		QuantumShift, HubbleShift, UniverseShift, SimulationEntry,
 		ObserverShift, ConsensusShift, TimeShift, MathematicalShift:
 		return true
 	}

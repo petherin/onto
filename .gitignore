@@ -36,7 +36,7 @@ coverage.out
 .env
 
 # Runtime save data. This is generated/appended to during play (every shift,
-# jump, drift, observe, time-travel, and dead-end discovery can add new
+# hubble, drift, observe, time-travel, and dead-end discovery can add new
 # locations here) and is NOT a curated fixture — it must never be committed,
 # since exploration order and bugs from past runs bake themselves permanently
 # into whatever gets checked in. A fresh checkout starts from the small

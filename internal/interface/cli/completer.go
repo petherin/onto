@@ -23,7 +23,7 @@ func NewCompleter(app *App) readline.AutoCompleter {
 //
 //   - First word: complete from command names.
 //   - After "travel" or "route": complete from known location IDs.
-//   - After shift/jump/universe/mathematical/simulate/observe: offer "back".
+//   - After shift/hubble/universe/mathematical/simulate/observe: offer "back".
 func (c *ontoCompleter) Do(line []rune, pos int) (newLine [][]rune, length int) {
 	prefix := string(line[:pos])
 	parts := strings.Fields(prefix)
@@ -55,7 +55,7 @@ func (c *ontoCompleter) completeArg(cmd, argPrefix string) ([][]rune, int) {
 	switch cmd {
 	case cmdTravel, cmdRoute:
 		return completionsFor(c.travelDestinationIDs(), argPrefix)
-	case cmdShift, cmdJump, cmdUniverse, cmdMathematical, cmdSimulate, cmdObserve:
+	case cmdShift, cmdHubble, cmdUniverse, cmdMathematical, cmdSimulate, cmdObserve:
 		return completionsFor([]string{argBack}, argPrefix)
 	}
 	return nil, 0

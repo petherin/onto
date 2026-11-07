@@ -10,14 +10,14 @@
 export const DEFAULTS = {
   Mathematics: "Classical",
   Universe: "Origin",
-  Timeline: "Prime",
+  HubbleVolume: "Local",
   Quantum: "Q0",
   Observer: "Human",
 };
 
 // Per-mode edge appearance. All physical modes share a solid blue; each reality
 // transition gets its own hue and dash signature, so a quantum hop reads
-// differently from a timeline jump or an observer shift. The same RGB triples
+// differently from a Hubble-volume move or an observer shift. The same RGB triples
 // tint the ripple animation played when you make that transition.
 export const MODE_STYLE = {
   walk:       { rgb: "110,168,255", dash: [] },
@@ -28,7 +28,7 @@ export const MODE_STYLE = {
   orbit:      { rgb: "110,168,255", dash: [] },
   warp:       { rgb: "110,168,255", dash: [] },
   quantum:    { rgb: "255,95,176",  dash: [4, 4] },
-  timeline:   { rgb: "255,176,64",  dash: [7, 4] },
+  hubble:   { rgb: "255,176,64",  dash: [7, 4] },
   universe:   { rgb: "178,123,255", dash: [2, 5] },
   simulation: { rgb: "87,226,165",  dash: [9, 4] },
   observer:   { rgb: "94,214,255",  dash: [2, 3] },
@@ -41,7 +41,7 @@ export function modeStyle(mode) { return MODE_STYLE[mode] || DEFAULT_MODE_STYLE;
 
 // Edge-spring rest lengths for the force layout (app.js tick). Physical edges
 // keep a short rest so same-reality locations cluster tightly; reality-transition
-// edges get a much longer rest, so a shift/jump/simulate visibly pushes its child
+// edges get a much longer rest, so a shift/hubble/simulate visibly pushes its child
 // sub-graph away from the parent and nesting emerges from the layout itself. A
 // mode counts as a transition when its style is dashed (physical modes are the
 // only solid ones in MODE_STYLE), so unknown modes fall on the transition side.
@@ -52,9 +52,9 @@ export function edgeRestLength(mode) {
 }
 
 // Edge cost weighting for the base map. Mode owns each edge's hue and dash (see
-// MODE_STYLE); cost owns its heft, so an expensive exotic jump *looks* expensive
+// MODE_STYLE); cost owns its heft, so an expensive exotic shift *looks* expensive
 // at rest — thick and opaque — while a cheap step reads thin and faint. Costs
-// span orders of magnitude (an observe shift is ~2 σ, a structure jump ~50000),
+// span orders of magnitude (an observe shift is ~2 σ, a structure shift ~50000),
 // so a linear scale would flatten everything; edgeWeight maps cost through a log
 // curve clamped to [EDGE_COST_MIN, EDGE_COST_MAX], normalised to [0,1], then
 // interpolated onto the width and alpha ranges below. Cost at or under the floor
@@ -83,7 +83,7 @@ export function edgeWeight(cost) {
 export const EFFECT_KIND = {
   universe:   "fade",          // reality dissolves to black and re-forms as a new bubble
   quantum:    "superposition", // jittering, flickering probability ghosts collapse
-  timeline:   "sweep",         // a bright bar jumps sideways along the timeline
+  hubble:   "sweep",         // a bright bar sweeps sideways to the far region
   simulation: "glitch",        // the simulation re-renders in torn scanlines
   observer:   "blink",         // eyelids close and reopen — you wake as someone else
   consensus:  "shockwave",     // agreed-upon reality wobbles outward as it drifts
@@ -165,10 +165,10 @@ export const SOUND_SPEC = {
     { type: "sine", freq: 1320, freqEnd: 1980, gain: 0.16, attack: 0.02, release: 0.7, fm: { ratio: 3.3, depth: 400 }, delay: 0.05 },
     { type: "noise", gain: 0.12, attack: 0.02, release: 0.6, drive: 0.3, filter: { type: "bandpass", freq: 2600, freqEnd: 5200, q: 4 } },
   ],
-  // A bright bar jumps sideways: a driven band-passed noise whoosh rises and
+  // A bright bar sweeps sideways: a driven band-passed noise whoosh rises and
   // sweeps, a gritty jittering saw riser climbs with it, then an FM'd sub thump
-  // lands as the new timeline arrives.
-  timeline: [
+  // lands as the new Hubble volume arrives.
+  hubble: [
     { type: "noise", gain: 0.34, attack: 0.28, release: 0.34, drive: 0.5, filter: { type: "bandpass", freq: 500, freqEnd: 6000, q: 1.4 } },
     { type: "sawtooth", freq: 200, freqEnd: 1200, gain: 0.4, attack: 0.02, release: 0.6, detune: 6, jitter: 10, drive: 0.55, filter: { freq: 300, freqEnd: 5000, q: 3 } },
     { type: "sine", freq: 170, freqEnd: 74, gain: 0.6, attack: 0.005, release: 0.55, drive: 0.4, fm: { ratio: 1.5, depth: 80 }, delay: 0.32 },
@@ -213,7 +213,7 @@ export const SOUND_SPEC = {
   // into a struck-crystal bell chord made inharmonic by FM — sub root, root,
   // fifth, and a shimmering ring-modulated octave — ringing long into the reverb.
   // The player (playSound) also detonates a real recorded CC0 explosion under
-  // this chord for the math jump alone, so the dearest move blows apart before
+  // this chord for the math shift alone, so the dearest move blows apart before
   // the crystal reassembles — the one recorded asset among the synthesised cues.
   math: [
     { type: "noise", gain: 0.14, attack: 0.4, release: 0.5, filter: { type: "highpass", freq: 2000, freqEnd: 7000, q: 0.7 } },
@@ -306,8 +306,8 @@ export const TRANSITIONS = [
   { mode: "universe",   axis: "Universe",    label: "universe",   command: "universe",  cost: "5,000 / hop",    costValue: 5000,
     what: "A parallel bubble universe with different physical constants (Tegmark Level II).",
     refs: [{ label: "Tegmark multiverse", url: "https://en.wikipedia.org/wiki/Multiverse#Max_Tegmark's_four_levels" }] },
-  { mode: "timeline",   axis: "Timeline",    label: "timeline",   command: "jump",      cost: "800 / hop",      costValue: 800,
-    what: "A distant Hubble volume, same physics and geography, reached by a jump drive threading a wormhole there — history diverged at some point, subtly or catastrophically." },
+  { mode: "hubble",     axis: "HubbleVolume", label: "Hubble volume", command: "hubble",  cost: "800 / hop",      costValue: 800,
+    what: "The same place in a distant Hubble volume (Tegmark Level I): a region of our own universe beyond the cosmic horizon, with the same physics but different initial conditions, so its history differs, subtly or catastrophically. In reality it is unreachable; here it is one move." },
   { mode: "quantum",    axis: "Quantum",     label: "quantum",    command: "shift",     cost: "20 / hop",       costValue: 20,
     what: "A neighbouring quantum branch: almost identical, but something is subtly different (Everett many-worlds).",
     refs: [{ label: "Many-worlds interpretation", url: "https://en.wikipedia.org/wiki/Many-worlds_interpretation" }] },
@@ -347,7 +347,7 @@ export const TRANSITION_LEGEND = TRANSITIONS_BY_COST.map((t) => ({
 
 // ── Cost-scaled transition drama ─────────────────────────────────────────────
 // A transition's σ cost (TRANSITIONS.costValue) spans orders of magnitude, from
-// an observer shift (2) to a mathematical-structure jump (50,000).
+// an observer shift (2) to a mathematical-structure shift (50,000).
 // transitionIntensity maps that cost onto a 0–1 "drama" scale on the same log
 // curve the edges use (edgeWeight), so how hard a move hits — screen shake, the
 // number-storm overlay, and the sound — tracks what it costs. Modes with no cost
@@ -369,11 +369,11 @@ export function transitionIntensity(mode) {
 // number storm — how many numeric glyphs the structure shatters into, how far
 // they fly, and how long the burst-and-reassemble runs. Shake scales with cost
 // for every transition, so a dearer move rattles the scene harder. The glyph
-// storm is only the mathematical-structure jump's signature, though: the caller
+// storm is only the mathematical-structure shift's signature, though: the caller
 // (triggerEffect) fires it for mode "math" alone, and math runs at full
 // intensity, so its glyph fields sit at their maximum. dramaSpec still reports
 // the storm eligibility (shatter) once the move is costly enough
-// (SHATTER_MIN_INTENSITY); other big moves (timeline, universe) keep the
+// (SHATTER_MIN_INTENSITY); other big moves (Hubble volume, universe) keep the
 // cost-scaled shake and their own character effect, with distinct flourishes
 // still to be designed rather than borrowing the numbers.
 export const SHATTER_MIN_INTENSITY = 0.35;
@@ -427,14 +427,14 @@ export function detectTransition(prev, next) {
 // axis; AXIS_BASE is each axis's base value (the level-0 name).
 export const BACK_COMMAND = {
   universe: "universe back",
-  timeline: "jump back",
+  hubble: "hubble back",
   quantum: "shift back",
   math: "mathematical back",
   simulation: "simulate back",
   consensus: "align",
 };
 const AXIS_BASE = {
-  Universe: "Origin", Timeline: "Prime", Quantum: "Q0", Mathematics: "Classical",
+  Universe: "Origin", HubbleVolume: "Local", Quantum: "Q0", Mathematics: "Classical",
   Simulation: 0, Consensus: 0,
 };
 
@@ -492,10 +492,10 @@ export function journeyStep(session, node) {
 // no layout direction (it never moves a reality's centre), so its ghost sits
 // directly behind the current node one layer down.
 export const MOVE_ICON = {
-  universe: "🌌", timeline: "⤴", quantum: "⟳", math: "📐",
+  universe: "🌌", hubble: "⤴", quantum: "⟳", math: "📐",
   simulation: "⤵", consensus: "🌀", observer: "👁", time: "⏱",
 };
-const FORWARD_PREFIX = { Universe: "U", Timeline: "T", Quantum: "Q", Mathematics: "M" };
+const FORWARD_PREFIX = { Universe: "U", HubbleVolume: "H", Quantum: "Q", Mathematics: "M" };
 export function forwardMoves(node) {
   if (!node) return [];
   return TRANSITIONS.map((t) => {
@@ -592,7 +592,7 @@ export function routeTotals(path) {
 //   green  — you are here (handled in draw)
 //   blue   — reachable now by ordinary travel (click to go)
 //   pink   — a different quantum branch (needs 'shift', not travel)
-//   grey   — exists, but no travel route from here (needs another jump/route)
+//   grey   — exists, but no travel route from here (needs a reality transition, or has no route)
 export const NODE_REACHABLE = "#6ea8ff";
 export const NODE_QUANTUM = "#ff5fb0";
 export const NODE_UNREACHABLE = "#535d82";
@@ -634,7 +634,7 @@ export function layerZ(depth) {
 // from base reality, and a reality two steps out sits twice as far as one step.
 // Every axis direction points *downward* (into a cone around straight-down), so
 // a new reality is always created below its parent — never above it — while the
-// horizontal spread keeps the axes apart (timeline leans right, quantum leans
+// horizontal spread keeps the axes apart (Hubble volume leans right, quantum leans
 // left, universe goes straight down). Second a physical offset within that
 // reality: each place is pinned to a stable angle on a ring around its reality
 // centre (derived from the place name), so the *same* place lands in the *same*
@@ -657,7 +657,7 @@ export function hashString(value) {
 
 // axisLevel turns a reality-axis value into a signed distance from its base.
 // The base value (and empty/undefined) is 0; a plain number or a trailing
-// number ("Q1", "T2") is that number; any other label gets a small stable
+// number ("Q1", "H2") is that number; any other label gets a small stable
 // offset so distinct named realities still separate instead of colliding.
 export function axisLevel(value, base) {
   if (value === undefined || value === null || value === "") return 0;
@@ -674,7 +674,7 @@ export function axisLevel(value, base) {
 // screen-down in every view), spread evenly across a 30°–150° cone so a new
 // reality always appears below its parent yet each axis stays visually distinct.
 export const AXIS_DIR = {
-  timeline:   [0.866, 0.5],    //  30° — down and to the right
+  hubble:   [0.866, 0.5],    //  30° — down and to the right
   simulation: [0.643, 0.766],  //  50°
   math:       [0.342, 0.940],  //  70°
   universe:   [0, 1],          //  90° — straight down
@@ -685,7 +685,7 @@ export const AXIS_DIR = {
 // REALITY_SPREAD sets the distance between adjacent reality group centres (each
 // reality-transition edge spans one such step), so it is kept small to keep
 // those edges short. Its floor is set by the ring on the shallowest downward
-// axis (min downward component 0.5, timeline/quantum): REALITY_SPREAD * 0.5 >
+// axis (min downward component 0.5, Hubble volume/quantum): REALITY_SPREAD * 0.5 >
 // PHYS_RADIUS (= 34), so a new reality always lands below its parent. Keeping
 // the reality spheres from overlapping is not its job: separateShells pushes
 // overlapping siblings apart sideways once their real sizes are known.
@@ -708,7 +708,7 @@ export const CHAIN_FAN = 40;
 // the x/y anchor for a node's whole reality. Base reality resolves to {0,0}.
 export function realityCenter(node) {
   const levels = {
-    timeline: axisLevel(node.Timeline, DEFAULTS.Timeline),
+    hubble: axisLevel(node.HubbleVolume, DEFAULTS.HubbleVolume),
     quantum: axisLevel(node.Quantum, DEFAULTS.Quantum),
     universe: axisLevel(node.Universe, DEFAULTS.Universe),
     math: axisLevel(node.Mathematics, DEFAULTS.Mathematics),
@@ -729,7 +729,7 @@ export function realityCenter(node) {
 // "well" or "kirkstall-abbey") and the run of numeric chain indices an
 // auto-generated expansion appends ("well-1-2-3" → indices ["1","2","3"]). Chain
 // indices are the only pure-digit segments in an ID: the anchor slug carries no
-// digit-only segment and every reality-axis suffix ("q1", "t1", "c1", …) starts
+// digit-only segment and every reality-axis suffix ("q1", "h1", "c1", …) starts
 // with a letter, so a simple digit test cleanly separates the three. A node with
 // no chain indices is a named seed place, not a generated chain node.
 export function chainIndices(id) {
@@ -786,7 +786,7 @@ export function layoutTarget(node) {
 //   math      — the mathematical structure (Level IV): the outermost sphere.
 //   universe  — a bubble universe with different constants (Level II): nested
 //               inside its math sphere.
-//   timeline  — a distant Hubble volume (Level I): the innermost, drawn with a
+//   hubble    — a distant Hubble volume (Level I): the innermost, drawn with a
 //               thin dashed rim and the weakest weight.
 // The quantum branch (Everett, Level III) deliberately gets no shell — its
 // nodes stay tinted pink (colorFor) instead — so the shells don't drown the map.
@@ -797,30 +797,30 @@ export function layoutTarget(node) {
 export const SHELL_STYLE = {
   math:     { rgb: "120,220,200", dash: [],     fill: 0.10, line: 0.42, width: 1.5 },
   universe: { rgb: "178,123,255", dash: [],     fill: 0.10, line: 0.42, width: 1.25 },
-  timeline: { rgb: "255,176,64",  dash: [5, 5], fill: 0.04, line: 0.30, width: 1 },
+  hubble: { rgb: "255,176,64",  dash: [5, 5], fill: 0.04, line: 0.30, width: 1 },
 };
 // Labels sit centred just above their sphere; when that spot is already taken
 // (nested spheres often share a top), each kind walks round the rim from its own
-// preferred side — structures the top, universes up-left, timelines up-right —
+// preferred side — structures the top, universes up-left, Hubble volumes up-right —
 // so the labels of shells nested inside one another fan out instead of stacking.
 // Angles are screen angles from the sphere's centre.
 export const SHELL_LABEL_ANGLE = {
   math: -Math.PI / 2,
   universe: (-3 * Math.PI) / 4,
-  timeline: -Math.PI / 4,
+  hubble: -Math.PI / 4,
 };
 // The word each kind's label leads with, so "M1" reads as a structure.
-export const SHELL_LABEL_KIND = { math: "structure", universe: "universe", timeline: "timeline" };
+export const SHELL_LABEL_KIND = { math: "structure", universe: "universe", hubble: "Hubble volume" };
 // SHELL_PAD is the world-unit breathing room between a sphere's rim and the
 // centre of its outermost node — enough to clear the node's dot. SHELL_GAP is the
 // clearance a parent sphere leaves around a nested child, so nested shells read
 // as distinct concentric bands: realityShells grows each outer sphere to enclose
 // its inner ones by this margin, so the Tegmark nesting (math ⊃ universe ⊃
-// timeline) holds by construction however far a cluster has drifted.
+// Hubble volume) holds by construction however far a cluster has drifted.
 export const SHELL_PAD = 16;
 export const SHELL_GAP = 12;
 // SHELL_SEPARATION is the clear space separateShells keeps between sibling
-// spheres (two structures, two universes in one structure, two timelines in
+// spheres (two structures, two universes in one structure, two Hubble volumes in
 // one universe), so neighbours never overlap.
 export const SHELL_SEPARATION = 48;
 export function shellStyle(kind) { return SHELL_STYLE[kind] || SHELL_STYLE.math; }
@@ -835,13 +835,13 @@ function shellAxisValue(value, base) {
 }
 
 // shellKeys returns the keys of the three shells a node belongs to (its math,
-// universe and timeline shells), matching the shell.key realityShells assigns.
+// universe and Hubble-volume shells), matching the shell.key realityShells assigns.
 // Distinct values are joined with a NUL so they can never collide.
 export function shellKeys(node) {
   const m = shellAxisValue(node.Mathematics, DEFAULTS.Mathematics);
   const u = shellAxisValue(node.Universe, DEFAULTS.Universe);
-  const t = shellAxisValue(node.Timeline, DEFAULTS.Timeline);
-  return { math: m, universe: m + "\u0000" + u, timeline: m + "\u0000" + u + "\u0000" + t };
+  const t = shellAxisValue(node.HubbleVolume, DEFAULTS.HubbleVolume);
+  return { math: m, universe: m + "\u0000" + u, hubble: m + "\u0000" + u + "\u0000" + t };
 }
 
 // buildShell turns a group of member items (each carrying its world point p) into
@@ -850,7 +850,7 @@ export function shellKeys(node) {
 // the farthest member plus SHELL_PAD, so the sphere always encloses every member
 // wherever it sits. realityShells then grows it further so it also encloses any
 // nested child spheres. label is the reality version the shell denotes (its
-// maths / universe / timeline name). key identifies the shell and parentKey its
+// maths / universe / Hubble-volume name). key identifies the shell and parentKey its
 // enclosing shell ("" for a structure, which has none).
 function buildShell(kind, depth, members) {
   let cx = 0, cy = 0, cz = 0;
@@ -864,14 +864,14 @@ function buildShell(kind, depth, members) {
   radius += SHELL_PAD;
   const first = members[0];
   const keys = first.keys;
-  const label = kind === "math" ? first.math : kind === "universe" ? first.universe : first.timeline;
+  const label = kind === "math" ? first.math : kind === "universe" ? first.universe : first.hubble;
   return {
     kind, depth, cx, cy, cz, radius, count: members.length, label,
     key: keys[kind],
     parentKey: kind === "math" ? "" : kind === "universe" ? keys.math : keys.universe,
     math: first.math,
     universe: kind === "math" ? undefined : first.universe,
-    timeline: kind === "timeline" ? first.timeline : undefined,
+    hubble: kind === "hubble" ? first.hubble : undefined,
   };
 }
 
@@ -891,7 +891,7 @@ function shellGroups(items, kind, depth) {
 // encloseChildren grows every parent sphere's radius until it also contains each
 // of its children with SHELL_GAP clearance, so a nested shell can never poke
 // outside its parent however far the child's cluster sits from the parent's
-// centroid. This is what makes math ⊃ universe ⊃ timeline hold by construction.
+// centroid. This is what makes math ⊃ universe ⊃ Hubble volume hold by construction.
 function encloseChildren(parents, children) {
   const byKey = new Map();
   for (const p of parents) byKey.set(p.key, p);
@@ -910,7 +910,7 @@ function encloseChildren(parents, children) {
 // positions instead (app.js hands in each node's force-settled point), so a
 // sphere grows to enclose the actual rendered nodes. Nodes are bucketed at three
 // levels — by math (Level IV), by (math, universe) (Level II) and by
-// (math, universe, timeline) (Level I). The inner spheres are built first, then
+// (math, universe, Hubble volume) (Level I). The inner spheres are built first, then
 // each outer sphere is grown to enclose its children (encloseChildren). The
 // result is sorted outermost-first so the caller paints big faint spheres behind
 // the nested ones. An empty input returns an empty list.
@@ -926,15 +926,15 @@ export function realityShells(nodes, posOf) {
       keys: shellKeys(n),
       math: shellAxisValue(n.Mathematics, DEFAULTS.Mathematics),
       universe: shellAxisValue(n.Universe, DEFAULTS.Universe),
-      timeline: shellAxisValue(n.Timeline, DEFAULTS.Timeline),
+      hubble: shellAxisValue(n.HubbleVolume, DEFAULTS.HubbleVolume),
     };
   });
-  const timeline = shellGroups(items, "timeline", 2);
+  const hubble = shellGroups(items, "hubble", 2);
   const universe = shellGroups(items, "universe", 1);
   const math = shellGroups(items, "math", 0);
-  encloseChildren(universe, timeline);
+  encloseChildren(universe, hubble);
   encloseChildren(math, universe);
-  return [...math, ...universe, ...timeline].sort((a, b) => a.depth - b.depth);
+  return [...math, ...universe, ...hubble].sort((a, b) => a.depth - b.depth);
 }
 
 // ── Shell spacing ─────────────────────────────────────────────────────────────
@@ -959,7 +959,7 @@ export function realityShells(nodes, posOf) {
 
 // shellOffsetX is the total sideways shift for a node from its shells' offsets.
 export function shellOffsetX(keys, offsets) {
-  return (offsets.get(keys.math) || 0) + (offsets.get(keys.universe) || 0) + (offsets.get(keys.timeline) || 0);
+  return (offsets.get(keys.math) || 0) + (offsets.get(keys.universe) || 0) + (offsets.get(keys.hubble) || 0);
 }
 
 // overlappingSiblings returns each pair of sibling shells (same kind, same

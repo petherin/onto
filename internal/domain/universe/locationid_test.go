@@ -17,14 +17,14 @@ func TestCanonicalIDs_OrderIndependent(t *testing.T) {
 			b:    CanonicalIDWithQuantum(CanonicalIDWithConsensus("home", 1), 1),
 		},
 		{
-			name: "jump then shift vs shift then jump",
-			a:    CanonicalIDWithQuantum(CanonicalIDWithTimeline("home", 1), 1),
-			b:    CanonicalIDWithTimeline(CanonicalIDWithQuantum("home", 1), 1),
+			name: "hubble then shift vs shift then hubble",
+			a:    CanonicalIDWithQuantum(CanonicalIDWithHubbleVolume("home", 1), 1),
+			b:    CanonicalIDWithHubbleVolume(CanonicalIDWithQuantum("home", 1), 1),
 		},
 		{
-			name: "drift then jump vs jump then drift",
-			a:    CanonicalIDWithTimeline(CanonicalIDWithConsensus("home", 1), 1),
-			b:    CanonicalIDWithConsensus(CanonicalIDWithTimeline("home", 1), 1),
+			name: "drift then hubble vs hubble then drift",
+			a:    CanonicalIDWithHubbleVolume(CanonicalIDWithConsensus("home", 1), 1),
+			b:    CanonicalIDWithConsensus(CanonicalIDWithHubbleVolume("home", 1), 1),
 		},
 		{
 			name: "universe then shift vs shift then universe",
@@ -32,9 +32,9 @@ func TestCanonicalIDs_OrderIndependent(t *testing.T) {
 			b:    CanonicalIDWithUniverse(CanonicalIDWithQuantum("home", 1), 1),
 		},
 		{
-			name: "universe then jump vs jump then universe",
-			a:    CanonicalIDWithTimeline(CanonicalIDWithUniverse("home", 1), 1),
-			b:    CanonicalIDWithUniverse(CanonicalIDWithTimeline("home", 1), 1),
+			name: "universe then hubble vs hubble then universe",
+			a:    CanonicalIDWithHubbleVolume(CanonicalIDWithUniverse("home", 1), 1),
+			b:    CanonicalIDWithUniverse(CanonicalIDWithHubbleVolume("home", 1), 1),
 		},
 		{
 			name: "mathematical then universe vs universe then mathematical",
@@ -99,12 +99,12 @@ func TestCanonicalIDWithSimulation_RepeatedAxisDoesNotDuplicateSuffix(t *testing
 }
 
 func TestParseLocationID_RoundTrip(t *testing.T) {
-	id := "home-m4-u5-q1-t2-c3-s2-at-20250101t000000z-o-mirror"
+	id := "home-m4-u5-q1-h2-c3-s2-at-20250101t000000z-o-mirror"
 	base, ax := parseLocationID(id)
 	if base != "home" {
 		t.Fatalf("expected base 'home', got %q", base)
 	}
-	if ax.mathematics != 4 || ax.universe != 5 || ax.quantum != 1 || ax.timeline != 2 || ax.consensus != 3 || ax.simulation != 2 || ax.time != "20250101t000000z" || ax.observer != "mirror" {
+	if ax.mathematics != 4 || ax.universe != 5 || ax.quantum != 1 || ax.hubble != 2 || ax.consensus != 3 || ax.simulation != 2 || ax.time != "20250101t000000z" || ax.observer != "mirror" {
 		t.Fatalf("unexpected axes: %+v", ax)
 	}
 	if got := buildLocationID(base, ax); got != id {

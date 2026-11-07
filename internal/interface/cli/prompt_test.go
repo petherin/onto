@@ -27,31 +27,31 @@ func TestPrompt_AfterQuantumShift(t *testing.T) {
 	assert.Equal(t, "[Q1/Leeds/Home] > ", app.Prompt())
 }
 
-func TestPrompt_AfterTimelineJump(t *testing.T) {
+func TestPrompt_AfterHubbleVolumeHubble(t *testing.T) {
 	app := newTestApp(t)
-	app.Execute("jump")
+	app.Execute("hubble")
 
-	// T1 is non-default; appears before spatial segments.
-	assert.Equal(t, "[T1/Leeds/Home] > ", app.Prompt())
+	// H1 is non-default; appears before spatial segments.
+	assert.Equal(t, "[H1/Leeds/Home] > ", app.Prompt())
 }
 
-func TestPrompt_AfterQuantumShiftAndTimelineJump(t *testing.T) {
+func TestPrompt_AfterQuantumShiftAndHubbleVolumeHubble(t *testing.T) {
 	app := newTestApp(t)
 	app.Execute("shift")
-	app.Execute("jump")
+	app.Execute("hubble")
 
-	// Timeline jumps preserve the current quantum branch.
-	assert.Equal(t, "[T1/Q1/Leeds/Home] > ", app.Prompt())
+	// Hubble volume moves preserve the current quantum branch.
+	assert.Equal(t, "[H1/Q1/Leeds/Home] > ", app.Prompt())
 }
 
-func TestPrompt_AfterTravelThenShiftThenJump(t *testing.T) {
+func TestPrompt_AfterTravelThenShiftThenHubble(t *testing.T) {
 	app := newTestApp(t)
 	app.Execute("travel station")
 	app.Execute("shift")
-	app.Execute("jump")
+	app.Execute("hubble")
 
-	// Timeline jumps preserve the current quantum branch.
-	assert.Equal(t, "[T1/Q1/Leeds/Station] > ", app.Prompt())
+	// Hubble volume moves preserve the current quantum branch.
+	assert.Equal(t, "[H1/Q1/Leeds/Station] > ", app.Prompt())
 }
 
 func TestPrompt_ShiftBackResetsQuantum(t *testing.T) {
@@ -63,12 +63,12 @@ func TestPrompt_ShiftBackResetsQuantum(t *testing.T) {
 	assert.Equal(t, "[Leeds/Home] > ", app.Prompt())
 }
 
-func TestPrompt_JumpBackResetsTimeline(t *testing.T) {
+func TestPrompt_HubbleBackResetsHubbleVolume(t *testing.T) {
 	app := newTestApp(t)
-	app.Execute("jump")
-	app.Execute("jump back")
+	app.Execute("hubble")
+	app.Execute("hubble back")
 
-	// Back at Prime — no exotic axes in prompt.
+	// Back at Local — no exotic axes in prompt.
 	assert.Equal(t, "[Leeds/Home] > ", app.Prompt())
 }
 
@@ -86,11 +86,11 @@ func TestPrompt_WhereShowsFullCoordinateAfterShiftBack(t *testing.T) {
 	assert.Contains(t, output, "Station")
 }
 
-func TestPrompt_WhereShowsFullCoordinateAfterJumpBack(t *testing.T) {
+func TestPrompt_WhereShowsFullCoordinateAfterHubbleBack(t *testing.T) {
 	app := newTestApp(t)
 	app.Execute("travel station")
-	app.Execute("jump")
-	app.Execute("jump back")
+	app.Execute("hubble")
+	app.Execute("hubble back")
 
 	output := app.Execute("where")
 	assert.Contains(t, output, "Earth")

@@ -18,7 +18,7 @@ type SessionSnapshot struct {
 	ShortOntoAddress string
 	Mathematics      string
 	Universe         string
-	Timeline         string
+	HubbleVolume     string
 	Quantum          string
 	Simulation       int
 	Consensus        int
@@ -43,11 +43,11 @@ type SessionSnapshot struct {
 	// per-waypoint completed state. Par is the optimal cost for the whole chain
 	// (the sum, per waypoint, of the round trip out and back); Stars is the
 	// efficiency rating awarded on a win (0 until won, then 1..3).
-	HasEnergy       bool
-	EnergyMax       float64
-	Energy          float64
-	RemainingEnergy float64
-	RegenPerMove    float64
+	HasEnergy          bool
+	EnergyMax          float64
+	Energy             float64
+	RemainingEnergy    float64
+	RegenPerMove       float64
 	HasTarget          bool
 	TargetAddress      string
 	TargetShortAddress string
@@ -93,7 +93,7 @@ func (a *App) Snapshot() SessionSnapshot {
 		ShortOntoAddress: coord.ShortOntoAddress(),
 		Mathematics:      coord.Mathematics,
 		Universe:         coord.Universe,
-		Timeline:         coord.Timeline,
+		HubbleVolume:     coord.HubbleVolume,
 		Quantum:          coord.Quantum,
 		Simulation:       coord.Simulation,
 		Consensus:        coord.Consensus,
@@ -104,11 +104,11 @@ func (a *App) Snapshot() SessionSnapshot {
 		CumulativeCost:   a.session.CumulativeCost(),
 		History:          a.session.History(),
 
-		HasEnergy:       a.session.HasEnergy(),
-		EnergyMax:       a.session.MaxEnergy(),
-		Energy:          a.session.RemainingEnergy(),
-		RemainingEnergy: a.session.RemainingEnergy(),
-		RegenPerMove:    a.session.RegenPerMove(),
+		HasEnergy:          a.session.HasEnergy(),
+		EnergyMax:          a.session.MaxEnergy(),
+		Energy:             a.session.RemainingEnergy(),
+		RemainingEnergy:    a.session.RemainingEnergy(),
+		RegenPerMove:       a.session.RegenPerMove(),
 		HasTarget:          a.session.HasTarget(),
 		TargetAddress:      a.session.Target().OntoAddress(),
 		TargetShortAddress: a.session.Target().ShortOntoAddress(),
@@ -124,20 +124,20 @@ func (a *App) Snapshot() SessionSnapshot {
 
 // NodeSnapshot is a read-only view of a single location in the universe graph.
 type NodeSnapshot struct {
-	ID          string
-	Name        string
-	Description string
-	Mathematics string
-	Universe    string
-	Timeline    string
-	Quantum     string
-	Simulation  int
-	Consensus   int
-	Observer    string
-	Planet      string
-	City        string
-	Location    string
-	OntoAddress string
+	ID           string
+	Name         string
+	Description  string
+	Mathematics  string
+	Universe     string
+	HubbleVolume string
+	Quantum      string
+	Simulation   int
+	Consensus    int
+	Observer     string
+	Planet       string
+	City         string
+	Location     string
+	OntoAddress  string
 	// Depth is the location's reality nesting depth (see
 	// universe.CoordinateVO.NestingDepth): 0 for base reality, growing by one
 	// per reality transition away from it. GUIs use it to arrange nested
@@ -145,7 +145,7 @@ type NodeSnapshot struct {
 	Depth int
 	// Reachable reports whether this location can be reached from the current
 	// session location using ordinary travel (a physical, same-reality route).
-	// Nodes that would need a shift/jump/observe, or that have no path at all,
+	// Nodes that would need a shift/hubble/observe, or that have no path at all,
 	// are false. The current location itself is false.
 	Reachable bool
 }
@@ -172,22 +172,22 @@ func (a *App) GraphSnapshot() GraphSnapshot {
 	nodes := make([]NodeSnapshot, 0, len(locs))
 	for _, loc := range locs {
 		nodes = append(nodes, NodeSnapshot{
-			ID:          loc.ID,
-			Name:        loc.Name,
-			Description: loc.Description,
-			Mathematics: loc.Coordinate.Mathematics,
-			Universe:    loc.Coordinate.Universe,
-			Timeline:    loc.Coordinate.Timeline,
-			Quantum:     loc.Coordinate.Quantum,
-			Simulation:  loc.Coordinate.Simulation,
-			Consensus:   loc.Coordinate.Consensus,
-			Observer:    loc.Coordinate.Observer,
-			Planet:      loc.Coordinate.Planet,
-			City:        loc.Coordinate.City,
-			Location:    loc.Coordinate.Location,
-			OntoAddress: loc.Coordinate.OntoAddress(),
-			Depth:       loc.Coordinate.NestingDepth(),
-			Reachable:   reachable[loc.ID],
+			ID:           loc.ID,
+			Name:         loc.Name,
+			Description:  loc.Description,
+			Mathematics:  loc.Coordinate.Mathematics,
+			Universe:     loc.Coordinate.Universe,
+			HubbleVolume: loc.Coordinate.HubbleVolume,
+			Quantum:      loc.Coordinate.Quantum,
+			Simulation:   loc.Coordinate.Simulation,
+			Consensus:    loc.Coordinate.Consensus,
+			Observer:     loc.Coordinate.Observer,
+			Planet:       loc.Coordinate.Planet,
+			City:         loc.Coordinate.City,
+			Location:     loc.Coordinate.Location,
+			OntoAddress:  loc.Coordinate.OntoAddress(),
+			Depth:        loc.Coordinate.NestingDepth(),
+			Reachable:    reachable[loc.ID],
 		})
 	}
 	flat := a.univ.AllEdgesFlat()

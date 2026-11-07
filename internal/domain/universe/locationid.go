@@ -12,7 +12,7 @@ type axisSuffixes struct {
 	mathematics int    // 0 = no mathematics suffix
 	universe    int    // 0 = no universe suffix
 	quantum     int    // 0 = no quantum suffix
-	timeline    int    // 0 = no timeline suffix
+	hubble      int    // 0 = no Hubble-volume suffix
 	consensus   int    // 0 = no consensus suffix
 	simulation  int    // 0 = no simulation suffix
 	time        string // "" = no time suffix; otherwise the raw timestamp token
@@ -23,7 +23,7 @@ var (
 	mathematicsSuffixRe = regexp.MustCompile(`-m(\d+)$`)
 	universeSuffixRe    = regexp.MustCompile(`-u(\d+)$`)
 	quantumSuffixRe     = regexp.MustCompile(`-q(\d+)$`)
-	timelineSuffixRe    = regexp.MustCompile(`-t(\d+)$`)
+	hubbleSuffixRe      = regexp.MustCompile(`-h(\d+)$`)
 	consensusSuffixRe   = regexp.MustCompile(`-c(\d+)$`)
 	simulationSuffixRe  = regexp.MustCompile(`-s(\d+)$`)
 	timeSuffixRe        = regexp.MustCompile(`-at-([0-9tz]+)$`)
@@ -58,8 +58,8 @@ func parseLocationID(id string) (base string, ax axisSuffixes) {
 			base = base[:len(base)-len(m[0])]
 			continue
 		}
-		if m := timelineSuffixRe.FindStringSubmatch(base); m != nil && ax.timeline == 0 {
-			ax.timeline = atoiSafe(m[1])
+		if m := hubbleSuffixRe.FindStringSubmatch(base); m != nil && ax.hubble == 0 {
+			ax.hubble = atoiSafe(m[1])
 			base = base[:len(base)-len(m[0])]
 			continue
 		}
@@ -89,7 +89,7 @@ func parseLocationID(id string) (base string, ax axisSuffixes) {
 }
 
 // buildLocationID reassembles a base and its axes into a canonical location
-// ID. The axis order is always mathematics, universe, quantum, timeline,
+// ID. The axis order is always mathematics, universe, quantum, Hubble volume,
 // consensus, simulation, time, observer — regardless of the order the
 // branches were actually taken in — so that reaching the same logical
 // coordinate via a different sequence of shifts always produces the same ID.
@@ -104,8 +104,8 @@ func buildLocationID(base string, ax axisSuffixes) string {
 	if ax.quantum > 0 {
 		id += "-q" + itoa(ax.quantum)
 	}
-	if ax.timeline > 0 {
-		id += "-t" + itoa(ax.timeline)
+	if ax.hubble > 0 {
+		id += "-h" + itoa(ax.hubble)
 	}
 	if ax.consensus > 0 {
 		id += "-c" + itoa(ax.consensus)
@@ -125,9 +125,9 @@ func buildLocationID(base string, ax axisSuffixes) string {
 // ParseLocationID exposes parseLocationID for consumers outside this package
 // (e.g. scripts/validate_locations.go) that need to check ID/coordinate
 // consistency without duplicating the suffix grammar.
-func ParseLocationID(id string) (base string, mathematics, universeLvl, quantum, timeline, consensus, simulation int, time, observer string) {
+func ParseLocationID(id string) (base string, mathematics, universeLvl, quantum, hubble, consensus, simulation int, time, observer string) {
 	b, ax := parseLocationID(id)
-	return b, ax.mathematics, ax.universe, ax.quantum, ax.timeline, ax.consensus, ax.simulation, ax.time, ax.observer
+	return b, ax.mathematics, ax.universe, ax.quantum, ax.hubble, ax.consensus, ax.simulation, ax.time, ax.observer
 }
 
 // CanonicalLocationID rebuilds id so its reality-axis suffixes are taken from
@@ -149,7 +149,7 @@ func CanonicalLocationID(id string, coord CoordinateVO) string {
 		mathematics: coord.MathematicsLevel(),
 		universe:    coord.UniverseLevel(),
 		quantum:     coord.QuantumLevel(),
-		timeline:    coord.TimelineLevel(),
+		hubble:      coord.HubbleVolumeLevel(),
 		consensus:   coord.Consensus,
 		simulation:  coord.Simulation,
 		time:        idAx.time,
@@ -166,7 +166,7 @@ func CanonicalLocationID(id string, coord CoordinateVO) string {
 // bare "-<index>" was appended after an axis suffix (e.g. "park-u1-1"), is
 // malformed: parse stops at the trailing "-1" leaving "-u1" stranded in the
 // base. An ID that merely omits axis suffixes it could carry (e.g. a hand-seeded
-// "base" whose coordinate is on Timeline T3) is NOT malformed, so load-time
+// "base" whose coordinate is on HubbleVolume H3) is NOT malformed, so load-time
 // repair leaves it untouched rather than renaming a legitimate place. An
 // order-shuffled but fully strippable ID (e.g. "home-q2-u1") is likewise not
 // malformed — parse recovers its axes regardless of order, so it navigates fine.
@@ -196,7 +196,7 @@ func physicalAnchor(id string) string {
 		case seg == "at":
 			i++ // skip the timestamp token that follows the marker
 		case isNumericAxisSegment(seg):
-			// drop a level-encoded axis suffix (m/u/q/t/c/s + digits)
+			// drop a level-encoded axis suffix (m/u/q/h/c/s + digits)
 		default:
 			anchor = append(anchor, seg) // base word part or numeric nearby index
 		}
@@ -205,13 +205,13 @@ func physicalAnchor(id string) string {
 }
 
 // isNumericAxisSegment reports whether seg is a level-encoded axis suffix token
-// (one of the m/u/q/t/c/s axis letters followed by one or more digits).
+// (one of the m/u/q/h/c/s axis letters followed by one or more digits).
 func isNumericAxisSegment(seg string) bool {
 	if len(seg) < 2 {
 		return false
 	}
 	switch seg[0] {
-	case 'm', 'u', 'q', 't', 'c', 's':
+	case 'm', 'u', 'q', 'h', 'c', 's':
 	default:
 		return false
 	}
@@ -257,11 +257,11 @@ func CanonicalIDWithQuantum(currentID string, level int) string {
 	return buildLocationID(base, ax)
 }
 
-// CanonicalIDWithTimeline parses currentID, overrides its timeline axis, and
+// CanonicalIDWithHubbleVolume parses currentID, overrides its Hubble-volume axis, and
 // reassembles the ID in canonical order (see CanonicalIDWithQuantum).
-func CanonicalIDWithTimeline(currentID string, level int) string {
+func CanonicalIDWithHubbleVolume(currentID string, level int) string {
 	base, ax := parseLocationID(currentID)
-	ax.timeline = level
+	ax.hubble = level
 	return buildLocationID(base, ax)
 }
 

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// --- QuantumLevel / TimelineLevel ---
+// --- QuantumLevel / HubbleVolumeLevel ---
 
 func TestQuantumLevel(t *testing.T) {
 	tests := []struct {
@@ -29,20 +29,20 @@ func TestQuantumLevel(t *testing.T) {
 	}
 }
 
-func TestTimelineLevel(t *testing.T) {
+func TestHubbleVolumeLevel(t *testing.T) {
 	tests := []struct {
-		name     string
-		timeline string
-		want     int
+		name   string
+		hubble string
+		want   int
 	}{
-		{"Prime", "Prime", 0},
-		{"T2", "T2", 2},
+		{"Local", "Local", 0},
+		{"H2", "H2", 2},
 		{"unrecognised", "unknown", 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			c := CoordinateVO{Timeline: tc.timeline}
-			assert.Equal(t, tc.want, c.TimelineLevel())
+			c := CoordinateVO{HubbleVolume: tc.hubble}
+			assert.Equal(t, tc.want, c.HubbleVolumeLevel())
 		})
 	}
 }
@@ -59,7 +59,7 @@ func TestNestingDepth(t *testing.T) {
 		{"single numeric axis", CoordinateVO{Quantum: "Q3"}, 3},
 		{
 			"numeric axes sum",
-			CoordinateVO{Universe: "U2", Timeline: "T1", Quantum: "Q1", Mathematics: "M1", Simulation: 2, Consensus: 1},
+			CoordinateVO{Universe: "U2", HubbleVolume: "H1", Quantum: "Q1", Mathematics: "M1", Simulation: 2, Consensus: 1},
 			8,
 		},
 		{"non-default observer adds one", CoordinateVO{Observer: "Bat"}, 1},
@@ -124,7 +124,7 @@ func TestOntoAddress_FullCoordinate(t *testing.T) {
 	assert.True(t, strings.HasPrefix(addr, "onto://Classical/"), "default Meta is omitted, mathematics leads")
 	assert.NotContains(t, addr, "Origin.Classical")
 	assert.Contains(t, addr, "/Origin/")    // Universe
-	assert.Contains(t, addr, "/Prime/")     // Timeline
+	assert.Contains(t, addr, "/Local/")     // HubbleVolume
 	assert.Contains(t, addr, "/Q0/")        // Quantum
 	assert.Contains(t, addr, "/Milky_Way/") // Galaxy (space → _)
 	assert.Contains(t, addr, "/Earth/")
@@ -230,9 +230,9 @@ func TestShortOntoAddress(t *testing.T) {
 			mustContain: []string{"Q2", "Leeds"},
 		},
 		{
-			name:        "non-default timeline included",
-			modify:      func(c *CoordinateVO) { c.Timeline = "T3" },
-			mustContain: []string{"T3"},
+			name:        "non-default Hubble volume included",
+			modify:      func(c *CoordinateVO) { c.HubbleVolume = "H3" },
+			mustContain: []string{"H3"},
 		},
 		{
 			name:        "non-default observer included",
@@ -291,7 +291,7 @@ func TestParseOntoAddress_RoundTrip_FullAddress(t *testing.T) {
 	assert.Equal(t, original.Meta, parsed.Meta)
 	assert.Equal(t, original.Mathematics, parsed.Mathematics)
 	assert.Equal(t, original.Universe, parsed.Universe)
-	assert.Equal(t, original.Timeline, parsed.Timeline)
+	assert.Equal(t, original.HubbleVolume, parsed.HubbleVolume)
 	assert.Equal(t, original.Quantum, parsed.Quantum)
 	assert.Equal(t, original.Simulation, parsed.Simulation)
 	assert.Equal(t, original.Consensus, parsed.Consensus)
@@ -319,7 +319,7 @@ func TestOntoAddress_NonDefaultMetaRenderedAsPair(t *testing.T) {
 }
 
 func TestParseOntoAddress_LegacyOriginMetaPairStillParses(t *testing.T) {
-	legacy := "onto://Origin.Classical/Origin/Prime/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human"
+	legacy := "onto://Origin.Classical/Origin/Local/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human"
 	parsed, err := ParseOntoAddress(legacy)
 
 	require.NoError(t, err)
@@ -348,4 +348,19 @@ func TestParseOntoAddress_SchemeOptional(t *testing.T) {
 	parsed, err := ParseOntoAddress(addr)
 	require.NoError(t, err)
 	assert.Equal(t, c.Planet, parsed.Planet)
+}
+
+// TestParseOntoAddress_LegacyHubbleVolumeValues: quest addresses written before
+// the timeline → Hubble volume rename (e.g. in an existing ONTO_QUEST) still
+// parse to the right place.
+func TestParseOntoAddress_LegacyHubbleVolumeValues(t *testing.T) {
+	c, err := ParseOntoAddress("onto://Classical/Origin/T2/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human")
+	require.NoError(t, err)
+	assert.Equal(t, "H2", c.HubbleVolume)
+	c, err = ParseOntoAddress("onto://Classical/Origin/Prime/Q1/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human")
+	require.NoError(t, err)
+	assert.Equal(t, "Local", c.HubbleVolume)
+	assert.Equal(t, "H3", LegacyHubbleVolume("T3"))
+	assert.Equal(t, "H3", LegacyHubbleVolume("H3"))
+	assert.Equal(t, "Tuesday", LegacyHubbleVolume("Tuesday"))
 }

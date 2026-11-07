@@ -296,15 +296,15 @@ func TestAppContextualLocation_OffersTransitionsAndReturns(t *testing.T) {
 
 	list := app.Execute("ls")
 	assert.Contains(t, list, "— shift)")
-	assert.Contains(t, list, "— jump)")
+	assert.Contains(t, list, "— hubble)")
 	assert.Contains(t, list, "— universe)")
 	assert.Contains(t, list, "— drift)")
 	assert.Contains(t, list, "(align)")
 
 	assert.Contains(t, app.Execute("shift"), "Quantum branch entered")
 	assert.Contains(t, app.Execute("shift back"), "Quantum branch exited")
-	assert.Contains(t, app.Execute("jump"), "Arrived in a distant Hubble volume")
-	assert.Contains(t, app.Execute("jump back"), "Returned from the distant Hubble volume")
+	assert.Contains(t, app.Execute("hubble"), "Arrived in a distant Hubble volume")
+	assert.Contains(t, app.Execute("hubble back"), "Returned from the distant Hubble volume")
 	assert.Contains(t, app.Execute("universe"), "Bubble universe entered")
 	assert.Contains(t, app.Execute("universe back"), "Bubble universe exited")
 	assert.Contains(t, app.Execute("align"), "Shared consensus approached")
@@ -393,7 +393,7 @@ func TestGoHome_CrossesTimeAfterUnwindingContexts(t *testing.T) {
 	app := newTestApp(t)
 	app.Execute("time 2027-01-01T00:00:00Z")
 	app.Execute("shift")
-	app.Execute("jump")
+	app.Execute("hubble")
 	app.Execute("universe")
 	app.Execute("drift")
 	app.Execute("observe dog")
@@ -416,7 +416,7 @@ func TestGoHome_UnwindsRecordedTransitionOrder(t *testing.T) {
 	app := newTestApp(t)
 	app.Execute("shift")
 	app.Execute("time 2027-01-01T00:00:00Z")
-	app.Execute("jump")
+	app.Execute("hubble")
 	app.Execute("universe")
 	app.Execute("observe dog")
 
@@ -424,9 +424,9 @@ func TestGoHome_UnwindsRecordedTransitionOrder(t *testing.T) {
 
 	observer := strings.Index(plan, "observe back")
 	universeBack := strings.Index(plan, "universe back")
-	jump := strings.Index(plan, "jump back")
+	hubbleBack := strings.Index(plan, "hubble back")
 	shift := strings.Index(plan, "shift back")
-	assert.True(t, observer < universeBack && universeBack < jump && jump < shift, plan)
+	assert.True(t, observer < universeBack && universeBack < hubbleBack && hubbleBack < shift, plan)
 	// Time is not a stacked branch so it never appears as "time back".
 	assert.NotContains(t, plan, "time back")
 }
@@ -632,13 +632,13 @@ func TestTravel_ToQuantumBranchID_SuggestsShift(t *testing.T) {
 	assert.Contains(t, output, "shift")
 }
 
-func TestTravel_ToTimelineBranchID_SuggestsJump(t *testing.T) {
+func TestTravel_ToHubbleVolumeBranchID_SuggestsHubble(t *testing.T) {
 	t.Setenv("ONTO_DATA_FILE", filepath.Join(t.TempDir(), "locations.json"))
 	app := newTestApp(t)
-	// home-t1 doesn't exist yet; it's the next timeline branch.
-	output := app.Execute("travel home-t1")
+	// home-h1 doesn't exist yet; it's the same place in the next Hubble volume.
+	output := app.Execute("travel home-h1")
 
-	assert.Contains(t, output, "jump")
+	assert.Contains(t, output, "hubble")
 }
 
 func TestTravel_ToUniverseBranchID_SuggestsUniverse(t *testing.T) {
@@ -687,13 +687,13 @@ func TestList_ShowsTravelablePhysicalLocationIDs(t *testing.T) {
 	assert.Contains(t, output, "City Centre (Q1) (rail, 3 — travel city-centre-q1)")
 }
 
-func TestJump_BranchHasContextualPhysicalDestinations(t *testing.T) {
+func TestHubble_BranchHasContextualPhysicalDestinations(t *testing.T) {
 	app := newTestApp(t)
-	app.Execute("jump")
+	app.Execute("hubble")
 	output := app.Execute("ls")
 
 	assert.Contains(t, output, "walk")
-	assert.Contains(t, output, "Station (T1)")
+	assert.Contains(t, output, "Station (H1)")
 }
 
 func TestUniverse_BranchHasContextualPhysicalDestinations(t *testing.T) {
