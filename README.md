@@ -29,7 +29,7 @@ There are two ways to play. Both run the same game on the same saved map
 | Command | What you get |
 |---|---|
 | `make cli` | **Terminal.** A text prompt where you type commands such as `where`, `travel park`, `shift` and `home`. |
-| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see the universe as a 3D map: double-click (or double-tap) anywhere to go there, or use the moves ringed around you. |
+| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see the universe as a 3D map: double-click (or double-tap) a place to go there, or use the moves ringed around you. |
 
 ```bash
 make cli    # terminal version  (same as: go run ./cmd/cli)
