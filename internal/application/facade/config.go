@@ -76,14 +76,6 @@ func WithTarget(target universe.CoordinateVO) Option {
 	return WithTargets(target)
 }
 
-// QuestSizeMin and QuestSizeMax bound how many objectives a randomly-built quest
-// draws from the objective pool (see WithObjectivePool). Fewer are used when the
-// pool itself is smaller than QuestSizeMin.
-const (
-	QuestSizeMin = 2
-	QuestSizeMax = 4
-)
-
 // WithTargets installs an ordered quest chain of objective coordinates. The
 // waypoints must be reached in order before returning home wins.
 func WithTargets(targets ...universe.CoordinateVO) Option {

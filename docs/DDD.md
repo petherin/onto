@@ -35,10 +35,12 @@ flowchart TB
         Entities["Entities: LocationEntity, exploration.Entity<br/>Carry identity and changing session state"]
         Values["Value objects: CoordinateVO, EdgeVO, TravelModeVO<br/>Describe reality positions and transitions"]
         Services["Domain functions, services, and factories<br/>Branch functions, LocationGeneratorService, PathfinderService"]
+        Game["Game rules: game package<br/>Quest drawing, par, star rating"]
         Repository["Repository: universe.Repository<br/>Defines persistence operations"]
         Aggregate --> Entities
         Aggregate --> Values
         Services --> Aggregate
+        Game --> Aggregate
     end
 
     subgraph Application["Application layer — orchestrates use cases"]
@@ -94,7 +96,11 @@ This means the graph can never be left in a half-constructed state by a caller t
 
 `LocationEntity` has a stable ID (lowercase-hyphenated, e.g. `home`, `home-q1`). Two locations with the same coordinates but different IDs are different places. The ID is the identity.
 
-`exploration.Entity` in `internal/domain/exploration/session.go` tracks where the user is right now — current location ID, current coordinate, travel history, and cumulative journey cost. It is an entity because it has a clear identity (it is *this* user's session) and its state changes over time as the user moves. Its movement methods (`MoveTo` for physical travel, `TransitionTo` for every reality transition) each accept a cost and accumulate it into `CumulativeCost`.
+`exploration.Entity` in `internal/domain/exploration/session.go` tracks where the user is right now — current location ID, current coordinate, travel history, and cumulative journey cost. It is an entity because it has a clear identity (it is *this* user's session) and its state changes over time as the user moves. Its movement methods (`MoveTo` for physical travel, `TransitionTo` for every reality transition) each accept a cost and accumulate it into `CumulativeCost`. In game mode it also tracks progress through the quest chain and the win.
+
+### Game rules — `internal/domain/game`
+
+The rules of game mode that don't belong to one session live in the `game` package: `DrawQuest` and `SampleQuest` draw a quest chain from the objective pool (`QuestSizeMin`..`QuestSizeMax` distinct objectives, retried up to `QuestBuildAttempts` times until one fits the energy available), `Par` is a chain's optimal cost (each objective a round trip from home: its reality transitions plus the physical walk), and `Stars` rates a finished run against par. They are plain functions over the aggregate and a `PathfinderService`. The facade decides what energy a quest must fit (the full cap, the remaining energy, or no limit) and writes the messages the player sees.
 
 ### Value objects — `CoordinateVO`, `EdgeVO`, `TravelModeVO`
 
