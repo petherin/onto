@@ -6,26 +6,51 @@ on:
   pull_request:
     branches: [main]
 
+# Read-only by default: these jobs run downloaded code (Go modules, linters),
+# so their token can't change the repo. Only the tag job asks for more.
+permissions:
+  contents: read
+
+# Third-party actions are pinned to full commit SHAs (the tag is in the
+# comment) so a moved or compromised tag can't change what runs here.
+# Dependabot (.github/dependabot.yml) proposes updates to these pins.
+
 jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
       - run: go test ./...
+
+  test-js:
+    name: Test (JS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - run: make test-js
 
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - uses: golangci/golangci-lint-action@v7
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.12.2
 
@@ -33,25 +58,47 @@ jobs:
     name: Validate locations
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - run: make validate-locations
+      # data/locations.json isn't in the repo, so validate a real save instead:
+      # start from the built-in map, make a reality move on several axes, save,
+      # and check the saved graph's invariants.
+      - name: Explore, save and validate a map
+        run: |
+          map="$RUNNER_TEMP/locations.json"
+          printf 'shift\nhubble\ndrift\nsimulate\nuniverse\nmathematical\nobserve Bat\nsave\nexit\n' \
+            | ONTO_GAME=0 ONTO_DATA_FILE="$map" go run ./cmd/cli > /dev/null
+          go run ./scripts/validate_locations.go -file "$map"
+
+  docker:
+    name: Docker build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Builds the image Fly deploys, so a broken Dockerfile fails the PR rather
+      # than the deploy. Not pushed anywhere.
+      - run: docker build -f deploy/web/Dockerfile -t onto-web:ci .
 
   tag:
     name: Auto-Tag SemVer
-    needs: [test, lint, validate-locations]
+    needs: [test, test-js, lint, validate-locations, docker]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: write # to push the version tag
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Bump version and push tag
-        uses: anothrNick/github-tag-action@v1
+        uses: anothrNick/github-tag-action@4ed44965e0db8dab2b466a16da04aec3cc312fd8 # 1.75.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           WITH_V: true

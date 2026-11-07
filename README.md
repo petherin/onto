@@ -190,7 +190,7 @@ make mocks
 
 **Continuous Integration & Tagging:**
 
-Pushes to `main` automatically run unit tests, linting, and saved-universe validation via GitHub Actions. Upon success, semantic version tags (`vX.Y.Z`) are automatically generated and pushed based on [Conventional Commit](https://www.conventionalcommits.org/) messages: `BREAKING CHANGE` triggers a major bump, `feat:` triggers a minor bump, and `fix:` triggers a patch bump. Other commits use the configured patch fallback.
+Every pull request and push to `main` runs, via GitHub Actions: the Go tests, the front-end JS tests, linting, a validation of a freshly explored and saved universe, and a build of the deployable Docker image. Jobs get a read-only token, actions are pinned to commit SHAs (kept current by Dependabot), and a deploy only follows a green run on `main`. Upon success on `main`, semantic version tags (`vX.Y.Z`) are automatically generated and pushed based on [Conventional Commit](https://www.conventionalcommits.org/) messages: `BREAKING CHANGE` triggers a major bump, `feat:` triggers a minor bump, and `fix:` triggers a patch bump. Other commits use the configured patch fallback.
 
 ## Core idea
 
