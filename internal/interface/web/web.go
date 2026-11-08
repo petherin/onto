@@ -99,7 +99,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/reset", s.handleReset)
 
 	mux := http.NewServeMux()
-	mux.Handle("/", http.FileServer(http.FS(sub)))
+	mux.Handle("/", gzipStatic(sub, http.FileServer(http.FS(sub))))
 	mux.Handle("/api/", api)
 	// healthz is always open, so a host's health check works without the
 	// password; it reveals nothing about the game.

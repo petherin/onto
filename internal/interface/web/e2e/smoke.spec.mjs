@@ -10,6 +10,8 @@ function watchErrors(page) {
   page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+    // The GPU's complaints come as warnings, but each is a drawing bug.
+    else if (/GL_INVALID|WebGL: INVALID/.test(msg.text())) errors.push(`WebGL: ${msg.text()}`);
   });
   return errors;
 }
@@ -255,13 +257,19 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   await expect(view).toBeVisible();
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
 
-  // The world is drawn: by WebGL on its own canvas underneath (sized to the
-  // view), or on the 2D canvas, with sky above and ground below.
+  // Where there is WebGL, three.js loads and takes over from plain WebGL.
+  if (await view.evaluate((v) => v.walkState().renderer) !== "canvas") {
+    await expect.poll(() => view.evaluate((v) => v.walkState().renderer), { timeout: 20_000 }).toBe("three");
+  }
+
+  // The world is drawn: by the GPU on its own canvas underneath (sized to
+  // the view), or on the 2D canvas, with sky above and ground below.
   await expect.poll(() => view.evaluate((v) => {
     const c = v.querySelector("#world-canvas");
-    if (v.walkState().renderer === "webgl") {
-      const g = v.querySelector(".world-gl");
-      return !!g && !g.hidden && g.width === c.width && g.height === c.height && g.width > 0;
+    if (v.walkState().renderer !== "canvas") {
+      const gs = v.querySelectorAll(".world-gl");
+      const g = gs[0];
+      return gs.length === 1 && !g.hidden && g.width === c.width && g.height === c.height && g.width > 0;
     }
     const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
     const at = (x, y) => d.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 3).join(",");

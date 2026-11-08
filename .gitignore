@@ -20,6 +20,8 @@ __debug_bin*
 
 # Dependency directories
 vendor/
+# …but not the browser libraries the web page serves (three.js).
+!/internal/interface/web/static/vendor/
 
 # Logs and temp files
 *.log
