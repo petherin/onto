@@ -29,7 +29,7 @@ There are two ways to play. Both run the same game on the same saved map
 | Command | What you get |
 |---|---|
 | `make cli` | **Terminal.** A text prompt where you type commands such as `where`, `travel park`, `shift` and `home`. |
-| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see the place you are in, pictured as the current reality has changed it, with its ways on and its rifts into other realities. The view button (or V) switches to a walkable 3D version of the place, then to a 3D map of every reality explored. |
+| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to walk about the place you are in, in 3D, as the current reality has changed it, with its ways on and its rifts into other realities. The view button (or V) switches to a picture of the place with its notes, then to a 3D map of every reality explored. |
 
 ```bash
 make cli    # terminal version  (same as: go run ./cmd/cli)
@@ -44,17 +44,17 @@ To use a different address for the browser version, set `ONTO_WEB_ADDR`
 ### Reality Map (browser)
 
 The browser version has three views, switched in turn with the header's view
-button or V (the choice is remembered). Both are only displays: they send your commands
+button or V (the choice is remembered). All are only displays: they send your commands
 to the same game code the terminal version uses (via a small JSON API,
 `/api/state` and `/api/execute`).
 
-**Scene** (the default) — the place you are in: a picture of it as the current
+**Scene** — the place you are in: a picture of it as the current
 reality has changed it (two moons, a flooded street, scan lines in a
 simulation, the world as a bat would sense it), what is different here in
 words, the ways on by ordinary travel, and a rift for every reality move, each
 with a glimpse of what it would find. The map sits in the corner as a minimap.
 
-**Walk** — the same place in 3D, to walk about. W A S D or the arrow keys walk
+**Walk** (the default) — the same place in 3D, to walk about. W A S D or the arrow keys walk
 (shift hurries), dragging looks around, and clicking the ground walks you
 there; on a phone, drag to look and use the pad. The ways on stand round the
 plaza as gates and the reality moves hang in it as rifts, each labelled with
@@ -65,6 +65,16 @@ two moons to a world that renders in wireframe. In another mathematics space
 itself bends round you: the ground rises into a bowl, buildings corkscrew,
 distances stretch or fold back, the world curves away like a small planet,
 or rolls up into a cylinder so the street comes round over your head.
+
+Each place is lived in: people stroll about the plaza (in hats in the 1800s,
+under umbrellas in the rain), birds wheel overhead by day and bats flit round
+the lamps at night, and clouds drift over. Every reality has its own weather,
+the same each time you return: fair or cloudy, rain, mist (coal smoke in the
+1800s) or, in winter, snow lying on the ground. And it sounds like somewhere:
+wind and rain, birdsong by day and crickets at night, trains at the station,
+hooves and carts in the 1800s, a tram's bell in the 1950s, the hum of the
+machine inside a simulation, and your own footsteps. All of it is made on the
+spot, and follows the mute button.
 
 In game mode a beacon, a column of light, stands over the next step towards
 your objective: the rift to take, or the gate on the way to the right place

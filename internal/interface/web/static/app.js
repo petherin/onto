@@ -16,10 +16,9 @@
 //
 //   The views (each a folder: its modules, its stylesheet, and its block in
 //   index.html), registered in the order they are imported:
-//     scene/      the place you are in, pictured, with its doors and rifts
-//                 (the default view)
 //     world/      the place you are in, in 3D: walk about it, and through
-//                 its gates and rifts
+//                 its gates and rifts (the default view)
+//     scene/      the place you are in, pictured, with its doors and rifts
 //     map/        the 3D map of every reality explored
 //
 // To add or drop a view, follow ../VIEWS.md: in short, a folder with a module
@@ -31,8 +30,8 @@ import "./audio.js";
 import { refresh } from "./api.js";
 import { startViews } from "./views.js";
 
-import "./scene/scene.js";
 import "./world/world.js";
+import "./scene/scene.js";
 import "./map/map.js";
 
 startViews();

@@ -14,12 +14,16 @@ function watchErrors(page) {
   return errors;
 }
 
-// showMap switches from the scene (the default view) through the walkable
-// world to the map.
-async function showMap(page) {
-  await expect(page.locator("#scene")).toBeVisible();
-  await page.locator("#view-mode").click();
+// showScene switches from the walkable world (the default view) to the
+// scene; showMap goes on from there to the map.
+async function showScene(page) {
   await expect(page.locator("#world-view")).toBeVisible();
+  await page.locator("#view-mode").click();
+  await expect(page.locator("#scene")).toBeVisible();
+  await expect(page.locator("#world-view")).toBeHidden();
+}
+async function showMap(page) {
+  await showScene(page);
   await page.locator("#view-mode").click();
   await expect(page.locator("#map")).toBeVisible();
   await expect(page.locator("#scene")).toBeHidden();
@@ -112,31 +116,31 @@ test("plays a move by picking a ghost on the map", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("opens on the scene and switches through the views", async ({ page }) => {
+test("opens on the walkable world and switches through the views", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
 
-  // The scene is the default; the view button offers the walkable world next.
-  await expect(page.locator("#scene")).toBeVisible();
+  // The walkable world is the default; the view button offers the scene next.
+  await expect(page.locator("#world-view")).toBeVisible();
   await expect(page.locator("#view-mode")).toBeVisible();
-  await expect(page.locator("#view-mode .btn-label")).toHaveText("walk");
+  await expect(page.locator("#view-mode .btn-label")).toHaveText("scene");
   await expect(page.locator("#view-fit")).toBeHidden();
 
-  // The button goes on through the world to the map, whose own buttons
-  // appear, and the choice survives a reload; V goes round to the scene.
+  // The button goes on through the scene to the map, whose own buttons
+  // appear, and the choice survives a reload; V goes round to the world.
   await showMap(page);
   await expect(page.locator("#view-fit")).toBeVisible();
   await page.reload();
   await expect(page.locator("#map")).toBeVisible();
-  await expect(page.locator("#scene")).toBeHidden();
+  await expect(page.locator("#world-view")).toBeHidden();
   await page.locator("#map").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("KeyV");
-  await expect(page.locator("#scene")).toBeVisible();
+  await expect(page.locator("#world-view")).toBeVisible();
 
-  // There is no address switch any more: ?scene is just ignored.
+  // There is no address switch: ?scene is just ignored.
   await page.goto("/?scene=0");
-  await expect(page.locator("#scene")).toBeVisible();
+  await expect(page.locator("#world-view")).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -172,9 +176,9 @@ test("the game button turns the energy limit off and on", async ({ page }) => {
 test("plays moves from the scene view", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
+  await showScene(page);
 
-  // It opens on the scene: where you are, with no reality notes at home.
-  await expect(page.locator("#scene")).toBeVisible();
+  // The scene shows where you are, with no reality notes at home.
   await expect(page.locator("#view-mode")).toBeVisible();
   await expect(page.locator("#scene-title")).toHaveText("Home");
   await expect(page.locator("#scene-notes")).toBeHidden();
@@ -211,19 +215,20 @@ test("plays moves from the scene view", async ({ page }) => {
   await door.click();
   await expect(page.locator("#scene-title")).toHaveText(dest);
 
-  // V switches to the next view, the walkable world, and the choice survives
-  // a reload; V twice more comes round through the map to the scene.
+  // V switches to the next view, the map, and the choice survives a reload;
+  // V twice more comes round through the walkable world to the scene.
   await page.locator("body").click({ position: { x: 5, y: 200 } });
   await page.keyboard.press("KeyV");
   await expect(page.locator("#scene")).toBeHidden();
-  await expect(page.locator("#world-view")).toBeVisible();
+  await expect(page.locator("#map")).toBeVisible();
   // The moves above left unsaved changes, so leaving asks first; say yes.
   page.on("dialog", (d) => d.accept());
   await page.reload({ waitUntil: "load" });
   await expect(page.locator("#scene-title")).not.toBeEmpty();
-  await expect(page.locator("#world-view")).toBeVisible();
-  await page.keyboard.press("KeyV");
   await expect(page.locator("#map")).toBeVisible();
+  await page.locator("#map").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("KeyV");
+  await expect(page.locator("#world-view")).toBeVisible();
   await page.keyboard.press("KeyV");
   await expect(page.locator("#scene")).toBeVisible();
 
@@ -237,7 +242,6 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
-  await page.locator("#view-mode").click();
   const view = page.locator("#world-view");
   await expect(view).toBeVisible();
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");

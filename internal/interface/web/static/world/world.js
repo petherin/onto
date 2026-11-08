@@ -23,6 +23,9 @@ import { buildWorld, guide, routeAround, spawnFor } from "./build.js";
 import { camera, drawSprites, pickables, pointInPolygon, project, render, toCamera } from "./engine.js";
 import { createRenderer } from "./gl.js";
 import { warpParams, warpPoint } from "./warp.js";
+import { createAmbience } from "./ambience.js";
+
+const sound = createAmbience();
 
 const root = document.getElementById("world-view");
 const canvas = document.getElementById("world-canvas");
@@ -63,6 +66,7 @@ on("state", ({ state: s, prev, mode }) => {
   const wasSmall = world && !!world.bounds.r;
   world = buildWorld(sess, s.graph);
   addLife(world);
+  sound.set(world);
   if (!placed || travelledFrom || wasSmall !== !!world.bounds.r) {
     const at = spawnFor(world, travelledFrom);
     player.x = at.x; player.z = at.z; player.yaw = at.yaw; player.pitch = 0.05;
@@ -95,6 +99,24 @@ function addLife(w) {
   const v = (k) => w.look.vis.has(k);
   for (const k of Object.keys(live)) delete live[k];
   const add = (pos, draw, range = 50) => { const s = { pos, draw, range }; w.sprites.push(s); return s; };
+  const night = w.light && w.light.day < 0.3;
+  const wet = w.weather && (w.weather.kind === "rain" || w.weather.kind === "snow");
+  const outdoors = !w.bounds.r;
+  // People out walking, dressed for the era; fewer at night or in the wet,
+  // none where the place was abandoned or never built.
+  if (outdoors && !v("abandoned") && !v("never-built")) {
+    const n = night ? 1 : wet ? 2 : w.look.era === "prehistory" ? 2 : 5;
+    const cloth = ["#7a3b3b", "#3b5a7a", "#5a5a3b", "#6b4a7a", "#3b6b5a", "#8a6a3a"];
+    const hat = w.look.era === "gaslight" || w.look.era === "trams";
+    live.strollers = Array.from({ length: n }, (_, i) => {
+      const at = strollTarget(w, i * 7.3);
+      return { x: at[0], z: at[1], tx: at[0], tz: at[1], speed: 0.9 + ((i * 37) % 10) / 20, seed: i * 13.7, s: add([at[0], 0, at[1]], figure(cloth[i % cloth.length], hat, wet), 45) };
+    });
+  }
+  // Birds wheeling overhead by day; bats about the lamps at night.
+  if (outdoors && !wet) {
+    live.birds = Array.from({ length: night ? 4 : 9 }, (_, i) => ({ i, bat: night, s: add([0, 0, 0], bird(night), 120) }));
+  }
   if (v("low-gravity")) { // Dropped things drift down like leaves.
     live.leaves = Array.from({ length: 24 }, (_, i) => add([0, 0, 0], leaf(i % 2 ? "#d9a441" : "#c44")));
   }
@@ -114,7 +136,44 @@ function addLife(w) {
   if (v("sky-grid") || v("unnamed-colours")) live.sky = true;
 }
 
+// strollTarget picks somewhere in the plaza to walk to, clear of the portals
+// and the buildings.
+function strollTarget(w, salt) {
+  for (let k = 0; k < 20; k++) {
+    const r = Math.abs(Math.sin(salt * 12.9898 + k * 78.233 + performance.now() * 0.001) * 43758.5453) % 1;
+    const q = Math.abs(Math.sin(salt * 93.9898 + k * 17.233 + performance.now() * 0.0013) * 24634.6345) % 1;
+    const x = -20 + r * 40, z = -16 + q * 26;
+    if (w.portals.some((p) => Math.hypot(p.x - x, p.z - z) < 2.4)) continue;
+    if (w.colliders.some((c) => x > c.x0 - 1 && x < c.x1 + 1 && z > c.z0 - 1 && z < c.z1 + 1)) continue;
+    return [x, z];
+  }
+  return [0, -10];
+}
+
 // ── Sprites that move ────────────────────────────────────────────────────────
+
+// figure is someone out walking, legs swinging, an umbrella in the wet.
+function figure(colour, hat, umbrella) {
+  return (c, x, y, sc) => {
+    const swing = Math.sin(performance.now() / 160 + x) * 0.08 * sc;
+    c.fillStyle = colour; c.fillRect(x - 0.2 * sc, y - 1.5 * sc, 0.4 * sc, 0.7 * sc);
+    c.fillStyle = "#222"; c.fillRect(x - 0.15 * sc + swing, y - 0.8 * sc, 0.1 * sc, 0.8 * sc); c.fillRect(x + 0.05 * sc - swing, y - 0.8 * sc, 0.1 * sc, 0.8 * sc);
+    c.fillStyle = "#e0b994"; c.beginPath(); c.arc(x, y - 1.65 * sc, 0.14 * sc, 0, TAU); c.fill();
+    if (hat) { c.fillStyle = "#222"; c.fillRect(x - 0.17 * sc, y - 1.86 * sc, 0.34 * sc, 0.1 * sc); }
+    if (umbrella) { c.fillStyle = "#1f2a44"; c.beginPath(); c.arc(x, y - 1.95 * sc, 0.5 * sc, Math.PI, 0); c.fill(); }
+  };
+}
+
+// bird is a bird (or a bat) seen from below, wings beating.
+function bird(bat) {
+  return (c, x, y, sc) => {
+    const flap = Math.sin(performance.now() / (bat ? 60 : 110) + x) * 0.5 + 0.5;
+    const w = Math.max(3, (bat ? 0.25 : 0.45) * sc);
+    c.strokeStyle = bat ? "rgba(20,16,24,0.9)" : "rgba(30,30,36,0.85)";
+    c.lineWidth = Math.max(1, w * 0.12);
+    c.beginPath(); c.moveTo(x - w, y - w * 0.5 * flap); c.quadraticCurveTo(x - w * 0.4, y - w * 0.2, x, y); c.quadraticCurveTo(x + w * 0.4, y - w * 0.2, x + w, y - w * 0.5 * flap); c.stroke();
+  };
+}
 
 function leaf(colour) {
   return (c, x, y, sc) => { c.fillStyle = colour; c.fillRect(x - 0.1 * sc, y - 0.05 * sc, 0.2 * sc, 0.1 * sc); };
@@ -162,6 +221,24 @@ function dog(c, x, y, sc) {
 function moveLife(t) {
   if (!world) return;
   const a = world.anim;
+  const dt = Math.min(0.1, live.lastT ? (t - live.lastT) / 1000 : 0);
+  live.lastT = t;
+  if (live.strollers) for (const p of live.strollers) { // walking somewhere, then somewhere else
+    const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+    if (d < 0.3) { [p.tx, p.tz] = strollTarget(world, p.seed + t * 0.001); continue; }
+    p.x += (dx / d) * p.speed * dt; p.z += (dz / d) * p.speed * dt;
+    p.s.pos = [p.x, 0, p.z];
+  }
+  if (live.birds) for (const b of live.birds) { // a flock wheeling (bats flit about the lamps)
+    const k = b.i, T = t / 1000;
+    if (b.bat) {
+      const l = a.lamps[k % Math.max(1, a.lamps.length)] || [0, 4, 0];
+      b.s.pos = [l[0] + Math.sin(T * 2.3 + k) * 2.5, l[1] + 1.5 + Math.sin(T * 3.1 + k * 2) * 1.2, l[2] + Math.cos(T * 1.9 + k) * 2.5];
+    } else {
+      const ang = T * 0.12 + k * 0.18, r = 30 + (k % 3) * 2;
+      b.s.pos = [Math.cos(ang) * r, 24 + Math.sin(T * 0.5 + k) * 1.5 + (k % 4), 6 + Math.sin(ang) * r];
+    }
+  }
   if (live.leaves) live.leaves.forEach((s, i) => {
     const p = (t / 9000 + i / live.leaves.length) % 1;
     s.pos = [((i * 37) % 40) - 20 + Math.sin(p * 12 + i) * 2, 8 * (1 - p), ((i * 53) % 30) - 12];
@@ -233,7 +310,9 @@ function step(dt, t) {
     const mx = ((sy * fwd + cy * side) / len) * speed * dt * Math.min(1, Math.hypot(fwd, side));
     const mz = ((cy * fwd - sy * side) / len) * speed * dt * Math.min(1, Math.hypot(fwd, side));
     moveTo(player.x + mx, player.z + mz);
+    const before = Math.floor(player.bob / Math.PI);
     player.bob += dt * speed * 2.2;
+    if (Math.floor(player.bob / Math.PI) !== before) sound.step(underfoot());
     if (live.rings && (!live.lastStep || t - live.lastStep > 420)) { live.lastStep = t; live.rings.push({ x: player.x, z: player.z, t: t + 900 }); }
   }
   checkPortals();
@@ -346,7 +425,10 @@ function scratch(w, h) {
 
 function frame(t) {
   raf = 0;
-  if (!active || !world || !ctx) return;
+  if (!active || !ctx) return;
+  // Shown before the first state has come (it is the default view): keep the
+  // loop going until there is a world to draw.
+  if (!world) { raf = requestAnimationFrame(frame); return; }
   const dt = Math.min(0.1, last ? (t - last) / 1000 : 0);
   if (last) govern(t - last);
   last = t;
@@ -415,6 +497,7 @@ function draw(t) {
   ctx.restore();
   footRings(cam, t);
   beacon(cam, opts.warp, t);
+  weather(t);
   post(cam, t);
   drawParty(t);
   drawEffect(t);
@@ -571,6 +654,45 @@ function glowAt(cam, f, colour, t) {
   const p = (t / 900 + f.x / 7) % 1;
   ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - p)})`; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.ellipse(x, y + r * 1.6, r * (0.4 + p * 3), r * (0.1 + p * 0.6), 0, 0, TAU); ctx.stroke();
+}
+
+// underfoot is what your footsteps fall on.
+function underfoot() {
+  if (world.anim.flood) return "water";
+  if (world.weather && world.weather.kind === "snow") return "snow";
+  return world.look.place === "city-centre" || world.look.place === "station" || world.look.place === "well" ? "paving" : "grass";
+}
+
+// weather draws what falls: rain in slanting streaks, snow drifting down,
+// a pale veil of mist low over the ground. It moves with your turning, so
+// it seems to fill the space round you.
+function weather(t) {
+  const kind = world.weather && world.weather.kind;
+  if (!kind || kind === "clear" || kind === "cloudy" || reduced) return;
+  const W = canvas.width, H = canvas.height;
+  const turn = player.yaw * W * 0.6;
+  ctx.save();
+  if (kind === "rain") {
+    ctx.strokeStyle = "rgba(200,210,225,0.45)"; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let i = 0; i < 160; i++) {
+      const x = (((i * 97.13 - turn) % W) + W) % W, y = ((t * (0.9 + (i % 5) * 0.1) + i * 53.7) % (H + 40)) - 20;
+      ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 14);
+    }
+    ctx.stroke();
+  } else if (kind === "snow") {
+    ctx.fillStyle = "rgba(255,255,255,0.85)";
+    for (let i = 0; i < 110; i++) {
+      const x = (((i * 61.7 - turn + Math.sin(t / 900 + i) * 14) % W) + W) % W, y = ((t * (0.04 + (i % 4) * 0.012) + i * 41.3) % (H + 10)) - 5;
+      ctx.beginPath(); ctx.arc(x, y, 1 + (i % 3) * 0.6, 0, TAU); ctx.fill();
+    }
+  } else if (kind === "mist") {
+    const g = ctx.createLinearGradient(0, H * 0.35, 0, H);
+    g.addColorStop(0, "rgba(220,224,230,0)");
+    g.addColorStop(1, "rgba(220,224,230,0.22)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.restore();
 }
 
 // ── The game in the world ────────────────────────────────────────────────────
@@ -822,6 +944,9 @@ function pick(e) {
   target = { x: player.x + (cxr * cam.cy + zf * cam.sy) * k, z: player.z + (-cxr * cam.sy + zf * cam.cy) * k };
 }
 
+// The ambience follows the header's mute button.
+document.getElementById("mute")?.addEventListener("click", () => sound.follow());
+
 if (padEl) {
   for (const b of padEl.querySelectorAll("[data-pad]")) {
     const dir = b.dataset.pad;
@@ -857,6 +982,7 @@ registerView({
   root,
   show: () => {
     active = true;
+    sound.start();
     minimap(true);
     resize();
     last = 0;
@@ -864,6 +990,7 @@ registerView({
   },
   hide: () => {
     active = false;
+    sound.stop();
     keys.clear(); pad.clear();
     minimap(false);
     if (raf) cancelAnimationFrame(raf);
@@ -880,6 +1007,8 @@ if (root) {
     portals: world ? world.portals.map(({ title, command, x, z, kind }) => ({ title, command, x, z, kind })) : [],
     visuals: world ? [...world.look.vis] : [],
     beacon: way && way.portal ? way.portal.command : null,
+    weather: world && world.weather ? world.weather.kind : null,
+    life: { strollers: (live.strollers || []).length, birds: (live.birds || []).length },
     pending, armed, keys: [...keys], renderer: gl3d ? "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
   });
   root.walkInto = (command) => {

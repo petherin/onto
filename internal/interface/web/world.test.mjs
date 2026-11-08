@@ -436,3 +436,36 @@ test("the beacon stands over the next step towards the goal", () => {
   named.Nodes[0].Name = "Home (Q0)";
   assert.deepEqual(at("home", {}, goal({}), named), { here: true });
 });
+
+// ── Weather (build.weatherFor) ───────────────────────────────────────────────
+
+import { weatherFor } from "./static/world/build.js";
+
+test("each reality has its own weather, the same each time", () => {
+  const lookOf = (visuals, seed, era = "present") => ({ vis: new Set(visuals), seed, era, strength: {} });
+  assert.equal(weatherFor(lookOf([], 7), 265, false).kind, "clear", "home reality is fair");
+  const kinds = new Set();
+  for (let seed = 0; seed < 1000; seed += 37) kinds.add(weatherFor(lookOf(["door-colour"], seed), 200, false).kind);
+  assert.deepEqual([...kinds].sort(), ["clear", "cloudy", "mist", "rain"], "realities differ");
+  assert.deepEqual(weatherFor(lookOf(["door-colour"], 812), 200, false), weatherFor(lookOf(["door-colour"], 812), 200, false));
+  assert.equal(weatherFor(lookOf(["door-colour"], 700), 10, true).kind, "snow", "rain falls as snow in winter");
+  assert.equal(weatherFor(lookOf(["era-far-future"], 700, "far-future"), 200, true).kind, "clear");
+  assert.ok(["rain", "mist"].includes(weatherFor(lookOf(["war-ruins"], 3), 200, false).kind), "ruins under rain or smoke");
+});
+
+test("weather changes the world: mist closes in, snow lies on the ground", () => {
+  const find = (want, extra = {}) => {
+    for (let i = 0; i < 400; i++) {
+      const s = session("home", [{ Mode: "quantum", Visuals: ["door-colour"] }], { OntoAddress: "onto://Q1/" + i, ...extra });
+      const w = buildWorld(s, graph("home"));
+      if (w.weather.kind === want) return w;
+    }
+    return null;
+  };
+  const clear = find("clear"), mist = find("mist");
+  assert.ok(mist.fog.far < clear.fog.far && mist.fog.near < clear.fog.near);
+  assert.ok(mist.sky.clouds > clear.sky.clouds);
+  const snow = find("snow", { Time: "2026-01-10T12:00:00Z" });
+  const grass = snow.ground.find((p) => p.mat === "grass");
+  assert.ok(grass.base[2] > 200, "the grass is white");
+});

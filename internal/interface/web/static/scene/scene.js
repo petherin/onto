@@ -5,7 +5,8 @@
 // would find, and the way back down every axis you have left. If a map view
 // is present it sits in the corner as a minimap.
 //
-// It is the default view; the header's view button and V switch to the map.
+// The header's view button and V switch between it, the walkable world (the
+// default) and the map.
 
 import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
 import { runMove } from "../api.js";
