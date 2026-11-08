@@ -20,7 +20,7 @@ import { runMove, state } from "../api.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { findView, isActive, on, registerView } from "../views.js";
 import { SEEING, seePixels } from "../seeing.js";
-import { buildWorld, guide, routeAround, spawnFor } from "./build.js";
+import { blockedAt, buildWorld, findPath, guide, spawnFor } from "./build.js";
 import { camera, drawSprites, pickables, pointInPolygon, project, render, toCamera } from "./engine.js";
 import { createRenderer } from "./gl.js";
 import { warpParams, warpPoint } from "./warp.js";
@@ -145,7 +145,7 @@ function strollTarget(w, salt) {
     const q = Math.abs(Math.sin(salt * 93.9898 + k * 17.233 + performance.now() * 0.0013) * 24634.6345) % 1;
     const x = -20 + r * 40, z = -16 + q * 26;
     if (w.portals.some((p) => Math.hypot(p.x - x, p.z - z) < 2.4)) continue;
-    if (w.colliders.some((c) => x > c.x0 - 1 && x < c.x1 + 1 && z > c.z0 - 1 && z < c.z1 + 1)) continue;
+    if (blockedAt(w.colliders, x, z, 1)) continue;
     return [x, z];
   }
   return [0, -10];
@@ -305,6 +305,13 @@ function step(dt, t) {
       fwd = Math.min(1, dist / 1.5 + 0.3);
     }
   }
+  // A walk that has stuck (something in the way it couldn't plan round, a
+  // stroller) gives up after a moment, rather than pushing for ever.
+  if (target) {
+    const moved = live.stuck ? Math.hypot(player.x - live.stuck.x, player.z - live.stuck.z) : 1;
+    if (!live.stuck || moved > 0.3) live.stuck = { x: player.x, z: player.z, t };
+    else if (t - live.stuck.t > 1500) { target = null; live.stuck = null; }
+  } else live.stuck = null;
   if (fwd || side) {
     const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
     const len = Math.hypot(fwd, side) || 1;
@@ -317,13 +324,21 @@ function step(dt, t) {
     if (live.rings && (!live.lastStep || t - live.lastStep > 420)) { live.lastStep = t; live.rings.push({ x: player.x, z: player.z, t: t + 900 }); }
   }
   checkPortals();
+  // A rift close by hums, louder as you near it: hunting one down by ear.
+  let near = Infinity;
+  for (const p of world.portals) if (p.kind === "rift" && !p.back) near = Math.min(near, Math.hypot(p.x - player.x, p.z - player.z));
+  sound.rift(world.bounds.r ? 0 : Math.max(0, 1 - near / 24));
 }
 
 // moveTo moves the player, sliding along walls rather than through them, and
 // keeping inside the place (or, where walking straight brings you back where
 // you started, round to the other side).
 function moveTo(x, z) {
-  const blocked = (px, pz) => world.colliders.some((c) => px > c.x0 - RADIUS && px < c.x1 + RADIUS && pz > c.z0 - RADIUS && pz < c.z1 + RADIUS);
+  // Walls, trunks, posts and people; and those out walking, who are solid
+  // too (you can't walk through one; once in one, you can step out).
+  const walkers = live.strollers || [];
+  const blocked = (px, pz) => blockedAt(world.colliders, px, pz, RADIUS) ||
+    walkers.some((p) => Math.hypot(p.x - px, p.z - pz) < 0.6 && Math.hypot(p.x - px, p.z - pz) < Math.hypot(p.x - player.x, p.z - player.z));
   if (!blocked(x, player.z)) player.x = x;
   if (!blocked(player.x, z)) player.z = z;
   const b = world.bounds;
@@ -963,10 +978,16 @@ if (canvas) {
   canvas.addEventListener("pointercancel", () => { drag = null; });
 }
 
-// walkTo sets off for a portal, round any other portal in the way.
+// route plans the way to (x, z): round walls, trees and the like, and round
+// every portal but the one you are making for.
+function route(x, z, portal) {
+  const small = !!world.bounds.r;
+  return findPath(world, player, { x, z }, { avoid: world.portals.filter((q) => q !== portal), clear: small ? 0.5 : 1.5, radius: small ? 0.2 : RADIUS + 0.05 });
+}
+
+// walkTo sets off for a portal, round anything in the way.
 function walkTo(p) {
-  const others = world.portals.filter((q) => q !== p);
-  target = { x: p.x, z: p.z, portal: p, via: routeAround(player, p, others, world.bounds.r ? 0.5 : 1.5) };
+  target = { x: p.x, z: p.z, portal: p, via: route(p.x, p.z, p) };
   armed = true;
 }
 
@@ -991,7 +1012,8 @@ function pick(e) {
   const dyc = cyr * cam.cp + cam.sp, zf = -cyr * cam.sp + cam.cp;
   if (dyc >= -0.01) return;
   const k = -world.eye / dyc;
-  target = { x: player.x + (cxr * cam.cy + zf * cam.sy) * k, z: player.z + (-cxr * cam.sy + zf * cam.cy) * k };
+  const tx = player.x + (cxr * cam.cy + zf * cam.sy) * k, tz = player.z + (-cxr * cam.sy + zf * cam.cy) * k;
+  target = { x: tx, z: tz, via: route(tx, tz, null) };
 }
 
 // The ambience follows the header's mute button.

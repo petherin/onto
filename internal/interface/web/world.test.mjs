@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { buildWorld, doorsFor, layout, placeName, riftsFor, routeAround, spawnFor } from "./static/world/build.js";
+import { blockedAt, buildWorld, doorsFor, findPath, layout, placeName, riftsFor, spawnFor } from "./static/world/build.js";
 import { camera, clipNear, declutter, NEAR, pointInPolygon, project, toCamera } from "./static/world/engine.js";
 import { PLACES, VISUALS } from "./static/look.js";
 
@@ -64,7 +64,7 @@ test("portals stand apart, inside the place and clear of its buildings", () => {
       const p = ps[i];
       if (w.bounds.half) assert.ok(Math.abs(p.x) < w.bounds.half && Math.abs(p.z) < w.bounds.half, `${place}: ${p.title} outside`);
       else assert.ok(Math.hypot(p.x, p.z) < w.bounds.r, `${place}: ${p.title} outside`);
-      for (const c of w.colliders) assert.ok(!(p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1), `${place}: ${p.title} inside a building`);
+      assert.ok(!blockedAt(w.colliders, p.x, p.z, 0.3), `${place}: ${p.title} inside something solid`);
     }
   }
 });
@@ -103,33 +103,91 @@ test("labels that would cover a nearer one are hidden, but never the one ahead",
   assert.deepEqual(sprites.map((s) => !!s.skip), [false, true, false, true, false]);
 });
 
-test("a walk to a portal goes round the others in the way", () => {
-  // Straight through a rift standing in the way: the route steps round it.
-  const route = routeAround({ x: 0, z: 0 }, { x: 0, z: 10 }, [{ x: 0.2, z: 5 }], 1.5);
-  assert.deepEqual(route[route.length - 1], { x: 0, z: 10 });
-  assert.ok(route.length > 1);
-  const segs = [{ x: 0, z: 0 }, ...route];
-  for (let i = 0; i < segs.length - 1; i++) {
-    for (let t = 0; t <= 1; t += 0.05) {
-      const x = segs[i].x + (segs[i + 1].x - segs[i].x) * t, z = segs[i].z + (segs[i + 1].z - segs[i].z) * t;
-      assert.ok(Math.hypot(x - 0.2, z - 5) >= 1.49, "kept clear of the rift");
+// walked checks a walk along path from `from` keeps clear of everything
+// solid and of the portals in `avoid`.
+function walked(w, from, path, avoid, clear) {
+  const pts = [from, ...path];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+    for (let s = 0; s <= d; s += 0.1) {
+      const x = pts[i].x + ((pts[i + 1].x - pts[i].x) * s) / d, z = pts[i].z + ((pts[i + 1].z - pts[i].z) * s) / d;
+      assert.ok(!blockedAt(w.colliders, x, z, 0.3), `walks into something solid at ${x.toFixed(1)},${z.toFixed(1)}`);
+      for (const o of avoid) assert.ok(Math.hypot(x - o.x, z - o.z) > clear, `walks through ${o.title}`);
     }
   }
-  // Nothing in the way: straight there.
-  assert.deepEqual(routeAround({ x: 0, z: 0 }, { x: 0, z: 10 }, [{ x: 5, z: 5 }]), [{ x: 0, z: 10 }]);
+}
 
-  // In a real plaza, from beyond the rifts to a gate behind them.
-  const w = buildWorld(session("home"), graph("home", "station"));
-  const gate = w.portals.find((p) => p.kind === "door");
-  const others = w.portals.filter((p) => p !== gate);
-  const from = { x: 2, z: 9 };
-  const path = [from, ...routeAround(from, gate, others, 1.5)];
-  for (let i = 0; i < path.length - 1; i++) {
-    for (let t = 0; t <= 1; t += 0.02) {
-      const x = path[i].x + (path[i + 1].x - path[i].x) * t, z = path[i].z + (path[i + 1].z - path[i].z) * t;
-      for (const o of others) assert.ok(Math.hypot(x - o.x, z - o.z) > 0.9, `walks through ${o.title}`);
+test("a walk goes round walls, trees and the other portals, to where it was going", () => {
+  for (const place of ["home", "city-centre", "park", "kirkstall-abbey", "station"]) {
+    const w = buildWorld(session(place), graph(place, "a", "b"));
+    const from = spawnFor(w, null);
+    for (const p of w.portals) {
+      const others = w.portals.filter((q) => q !== p);
+      const path = findPath(w, from, p, { avoid: others, clear: 1.5, radius: 0.4 });
+      assert.deepEqual(path[path.length - 1], { x: p.x, z: p.z }, `${place}: ends at ${p.title}`);
+      // The last step is into the portal itself; up to it, clear of all.
+      walked(w, from, path.slice(0, -1), others, 1.2);
     }
   }
+  // Behind a wall: round it, not through it.
+  const wall = { colliders: [{ x0: -5, x1: 5, z0: 4, z1: 5 }], bounds: { half: 20 } };
+  const path = findPath(wall, { x: 0, z: 0 }, { x: 0, z: 10 });
+  assert.ok(path.length > 1, "turns a corner");
+  walked(wall, { x: 0, z: 0 }, path, [], 0);
+});
+
+test("the rifts forward hide about the outskirts; the ways home stay in the plaza", () => {
+  for (const place of PLACES.filter((p) => p !== "well")) {
+    const w = buildWorld(session(place), graph(place, "a", "b"));
+    const start = spawnFor(w, null);
+    const forward = w.portals.filter((p) => p.kind === "rift" && !p.back);
+    assert.equal(forward.length, 8);
+    for (const r of forward) {
+      assert.ok(Math.hypot(r.x - start.x, r.z - start.z) > 18, `${place}: ${r.title} is out of the plaza`);
+      assert.ok(!blockedAt(w.colliders, r.x, r.z, 1.4), `${place}: ${r.title} has room round it`);
+      const path = findPath(w, start, r, { avoid: w.portals.filter((q) => q !== r) });
+      walked(w, start, path.slice(0, -1), [], 0);
+    }
+    for (let i = 0; i < forward.length; i++) for (let j = i + 1; j < forward.length; j++) {
+      assert.ok(Math.hypot(forward[i].x - forward[j].x, forward[i].z - forward[j].z) >= 3, `${place}: rifts too close`);
+    }
+    for (const p of w.portals.filter((q) => q.kind === "door" || q.back)) {
+      assert.ok(Math.hypot(p.x, p.z + 4) < 22, `${place}: ${p.title} stays by the plaza`);
+    }
+  }
+  // Somewhere else in another reality; the same each time in this one.
+  const spots = (address) => buildWorld(session("home", [], { OntoAddress: address }), graph("home", "park"))
+    .portals.filter((p) => p.kind === "rift" && !p.back).map((p) => [p.x, p.z]);
+  assert.deepEqual(spots("onto://Q1/Leeds/Home"), spots("onto://Q1/Leeds/Home"));
+  assert.notDeepEqual(spots("onto://Q1/Leeds/Home"), spots("onto://Q2/Leeds/Home"));
+  // In the well there is nowhere to hide: everything stands in the ring.
+  const well = buildWorld(session("well"), graph("well"));
+  for (const p of well.portals) assert.ok(Math.hypot(p.x, p.z) < 2.5);
+});
+
+test("every place has its own layout, the same in each reality", () => {
+  const outskirts = (place, address) => buildWorld(session(place, [], address ? { OntoAddress: address } : {}), graph(place))
+    .polys.filter((p) => p.group === "outskirts").map((p) => p.pts[0].join(","));
+  const seen = new Set();
+  for (const place of [...PLACES.filter((p) => p !== "well"), "briggate", "headingley"]) {
+    const key = outskirts(place).join("|");
+    assert.ok(!seen.has(key), `${place} has the same outskirts as another place`);
+    seen.add(key);
+  }
+  // Another reality of the same street: the same streets round it.
+  assert.deepEqual(outskirts("briggate", "onto://Q1/Leeds/briggate"), outskirts("briggate", "onto://Q2/Leeds/briggate"));
+});
+
+test("trees, lamp posts, people and benches are solid", () => {
+  const w = buildWorld(session("park"), graph("park", "a"));
+  for (const [x, , z] of w.anim.lamps) assert.ok(blockedAt(w.colliders, x, z), "a lamp post");
+  for (const f of w.anim.figures) assert.ok(blockedAt(w.colliders, f.x, f.z), "someone standing");
+  const trunks = w.colliders.filter((c) => c.r !== undefined && c.r >= 0.25);
+  assert.ok(trunks.length >= 9, "the park's trees");
+  // Through the abbey's arches, but not its piers.
+  const abbey = buildWorld(session("kirkstall-abbey"), graph("kirkstall-abbey"));
+  assert.ok(!blockedAt(abbey.colliders, -10.6, 14.8, 0.35), "under an arch");
+  assert.ok(blockedAt(abbey.colliders, -13.2, 14.8, 0.35), "a pier");
 });
 
 test("you arrive by the gate back to where you came from, facing in", () => {
@@ -156,7 +214,7 @@ test("the same reality is built the same way; another is not", () => {
 test("realities change the world: eras, history, and how you see it", () => {
   const plain = buildWorld(session("city-centre"), graph("city-centre"));
   const never = buildWorld(session("city-centre", [{ Mode: "hubble", Visuals: ["never-built"] }]), graph("city-centre"));
-  assert.equal(never.colliders.length, 0, "where it was never built there is nothing to bump into");
+  assert.ok(never.colliders.every((c) => c.r !== undefined), "where it was never built there are only trees to bump into");
   assert.ok(plain.colliders.length > 0);
   const flooded = buildWorld(session("home", [{ Mode: "hubble", Visuals: ["flooded"] }]), graph("home"));
   assert.ok(flooded.anim.flood);

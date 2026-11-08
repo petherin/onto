@@ -7,9 +7,14 @@
 // rift for each reality move and one for each step back. Walking into a
 // portal makes its move (world.js).
 //
-// The place stands at the north of a plaza with the rifts in an arc before
-// it; the gates ring the south. Everything is seeded from the place and its
-// address (look.js), so a reality is built the same way each time.
+// The place stands at the north of a plaza, with the gates out ringing the
+// plaza's south and the steps back home close by. Round it lie its
+// outskirts (streets, yards, trees or ruins, as suits the place), and the
+// rifts into other realities are hidden about them: down alleys, behind
+// buildings, among trees, somewhere else in each reality. Solid things
+// (walls, trees, posts, people) are colliders, and findPath walks you round
+// them. Everything is seeded from the place and its address (look.js), so a
+// reality is built the same way each time.
 //
 // No DOM: unit-tested in Node (../../world.test.mjs).
 
@@ -117,6 +122,9 @@ class Builder {
     this.keepClear = []; // where the portals stand: nothing else goes there
   }
   v(k) { return this.L.vis.has(k); }
+
+  // post makes a round thing solid: a trunk, a lamp post, someone standing.
+  post(x, z, r) { this.colliders.push({ x, z, r }); }
 
   // spot is the nearest place to (x, z) at least r from every portal, so a
   // person, lamp or tree never stands in a gate or a rift.
@@ -275,10 +283,10 @@ class Builder {
 
   // building is a block with rows of windows on its south face, a door and,
   // optionally, a pitched roof.
-  building(x0, x1, z0, z1, h, rgb, { roof, door = true, rows, cols } = {}) {
+  building(x0, x1, z0, z1, h, rgb, { roof, door = true, rows, cols, group = "building" } = {}) {
     const v = (k) => this.v(k), P = this.P, R = this.R;
     if (v("war-ruins")) h = h * (0.45 + R() * 0.4);
-    this.group = "building";
+    this.group = group;
     // Red-brown walls are brick; the rest are stone.
     this.box(x0, x1, 0, h, z0, z1, rgb, { solid: true, mat: rgb[0] / Math.max(1, rgb[1]) > 1.35 ? "brick" : "stone" });
     this.anim.walls.push({ x0, x1, z0, h });
@@ -315,6 +323,7 @@ class Builder {
   tree(x, z, s = 1) {
     const P = this.P;
     [x, z] = this.spot(x, z, 1.4 + s);
+    this.post(x, z, 0.3 * s);
     this.prism(x, z, 0.22 * s, 0, 2.2 * s, 5, P.wood, { mat: "wood" });
     const crown = scale(P.ground, 0.75);
     this.cone(x, z, 1.6 * s, 1.6 * s, 4.6 * s, 7, crown, { mat: "leaf" });
@@ -334,6 +343,7 @@ class Builder {
     const L = this.L, P = this.P;
     if (L.era === "prehistory") return;
     [x, z] = this.spot(x, z, 2.4);
+    this.post(x, z, 0.15);
     const iron = L.era === "far-future" ? P.glass : [40, 40, 40];
     const glow = L.era === "candlelight" || L.era === "gaslight" ? P.lit : L.era === "far-future" ? P.glass : [245, 241, 216];
     let top;
@@ -360,6 +370,7 @@ class Builder {
   person(x, z, rgb, s = 1) {
     if (this.v("abandoned")) return;
     [x, z] = this.spot(x, z);
+    if (!this.v("low-gravity") || this.anim.figures.length) this.post(x, z, 0.3);
     const L = this.L;
     const lift = this.v("low-gravity") && this.anim.figures.length === 0 ? 0.9 : 0;
     this.shadow(x, z, 0.35 * s);
@@ -379,6 +390,7 @@ class Builder {
       this.face([[x - 1, 0.45, z], [x + 1, 0.45, z], [x + 1, 0.45, z + 0.5], [x - 1, 0.45, z + 0.5]], [255, 255, 255], { wire: true }).wireRgb = [255, 255, 255];
       x -= 0.8;
     }
+    this.colliders.push({ x0: x - 1, x1: x + 1, z0: z, z1: z + 0.5 });
     this.box(x - 1, x + 1, 0.42, 0.5, z, z + 0.5, P.wood);
     this.box(x - 1, x + 1, 0.5, 1.0, z + 0.42, z + 0.5, P.wood);
     this.box(x - 0.9, x - 0.8, 0, 0.42, z + 0.1, z + 0.4, [50, 50, 50]);
@@ -388,6 +400,7 @@ class Builder {
   // signpost is a board on a post with the place's name as this reality
   // spells it.
   signpost(x, z, text, { bg = "#1d3b6e", fg = "#fff", h = 2.6 } = {}) {
+    this.post(x, z, 0.12);
     this.box(x - 0.06, x + 0.06, 0, h, z - 0.06, z + 0.06, [50, 50, 50]);
     const t = signText(this.L, text);
     const placeholder = this.v("placeholder");
@@ -488,7 +501,7 @@ const PLACES = {
     // The town hall: pillars, a pediment and a clock tower.
     B.group = "building";
     B.box(-8, 8, 0, 8, 15, 24, P.stone, { solid: true });
-    for (let i = 0; i < 7; i++) B.prism(-6.6 + i * 2.2, 14.2, 0.35, 0, 7, 8, scale(P.stone, 1.12));
+    for (let i = 0; i < 7; i++) { B.prism(-6.6 + i * 2.2, 14.2, 0.35, 0, 7, 8, scale(P.stone, 1.12)); B.post(-6.6 + i * 2.2, 14.2, 0.35); }
     B.box(-8, 8, 7, 8, 13.6, 15, P.stone);
     B.face([[-8.3, 8, 13.6], [8.3, 8, 13.6], [0, 10.5, 13.6]], scale(P.stone, 0.9), { from: [0, 9, 18] });
     B.box(-2, 2, 8, 20, 17, 21, P.stone);
@@ -516,7 +529,9 @@ const PLACES = {
     B.box(15, 20, 0, 15, 14, 19, scale(stone, 0.95), { solid: true });
     B.box(15, 17.5, 15, 17, 14, 19, scale(stone, 0.95));
     B.group = null;
-    B.colliders.push({ x0: -14, x1: 15.6, z0: 14, z1: 15.6 });
+    // Solid where the stone stands; open through the arches.
+    for (let i = 0; i < 6; i++) B.colliders.push({ x0: -14 + i * 4.6, x1: -12.4 + i * 4.6, z0: 14, z1: 15.6 });
+    B.colliders.push({ x0: -14, x1: 14, z0: 24, z1: 25.5 }, { x0: 14, x1: 15.6, z0: 14, z1: 25.5 });
     B.doorAt = { x: 0, z: 13.5, h: 5 };
     for (const [x, z, s] of [[-22, 14, 1.5], [24, 10, 1.7], [-24, 26, 1.4]]) B.tree(x, z, s);
     B.signpost(-17, 10, "KIRKSTALL ABBEY", { bg: "#4b3a22" });
@@ -606,6 +621,7 @@ function eraProps(B) {
   const era = B.L.era, P = B.P;
   if (B.v("never-built")) return;
   if (era === "candlelight" || era === "gaslight") { // A horse and cart.
+    B.colliders.push({ x0: 6, x1: 11.7, z0: 7.4, z1: 9.6 });
     B.box(6, 9, 0.6, 1.4, 8, 9.6, P.wood);
     for (const x of [6.4, 8.6]) B.prism(x, 7.9, 0.55, 0.55, 0.62, 10, [58, 42, 26], { cap: false });
     B.box(9.4, 11.4, 1.0, 1.8, 8.4, 9.2, [107, 74, 47]);
@@ -614,11 +630,13 @@ function eraProps(B) {
     if (era === "gaslight") for (const r of B.anim.roofs.slice(0, 4)) for (let i = 0; i < 4; i++) B.sprite([r.x1 - 1.5, r.y + r.h + 1 + i * 1.6, (r.z0 + r.z1) / 2], smoke(0.4 + i * 0.25), 80);
   }
   if (era === "trams") {
+    B.colliders.push({ x0: -6, x1: 6, z0: 8.2, z1: 10.4 });
     B.box(-6, 6, 0.3, 3.2, 8.2, 10.4, [168, 50, 45]);
     for (let i = 0; i < 5; i++) B.window(-5.2 + i * 2.2, 1.6, 8.2, 1.4, 1, -1, false);
     B.box(-30, 30, 6.2, 6.25, 9.25, 9.3, [30, 30, 30]);
   }
   if (era === "present" && ["home", "city-centre", "street"].includes(B.L.place)) {
+    B.colliders.push({ x0: 4, x1: 8.2, z0: 8.3, z1: 10 });
     B.box(4, 8.2, 0.3, 1.2, 8.3, 10, [61, 111, 176]);
     B.box(5, 7.4, 1.2, 1.8, 8.4, 9.9, [61, 111, 176]);
     B.window(5.1, 1.25, 8.35, 2.2, 0.45, -1, false);
@@ -627,6 +645,7 @@ function eraProps(B) {
     for (const r of B.anim.roofs) {
       for (let x = r.x0 + 0.6; x < r.x1; x += 1.4) B.cone(x, (r.z0 + r.z1) / 2, 0.7, r.y + r.h * 0.6, r.y + r.h * 0.6 + 1.1, 5, [63, 154, 74]);
     }
+    B.colliders.push({ x0: -3, x1: 1, z0: 8.4, z1: 10 });
     B.box(-3, 1, 1.6, 2.4, 8.4, 10, [242, 246, 245]);
   }
 }
@@ -660,12 +679,14 @@ function reality(B) {
   }
   if (v("fountain")) { // There for you; not for them.
     const [fx, fz] = B.spot(-6, 4, 3.6);
+    B.post(fx, fz, 2.2);
     B.disc(fx, fz, 0.5, 2.2, scale(P.stone, 0.9), { alpha: 0.55 });
     B.prism(fx, fz, 0.25, 0, 1.6, 6, scale(P.stone, 0.8), { alpha: 0.55 });
     B.fountain = [fx, 1.6, fz];
   }
   if (v("map-wrong")) { // A map that disagrees with the street.
     const [mx, mz] = B.spot(12, 1, 2);
+    B.colliders.push({ x0: mx - 0.1, x1: mx + 0.1, z0: mz, z1: mz + 0.2 });
     B.box(mx - 0.1, mx + 0.1, 0, 1.4, mz, mz + 0.2, [50, 50, 50]);
     B.sprite([mx, 2, mz + 0.1], wrongMap, 30);
   }
@@ -850,7 +871,11 @@ function portal(B, p, at, i) {
   if (p.kind === "door") { // A gateway: two posts and a lintel.
     const post = B.L.era === "far-future" ? [200, 220, 255] : scale(B.P.stone, 0.9);
     const wire = B.v("missing-doors");
-    for (const u of [-w - 0.2, w]) B.face([along(u, 0), along(u + 0.2, 0), along(u + 0.2, h), along(u, h)], post, { double: true, wire, mat: "stone" });
+    for (const u of [-w - 0.2, w]) {
+      B.face([along(u, 0), along(u + 0.2, 0), along(u + 0.2, h), along(u, h)], post, { double: true, wire, mat: "stone" });
+      const [px, , pz] = along(u + 0.1, 0);
+      if (!small) B.post(px, pz, 0.15); // in the well's tight ring, never in a neighbour's way
+    }
     B.face([along(-w - 0.2, h), along(w + 0.2, h), along(w + 0.2, h + 0.35), along(-w - 0.2, h + 0.35)], post, { double: true, wire, mat: "stone" });
   } else { // A rift: a ring of light hanging over the ground.
     const n = 18;
@@ -870,6 +895,263 @@ function portal(B, p, at, i) {
   const lift = p.kind === "door" ? 0.95 : 1.0 + (i % 2) * (small ? 0.35 : 0.75);
   B.label(x, h + lift, z, p.title, { size: small ? 0.2 : 0.42, sub: p.sub, bg: `rgba(${rgb.join(",")},0.82)`, fg: "#0b0f17", range: small ? 12 : 40 });
   return { ...p, x, z, yaw, w, h, rgb, tag };
+}
+
+
+// ── Outskirts, and where the rifts hide ──────────────────────────────────────
+
+// HALF is how far the walkable world reaches from the middle each way;
+// CORE is the plaza and the place itself, which the outskirts surround.
+const HALF = 56;
+const CORE = { x0: -31, x1: 31, z0: -27, z1: 44 };
+
+// STYLES are how a place's outskirts are built: the chance that a lot holds
+// a building (else trees, or a broken wall), how tall the buildings stand,
+// and whether the lanes between them are paved.
+const STYLES = {
+  terraces: { build: 0.85, h: [6, 8], roof: 0.8, paved: true },
+  city: { build: 0.92, h: [9, 18], roof: 0.2, paved: true },
+  yards: { build: 0.6, h: [4, 7], roof: 0.3, paved: true, sheds: true },
+  park: { build: 0.12, h: [6, 7], roof: 0.9, trees: 0.8 },
+  ruins: { build: 0, walls: 0.55, trees: 0.45 },
+  wild: { build: 0, trees: 0.9 },
+  future: { build: 0, towers: 0.55, trees: 0.15 },
+};
+const STYLE_OF = { home: "terraces", street: "terraces", "city-centre": "city", station: "yards", park: "park", "kirkstall-abbey": "ruins" };
+
+// hashString turns a name into a seed.
+function hashString(t) {
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+// outskirts builds round the core in rows running east–west: lots of
+// buildings (or trees, or ruins) with alleys between them and lanes between
+// the rows. The layout is the place's own (each street too), the same in
+// every reality; each
+// alley and clearing is noted as a nook a rift could hide in. It returns
+// what lies under foot there (paving down the lanes), or null.
+function outskirts(B, styleName) {
+  const st = STYLES[styleName] || STYLES.terraces;
+  // Seeded by the place's own name: every street has outskirts of its own.
+  const R = rng(hashString(B.L.name || B.L.place || "street") ^ 0x5bd1e995), P = B.P;
+  const paved = [];
+  const walls = B.anim.walls.length, roofs = B.anim.roofs.length;
+  B.nooks = [];
+  // Rows of lots, south to north; beside the core only to its east and west.
+  const rows = [[-54, -47], [-43, -36], [-21, -14], [-10, -3], [1, 8], [12, 19], [23, 30], [34, 41], [48, 55]];
+  const inCore = (x0, x1, z0, z1) => x1 > CORE.x0 && x0 < CORE.x1 && z1 > CORE.z0 && z0 < CORE.z1;
+  for (const [z0, z1] of rows) {
+    // The lane south of the row.
+    paved.push({ x0: -HALF, x1: HALF, z0: z0 - 3.5, z1: z0 });
+    let x = -54 + R() * 2;
+    while (x < 52) {
+      const w = 6 + Math.floor(R() * 7);
+      const x1 = Math.min(54, x + w);
+      if (x1 - x >= 4 && !inCore(x - 1, x1 + 1, z0 - 1, z1 + 1)) lot(x, x1, z0, z1);
+      // The alley after it: wide enough, now and then, for a rift.
+      const gap = R() < 0.45 ? 4.2 + R() * 1.2 : 1.6 + R() * 1.2;
+      const ax = x1 + gap / 2;
+      if (gap > 4 && !inCore(x1, x1 + gap, z0 - 2, z1 + 2) && ax < HALF - 3) {
+        B.nooks.push({ x: ax, z: (z0 + z1) / 2, yaw: 0 });
+        paved.push({ x0: x1, x1: x1 + gap, z0, z1 });
+      }
+      x = x1 + gap;
+    }
+  }
+  // Clearings where there are no buildings: lots left to trees or ruins.
+  function lot(x0, x1, z0, z1) {
+    const roll = R();
+    if (roll < st.build) {
+      const h = st.h[0] + R() * (st.h[1] - st.h[0]);
+      const rgb = scale(styleName === "city" || st.sheds ? (R() < 0.5 ? P.stone : P.brick) : P.brick, 0.82 + R() * 0.3);
+      B.building(x0, x1, z0, z1, st.sheds ? Math.min(h, 6) : h, rgb, { roof: R() < st.roof ? "pitched" : undefined, door: R() < 0.7, group: "outskirts" });
+      return;
+    }
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (st.walls && R() < st.walls) { // A broken wall, stones about it.
+      const h = 1.5 + R() * 4.5;
+      B.group = "outskirts";
+      B.box(x0, x1, 0, h, cz - 0.7, cz + 0.7, scale(P.stone, 0.85 + R() * 0.15), { solid: true, mat: "stone" });
+      B.group = null;
+      B.nooks.push({ x: cx, z: z1 + 1.2, yaw: 0 });
+      return;
+    }
+    if (st.towers && R() < st.towers) { // A glass tower.
+      const r = 1.6 + R() * 1.2, h = 14 + R() * 24;
+      B.group = "outskirts";
+      B.prism(cx, cz, r, 0, h, 6, scale(P.stone, 0.75 + R() * 0.35), { rTop: r * 0.45 });
+      B.group = null;
+      B.post(cx, cz, r);
+      return;
+    }
+    if (st.trees && R() < st.trees) { // A stand of trees, with room among them.
+      const n = 2 + Math.floor(R() * 3);
+      for (let i = 0; i < n; i++) B.tree(x0 + 1 + R() * (x1 - x0 - 2), z0 + R() * (z1 - z0), 0.9 + R() * 0.7);
+    }
+    B.nooks.push({ x: cx, z: cz, yaw: R() * TAU });
+  }
+  // The outskirts' buildings don't join the place's own in what the
+  // reality does to walls and roofs (weeds, stamped bricks, smoke, ...).
+  B.anim.walls.length = walls;
+  B.anim.roofs.length = roofs;
+  if (!st.paved) return null;
+  const road = scale(P.road, 1.05), lane = scale(P.stone, 0.88);
+  return (x, z) => {
+    if (x > CORE.x0 && x < CORE.x1 && z > CORE.z0 && z < CORE.z1) return null;
+    for (const r of paved) if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return r.x1 - r.x0 > 20 ? road : lane;
+    return null;
+  };
+}
+
+// blockedAt reports whether a body of radius rad at (x, z) touches any of
+// the colliders: rectangles { x0, x1, z0, z1 } and circles { x, z, r }.
+export function blockedAt(colliders, x, z, rad = 0) {
+  for (const c of colliders) {
+    if (c.r !== undefined) { if (Math.hypot(x - c.x, z - c.z) < c.r + rad) return true; }
+    else if (x > c.x0 - rad && x < c.x1 + rad && z > c.z0 - rad && z < c.z1 + rad) return true;
+  }
+  return false;
+}
+
+// grid is the world laid out in half-metre cells, each open or blocked to
+// a walker of the given radius; kept on the world, since it never changes.
+const CELL = 0.5;
+function grid(world, rad) {
+  const key = "grid" + rad;
+  if (world[key]) return world[key];
+  const half = world.bounds.half || world.bounds.r;
+  const n = Math.ceil((2 * half) / CELL);
+  const open = new Uint8Array(n * n);
+  // Only the colliders near each row, for speed.
+  for (let i = 0; i < n; i++) {
+    const x = -half + (i + 0.5) * CELL;
+    const near = world.colliders.filter((c) => (c.r !== undefined ? Math.abs(c.x - x) < c.r + rad + CELL : x > c.x0 - rad - CELL && x < c.x1 + rad + CELL));
+    for (let j = 0; j < n; j++) {
+      const z = -half + (j + 0.5) * CELL;
+      const inside = world.bounds.r ? Math.hypot(x, z) < half - rad : true;
+      open[i * n + j] = inside && !blockedAt(near, x, z, rad) ? 1 : 0;
+    }
+  }
+  const g = { n, half, open, cell: (x, z) => [Math.floor((x + half) / CELL), Math.floor((z + half) / CELL)], at: (i, j) => [-half + (i + 0.5) * CELL, -half + (j + 0.5) * CELL] };
+  Object.defineProperty(world, key, { value: g, enumerable: false });
+  return g;
+}
+
+// findPath plans a walk from `from` to `to` ({x, z}) round everything solid
+// and at least `clear` metres from each point in `avoid` (the other
+// portals, so a walk to a gate never takes a rift on the way): A* over the
+// half-metre grid, then straightened wherever a straight line is open. It
+// returns the waypoints after `from`, ending at `to`; straight there if no
+// way round is found.
+export function findPath(world, from, to, { avoid = [], clear = 1.5, radius = 0.4 } = {}) {
+  const g = grid(world, radius);
+  const { n, open } = g;
+  const near = (x, z) => avoid.some((o) => Math.hypot(o.x - x, o.z - z) < clear);
+  const ok = (i, j) => i >= 0 && j >= 0 && i < n && j < n && open[i * n + j] === 1 && !near(...g.at(i, j));
+  const [si, sj] = g.cell(from.x, from.z), [ti, tj] = g.cell(to.x, to.z);
+  const goal = ti * n + tj, start = si * n + sj;
+  const cost = new Float32Array(n * n).fill(Infinity), prev = new Int32Array(n * n).fill(-1);
+  // A binary heap of [f, cell].
+  const heap = [];
+  const push = (f, c) => { heap.push([f, c]); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+  const h = (i, j) => { const dx = Math.abs(i - ti), dz = Math.abs(j - tj); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+  cost[start] = 0;
+  push(h(si, sj), start);
+  let found = start === goal;
+  while (heap.length && !found) {
+    const [, c] = pop();
+    const ci = Math.floor(c / n), cj = c % n;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      if (!di && !dj) continue;
+      const i = ci + di, j = cj + dj, k = i * n + j;
+      const isGoal = k === goal;
+      if (!isGoal && !ok(i, j)) continue;
+      if (di && dj && (!ok(ci + di, cj) || !ok(ci, cj + dj)) && !isGoal) continue; // no cutting corners
+      const nc = cost[c] + (di && dj ? 1.414 : 1);
+      if (nc >= cost[k]) continue;
+      cost[k] = nc; prev[k] = c;
+      if (isGoal) { found = true; break; }
+      push(nc + h(i, j), k);
+    }
+  }
+  if (!found) return [{ x: to.x, z: to.z }];
+  const cells = [];
+  for (let c = goal; c !== -1 && c !== start; c = prev[c]) cells.unshift(c);
+  const pts = cells.map((c) => { const [x, z] = g.at(Math.floor(c / n), c % n); return { x, z }; });
+  pts[pts.length - 1] = { x: to.x, z: to.z };
+  // Straighten: from each point, go as far along the path as a clear line
+  // reaches (clear exactly, not just cell by cell, so it never clips a post).
+  const free = (x, z) => Math.abs(x) < g.half && Math.abs(z) < g.half && !blockedAt(world.colliders, x, z, radius) && !near(x, z);
+  const clearLine = (a, b) => {
+    const d = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.ceil(d / (CELL / 4));
+    for (let s = 1; s < steps; s++) {
+      if (!free(a.x + ((b.x - a.x) * s) / steps, a.z + ((b.z - a.z) * s) / steps)) return false;
+    }
+    return true;
+  };
+  const out = [];
+  let at = from;
+  for (let k = 0; k < pts.length;) {
+    let far = k;
+    for (let m = pts.length - 1; m > k; m--) if (clearLine(at, pts[m])) { far = m; break; }
+    out.push(pts[far]);
+    at = pts[far];
+    k = far + 1;
+  }
+  return out;
+}
+
+// reachable is every open cell a walker can get to from (x, z).
+function reachable(world, x, z, rad = 0.4) {
+  const g = grid(world, rad);
+  const seen = new Uint8Array(g.n * g.n);
+  const [si, sj] = g.cell(x, z);
+  const stack = [si * g.n + sj];
+  seen[stack[0]] = 1;
+  while (stack.length) {
+    const c = stack.pop(), ci = Math.floor(c / g.n), cj = c % g.n;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const i = ci + di, j = cj + dj;
+      if (i < 0 || j < 0 || i >= g.n || j >= g.n) continue;
+      const k = i * g.n + j;
+      if (seen[k] || !g.open[k]) continue;
+      seen[k] = 1;
+      stack.push(k);
+    }
+  }
+  return (px, pz) => { const [i, j] = g.cell(px, pz); return i >= 0 && j >= 0 && i < g.n && j < g.n && seen[i * g.n + j] === 1; };
+}
+
+// hideRifts chooses where the forward rifts stand: nooks in the outskirts
+// (or anywhere open, failing those) that a walker can reach from the
+// plaza, well out of it and spread apart, chosen afresh in each reality.
+// taken are the spots already used (the gates, the steps back) and things
+// that must keep clear of a rift; it returns { x, z, yaw } for each.
+function hideRifts(world, nooks, count, seed, taken) {
+  const can = reachable(world, 0, -14);
+  const R = rng(seed ^ 0x2545f491);
+  const fits = (p) => Math.abs(p.x) < HALF - 3 && Math.abs(p.z) < HALF - 3 && !blockedAt(world.colliders, p.x, p.z, 1.6) &&
+    can(p.x, p.z) && Math.hypot(p.x, p.z + 14) > 18 && taken.every((t) => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 6));
+  let pool = nooks.filter(fits);
+  // Too few nooks: anywhere open will do.
+  for (let k = 0; pool.length < count * 2 && k < 400; k++) {
+    const p = { x: (R() - 0.5) * 2 * (HALF - 4), z: (R() - 0.5) * 2 * (HALF - 4), yaw: R() * TAU };
+    if (fits(p)) pool.push(p);
+  }
+  // Shuffled by the reality, then taken far enough apart.
+  pool = pool.map((p) => [R(), p]).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+  for (const spread of [12, 9, 6, 3, 0]) {
+    const out = [];
+    for (const p of pool) {
+      if (out.length === count) break;
+      if (out.every((q) => Math.hypot(q.x - p.x, q.z - p.z) >= spread)) out.push(p);
+    }
+    if (out.length === count) return out.map((p) => ({ x: p.x, z: p.z, yaw: p.yaw }));
+  }
+  return null;
 }
 
 // ── The world ────────────────────────────────────────────────────────────────
@@ -892,16 +1174,24 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   const weather = weatherFor(look, when.day, !!timeOfDay(sess.Time));
   const B = new Builder(look, P, rng(look.seed));
 
-  // Where the portals will stand, first, so nothing else is put there.
+  // Where the gates and the steps back will stand, first, so nothing else is
+  // put there; the rifts forward are hidden once the place is built.
   const small = look.place === "well";
-  const at = layout(rifts.filter((r) => !r.back).length, rifts.filter((r) => r.back).length, doors.length, small);
-  B.keepClear = [...at.rifts, ...at.back, ...at.doors];
+  const forward = rifts.filter((r) => !r.back).length;
+  const at = layout(forward, rifts.filter((r) => r.back).length, doors.length, small);
+  B.keepClear = small ? [...at.rifts, ...at.back, ...at.doors] : [...at.back, ...at.doors];
 
   // The place itself, as its era and its history left it.
   let groundAt;
-  if (look.place !== "well" && (look.vis.has("never-built") || look.era === "prehistory")) groundAt = wilderness(B);
-  else if (look.place !== "well" && look.era === "far-future") groundAt = farFuture(B);
+  let style = STYLE_OF[look.place] || "terraces";
+  if (look.place !== "well" && (look.vis.has("never-built") || look.era === "prehistory")) { groundAt = wilderness(B); style = "wild"; }
+  else if (look.place !== "well" && look.era === "far-future") { groundAt = farFuture(B); style = "future"; }
   else groundAt = PLACES[look.place](B);
+  // And round it, its outskirts.
+  if (!small) {
+    const placeGround = groundAt, around = outskirts(B, style);
+    if (around) groundAt = (x, z) => placeGround(x, z) || around(x, z);
+  }
 
   // People and lamps in the plaza.
   if (!small && !look.vis.has("never-built")) {
@@ -926,6 +1216,15 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
       if (p.base) p.base = blend(p.base, [236, 240, 246], t);
       p.rgb = blend(p.rgb, [220, 226, 234], t);
     }
+  }
+
+  // The rifts forward, hidden about the outskirts (in the well, in its ring).
+  if (!small && forward) {
+    const taken = [...at.back, ...at.doors].map((p) => ({ x: p.x, z: p.z, r: 8 }))
+      .concat(B.anim.figures.map((f) => ({ x: f.x, z: f.z, r: 2.5 })), B.anim.lamps.map(([x, , z]) => ({ x, z, r: 2.5 })),
+        B.anim.unobserved.map((u) => ({ x: u.x, z: u.z, r: 2.5 })), B.fountain ? [{ x: B.fountain[0], z: B.fountain[2], r: 4 }] : []);
+    const hid = hideRifts({ colliders: B.colliders, bounds: { half: HALF } }, B.nooks || [], forward, look.seed, taken);
+    if (hid) at.rifts = hid;
   }
 
   // The portals.
@@ -961,7 +1260,7 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     // In another mathematics space bends (warp.js), and the renderer cuts
     // surfaces small enough to bend with it.
     warped: !!(look.strength && look.strength.math),
-    bounds: small ? { r: 2.9 } : { half: 28 },
+    bounds: small ? { r: 2.9 } : { half: HALF },
     eye: look.observer === "child" ? 1.05 : 1.65,
   };
 }
@@ -1032,7 +1331,7 @@ function lighting(B, sunNow, hour, small, weather) {
 // groundTiles lays the ground in tiles, so fog shades it by distance.
 function groundTiles(B, groundAt, small) {
   const P = B.P, R = rng(B.L.seed ^ 0x9e3779b9);
-  const span = small ? 4 : 36, step = small ? 1 : 3;
+  const span = small ? 4 : HALF + 4, step = small ? 1 : 3;
   for (let x = -span; x < span; x += step) {
     for (let z = -span; z < span; z += step) {
       let c = groundAt(x + step / 2, z + step / 2);
@@ -1053,7 +1352,7 @@ function groundTiles(B, groundAt, small) {
 // in tiles sorted with everything else, so it covers what stands in it up
 // to the knee; further out it lies over the ground.
 function floodPlane(B) {
-  const far = 160, span = 36, step = 3, y = 0.45;
+  const far = 160, span = HALF + 4, step = 3, y = 0.45;
   B.ground.push({ pts: [[-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far]], rgb: [30, 62, 84] });
   for (const [x0, z0, x1, z1] of [[-far, -far, far, -span], [-far, span, far, far], [-far, -span, -span, span], [span, -span, far, span]]) {
     B.ground.push({ pts: [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], rgb: [60, 110, 150] });
@@ -1075,37 +1374,6 @@ function hills(B) {
     const h0 = 14 + Math.sin(i * 1.7) * 6 + Math.sin(i * 0.6) * 5, h1 = 14 + Math.sin((i + 1) * 1.7) * 6 + Math.sin((i + 1) * 0.6) * 5;
     B.polys.push({ pts: [[Math.cos(a0) * r, 0, Math.sin(a0) * r], [Math.cos(a1) * r, 0, Math.sin(a1) * r], [Math.cos(a1) * r, h1, Math.sin(a1) * r], [Math.cos(a0) * r, h0, Math.sin(a0) * r]], rgb: c, base: B.P.hills, depthBias: 400, horizon: true });
   }
-}
-
-// routeAround plans a walk from `from` to `to` ({x, z}) that keeps at least
-// `clear` metres from every point in `avoid` (the other portals), so walking
-// to a gate never walks you through a rift on the way. It returns the
-// waypoints after `from`, ending at `to`.
-export function routeAround(from, to, avoid, clear = 1.5) {
-  const path = [from, to];
-  for (let pass = 0; pass < 8; pass++) {
-    let fix = null;
-    for (let i = 0; i < path.length - 1 && !fix; i++) {
-      const a = path[i], b = path[i + 1];
-      const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
-      for (const o of avoid) {
-        const t = ((o.x - a.x) * dx + (o.z - a.z) * dz) / len2;
-        if (t <= 0 || t >= 1) continue;
-        const px = a.x + dx * t, pz = a.z + dz * t;
-        const d = Math.hypot(o.x - px, o.z - pz);
-        if (d >= clear) continue;
-        // Step round it, on the side the line already passes.
-        let nx = px - o.x, nz = pz - o.z;
-        if (Math.hypot(nx, nz) < 1e-6) { nx = -dz; nz = dx; }
-        const n = Math.hypot(nx, nz);
-        fix = { i, at: { x: o.x + (nx / n) * (clear + 0.6), z: o.z + (nz / n) * (clear + 0.6) } };
-        break;
-      }
-    }
-    if (!fix) break;
-    path.splice(fix.i + 1, 0, fix.at);
-  }
-  return path.slice(1);
 }
 
 // guide is the next step towards the session's goal (sess.Goal: the

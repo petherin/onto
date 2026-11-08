@@ -58,8 +58,12 @@ with a glimpse of what it would find. The map sits in the corner as a minimap.
 (shift hurries), dragging looks around, and clicking the ground walks you
 there; on a phone, drag to look (the view swings the opposite way to your
 finger, as if pushing the scene) and use the pad. The ways on stand round the
-plaza as gates and the reality moves hang in it as rifts, each labelled with
-its cost: walk into one (or click it) to take it. Through a gate you arrive at
+plaza as gates, with the steps back home beside them; the reality moves hang
+as rifts hidden about the place's outskirts (down alleys, behind buildings,
+among trees or ruins, somewhere else in each reality), each labelled with its
+cost. Find one (game mode's beacon points the way, and a rift close by hums,
+louder as you near it) and walk into it, or click it, to take it. Walls,
+trees, lamp posts and people are solid, and a click walks you round them. Through a gate you arrive at
 the next place by the gate back; through a rift the place changes around you,
 and everything the scene notes describe is there in 3D, from the flood and the
 two moons to a world that renders in wireframe. In another mathematics space
