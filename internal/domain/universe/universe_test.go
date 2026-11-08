@@ -160,3 +160,16 @@ func coordAt(base universe.CoordinateVO, location string) universe.CoordinateVO 
 	base.Location = location
 	return base
 }
+
+func TestHealBranchNames(t *testing.T) {
+	u := universe.NewAggregate()
+	base := universe.DefaultCoordinateVO()
+	h1 := base
+	h1.HubbleVolume = "H1"
+	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "station-h1", Name: "Station (Q1) (H1)", Coordinate: h1}))
+	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "home", Name: "Home", Coordinate: base}))
+	assert.Equal(t, 1, u.HealBranchNames())
+	got, _ := u.GetLocation("station-h1")
+	assert.Equal(t, "Station (H1)", got.Name)
+	assert.Equal(t, 0, u.HealBranchNames())
+}
