@@ -242,6 +242,73 @@ test("the WebGL camera puts every point where the canvas renderer does", () => {
   for (let i = 0; i < 16; i++) assert.ok(Math.abs(id[i] - (i % 5 === 0 ? 1 : 0)) < 1e-4);
 });
 
+// ── The three.js renderer's space (gl-three.js) ─────────────────────────────
+
+import * as THREE from "./static/vendor/three/three.module.js";
+import { aim, mirror } from "./static/world/gl-three.js";
+
+test("the three.js camera puts every point where the canvas renderer does", () => {
+  for (const [pos, yaw, pitch] of [[[3, 1.6, -7], 0.7, 0.2], [[-2, 1.7, 5], -2.4, -0.3], [[0, 1.6, -14], 0, 0.05]]) {
+    const cam = camera(pos, yaw, pitch, 1.15, 640, 360);
+    const c3 = new THREE.PerspectiveCamera(60, 1, 0.05, 420);
+    aim(c3, cam);
+    for (const p of [[0, 0, 0], [5, 2, 10], [-8, 0.5, 4], [2, 9, 20], [-6, 1, -3]]) {
+      const c = toCamera(cam, ...p);
+      if (c[2] <= 0.1) continue;
+      const [sx, sy] = project(cam, c);
+      // The game's x is mirrored into three.js's right-handed space.
+      const n = new THREE.Vector3(-p[0], p[1], p[2]).project(c3);
+      const gx = (n.x * 0.5 + 0.5) * 640, gy = (0.5 - n.y * 0.5) * 360;
+      assert.ok(Math.abs(gx - sx) < 1e-3 && Math.abs(gy - sy) < 1e-3, `${p}: canvas ${sx},${sy} vs three.js ${gx},${gy}`);
+    }
+  }
+});
+
+test("every real surface has its detail and surface maps", async () => {
+  const { TEXTURES } = await import("./static/world/gl-three.js");
+  const { statSync } = await import("node:fs");
+  assert.ok(TEXTURES.length >= 6);
+  for (const name of TEXTURES) for (const kind of ["detail", "surface"]) {
+    const f = new URL(`./static/world/textures/${name}.${kind}.jpg`, import.meta.url);
+    const size = statSync(f).size;
+    assert.ok(size > 10_000 && size < 400_000, `${name}.${kind}.jpg is ${size} bytes`);
+  }
+});
+
+test("mirror turns the game's triangles into three.js's, still facing the way their normals point", () => {
+  const F = 18;
+  const polys = [
+    { pts: [[0, 0, 0], [2, 0, 0], [2, 3, 0], [0, 3, 0]], rgb: [200, 100, 0] }, // a wall
+    { pts: [[0, 0, 0], [0, 0, 4], [5, 0, 4]], rgb: [0, 255, 51] },             // ground, wound the other way
+    { pts: [[1, 0, 1], [1, 2, 1], [1, 2, 3]], rgb: [255, 255, 255] },           // a wall facing east or west
+  ];
+  const game = fan(polys);
+  const three = mirror(fan(polys));
+  assert.equal(three.length, game.length);
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  for (let t = 0; t < three.length; t += 3 * F) {
+    const corner = (d, k) => [...d.slice(t + k * F, t + k * F + 3)];
+    // Same corners, x mirrored, the second and third swapped.
+    for (const [k, from] of [[0, 0], [1, 2], [2, 1]]) {
+      const g = corner(game, from), m = corner(three, k);
+      assert.deepEqual(m, [-g[0], g[1], g[2]]);
+      assert.deepEqual([...three.slice(t + k * F + 10, t + k * F + 16)], [...game.slice(t + from * F + 10, t + from * F + 16)], "barycentrics and edges travel with their corner");
+    }
+    // Wound anticlockwise round the normal, as three.js takes a front face.
+    const [a, b, c] = [0, 1, 2].map((k) => corner(three, k));
+    const geo = cross(sub(b, a), sub(c, a));
+    const nrm = [...three.slice(t + 3, t + 6)];
+    assert.ok(geo[0] * nrm[0] + geo[1] * nrm[1] + geo[2] * nrm[2] > 0, "front face matches its normal");
+    // The normal is the game's, mirrored.
+    assert.deepEqual(nrm, [-game[t + 3], game[t + 4], game[t + 5]]);
+  }
+  // Colours made linear: 255 stays 1, 51 (0.2) becomes about 0.033.
+  const g = 6 * F; // the ground's first corner (the wall is two triangles)
+  assert.ok(Math.abs(three[g + 7] - 1) < 1e-6);
+  assert.ok(Math.abs(three[g + 8] - 0.0331) < 1e-3);
+});
+
 test("fan turns polygons into triangles, marking only the polygon's own edges", () => {
   const quad = { pts: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], rgb: [10, 20, 30], alpha: 0.5 };
   const tri = { pts: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], base: [1, 2, 3], wire: true };

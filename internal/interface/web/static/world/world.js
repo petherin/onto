@@ -453,10 +453,13 @@ function frame(t) {
 let reported = false;
 function failed(err) {
   if (gl3d && drawingOnGPU) {
-    gl3d.canvas.hidden = true;
-    gl3d = null;
-    console.error("The 3D view's WebGL drawing failed; drawing on the canvas instead.", err);
-    say(`WebGL failed (${err && err.message}); switched to the simple renderer.`);
+    const was = gl3d;
+    was.canvas.remove();
+    if (was.dispose) try { was.dispose(); } catch { /* already gone */ }
+    // three.js failing falls back to plain WebGL; WebGL failing, to the canvas.
+    gl3d = was.kind === "three" ? glOn(createRenderer) : null;
+    console.error(`The 3D view's ${was.kind || "WebGL"} drawing failed; drawing ${gl3d ? "with plain WebGL" : "on the canvas"} instead.`, err);
+    say(`${was.kind === "three" ? "three.js" : "WebGL"} failed (${err && err.message}); switched to the ${gl3d ? "plain WebGL" : "simple"} renderer.`);
     return;
   }
   if (reported) return;
@@ -509,17 +512,57 @@ function draw(t) {
   if (notice && t < notice.until) drawNotice(notice.text);
 }
 
-// renderer is the WebGL renderer (gl.js) on a canvas the size of the view's,
-// made on first use; null where WebGL2 is missing, and the canvas renderer
-// (engine.js) draws instead.
+// renderer is the GPU's renderer on a canvas the size of the view's, made on
+// first use. three.js (gl-three.js: realistic materials, the sky's light,
+// soft shadows, bloom) is loaded in the background; until it is ready, or if
+// it fails, plain WebGL (gl.js) draws; where WebGL2 is missing, null, and the
+// canvas renderer (engine.js) draws instead. Where WebGL is drawn in software
+// (no GPU: SwiftShader, llvmpipe), three.js's HDR and post-processing would
+// stall the page, so plain WebGL stays. ?renderer=three, gl or canvas in the
+// address picks one.
 let gl3d, drawingOnGPU = false;
+const wanted = (() => { try { return new URLSearchParams(location.search).get("renderer"); } catch { return null; } })();
+function glOn(create) {
+  const c = document.createElement("canvas");
+  c.className = "world-gl";
+  c.setAttribute("aria-hidden", "true");
+  const r = create(c);
+  if (r) root.insertBefore(c, canvas);
+  return r;
+}
+async function loadThree() {
+  try {
+    const { createRenderer: createThree } = await import("./gl-three.js");
+    const r = glOn(createThree);
+    if (!r) return;
+    // Swap the plain renderer out, and free its GPU context.
+    const was = gl3d;
+    gl3d = r;
+    if (was) {
+      was.canvas.remove();
+      const lose = was.canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+      if (lose) lose.loseContext();
+    }
+  } catch (err) {
+    console.warn("three.js renderer unavailable; drawing with plain WebGL.", err);
+  }
+}
+// software reports whether WebGL on canvas is drawn by the CPU.
+function software(c) {
+  try {
+    const gl = c.getContext("webgl2");
+    const info = gl && gl.getExtension("WEBGL_debug_renderer_info");
+    const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl && gl.getParameter(gl.RENDERER);
+    return /swiftshader|llvmpipe|softpipe|software/i.test(String(name || ""));
+  } catch { return false; }
+}
 function renderer() {
   if (gl3d === undefined) {
-    const c = document.createElement("canvas");
-    c.className = "world-gl";
-    c.setAttribute("aria-hidden", "true");
-    gl3d = createRenderer(c);
-    if (gl3d) root.insertBefore(c, canvas);
+    gl3d = wanted === "canvas" ? null : glOn(createRenderer);
+    const soft = gl3d && software(gl3d.canvas);
+    if (gl3d && (wanted === "three" || (wanted !== "gl" && !soft))) loadThree();
+    // three.js asked for without a GPU: start at the lightest it draws.
+    if (soft && wanted === "three") quality = QUALITY.length - 1;
   }
   if (gl3d && (gl3d.canvas.width !== canvas.width || gl3d.canvas.height !== canvas.height)) {
     gl3d.canvas.width = canvas.width;
@@ -542,15 +585,16 @@ function needsPixels(t) {
 // ── Quality ──────────────────────────────────────────────────────────────────
 
 // QUALITY is what each level of detail draws: the share of the view's
-// pixels, the shadow map's size (0: no shadows) and whether water reflects.
+// pixels, the shadow map's size (0: no shadows), whether water reflects, and
+// (with three.js) soft shadows in corners and bloom.
 // The view starts at 0 (one step down on a touch screen) and steps down
 // while frames are slow, back up while they are quick, so a phone stays
 // responsive in the costliest realities.
 export const QUALITY = [
-  { scale: 1, shadows: 2048, reflections: true },
-  { scale: 0.85, shadows: 1024, reflections: true },
-  { scale: 0.7, shadows: 1024, reflections: false },
-  { scale: 0.55, shadows: 0, reflections: false },
+  { scale: 1, shadows: 2048, reflections: true, ao: true, bloom: true },
+  { scale: 0.85, shadows: 1024, reflections: true, ao: false, bloom: true },
+  { scale: 0.7, shadows: 1024, reflections: false, ao: false, bloom: false },
+  { scale: 0.55, shadows: 0, reflections: false, ao: false, bloom: false },
 ];
 const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 let quality = coarse ? 1 : 0;
@@ -1015,12 +1059,18 @@ if (root) {
     beacon: way && way.portal ? way.portal.command : null,
     weather: world && world.weather ? world.weather.kind : null,
     life: { strollers: (live.strollers || []).length, birds: (live.birds || []).length },
-    pending, armed, keys: [...keys], renderer: gl3d ? "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
+    pending, armed, keys: [...keys], renderer: gl3d ? gl3d.kind || "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
   });
   root.walkInto = (command) => {
     const p = world && world.portals.find((q) => q.command === command);
     if (!p) return false;
     walkTo(p);
     return true;
+  };
+  // walkPose stands you somewhere exactly (x, z, yaw, pitch; any left out
+  // stay), for tests and screenshots that must see the same view each time.
+  root.walkPose = (pose) => {
+    for (const k of ["x", "z", "yaw", "pitch"]) if (typeof pose[k] === "number") player[k] = pose[k];
+    target = null;
   };
 }

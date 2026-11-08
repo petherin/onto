@@ -10,6 +10,8 @@ function watchErrors(page) {
   page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+    // The GPU's complaints come as warnings, but each is a drawing bug.
+    else if (/GL_INVALID|WebGL: INVALID/.test(msg.text())) errors.push(`WebGL: ${msg.text()}`);
   });
   return errors;
 }
@@ -245,6 +247,34 @@ test("plays moves from the scene view", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("draws the 3D world with three.js, through a change of reality", async ({ page }) => {
+  // three.js even where WebGL is drawn in software (as on CI), which would
+  // otherwise keep plain WebGL: too slow there to walk about, but enough to
+  // see it take over and draw.
+  test.setTimeout(90000);
+  const errors = watchErrors(page);
+  await page.goto("/?renderer=three");
+  const view = page.locator("#world-view");
+  await expect(view).toBeVisible();
+  await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
+  test.skip(await view.evaluate((v) => v.walkState().renderer) === "canvas", "no WebGL2 here");
+  await expect.poll(() => view.evaluate((v) => v.walkState().renderer), { timeout: 30_000 }).toBe("three");
+  const drawn = () => view.evaluate((v) => {
+    const c = v.querySelector("#world-canvas"), gs = v.querySelectorAll(".world-gl");
+    return gs.length === 1 && !gs[0].hidden && gs[0].width === c.width && gs[0].height === c.height && c.width > 0;
+  });
+  await expect.poll(drawn).toBe(true);
+
+  // A new reality is a new world for it to build.
+  await page.fill("#cmd", "shift");
+  await page.press("#cmd", "Enter");
+  await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Home");
+  await page.waitForTimeout(3000);
+  expect(await view.evaluate((v) => v.walkState().renderer)).toBe("three");
+  await expect.poll(drawn).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   // The walks take real time: some twenty metres to the rift, more to the gate.
   test.setTimeout(90000);
@@ -255,13 +285,14 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   await expect(view).toBeVisible();
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
 
-  // The world is drawn: by WebGL on its own canvas underneath (sized to the
-  // view), or on the 2D canvas, with sky above and ground below.
+  // The world is drawn: by the GPU on its own canvas underneath (sized to
+  // the view), or on the 2D canvas, with sky above and ground below.
   await expect.poll(() => view.evaluate((v) => {
     const c = v.querySelector("#world-canvas");
-    if (v.walkState().renderer === "webgl") {
-      const g = v.querySelector(".world-gl");
-      return !!g && !g.hidden && g.width === c.width && g.height === c.height && g.width > 0;
+    if (v.walkState().renderer !== "canvas") {
+      const gs = v.querySelectorAll(".world-gl");
+      const g = gs[0];
+      return gs.length === 1 && !g.hidden && g.width === c.width && g.height === c.height && g.width > 0;
     }
     const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
     const at = (x, y) => d.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 3).join(",");

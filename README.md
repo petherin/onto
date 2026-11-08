@@ -83,8 +83,19 @@ your objective: the rift to take, or the gate on the way to the right place
 turns green for the way home once the waypoint is reached, points from the
 edge of the view when it is behind you, and each objective and the win are
 celebrated. It is drawn
-with WebGL2 (sunlight and shadows, fog, a sky with its moons), or on a plain
-canvas where WebGL2 is missing; still with no libraries and no build step.
+with [three.js](https://threejs.org) (`world/gl-three.js`): physically based
+materials, the sky lighting the place, soft shadows from the sun, an HDR
+picture with bloom round the sun, lit windows and the rifts, and soft shadows
+in corners. Brick, stone, slate, grass, paving and wood are photo-scanned
+surfaces (CC0, from Poly Haven; `make textures` re-bakes them) with real relief,
+still coloured by each reality's palette. Until three.js has loaded (it comes in the background), or if it
+fails, plain WebGL2 draws the same world (`world/gl.js`: sunlight and
+shadows, fog, a sky with its moons), and a plain canvas where WebGL2 is
+missing. A device that draws WebGL in software, without a GPU, keeps plain
+WebGL, which three.js's HDR effects would stall. `?renderer=three`, `?renderer=gl` or
+`?renderer=canvas` in the address picks one.
+three.js is kept in the repository (`static/vendor/three/`), so there is
+still no build step, and the server gzips it on the way out.
 The light follows the reality's time: the hour and season set the sun (as in
 Leeds), dusk turns the sky gold, and at night the stars come out, windows glow
 and the street lamps light the paving; each era has its own haze, thickest in

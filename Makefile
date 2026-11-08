@@ -100,6 +100,10 @@ test-e2e:              ## Run the browser smoke test: starts the web server and 
 	cd internal/interface/web/e2e && npm ci && npx playwright install chromium && npx playwright test
 
 .PHONY: validate-locations
+.PHONY: textures
+textures:              ## Re-bake the 3D view's surface textures from Poly Haven (requires Python 3, Pillow and network access)
+	python3 scripts/textures.py
+
 validate-locations:    ## Validate data/locations.json graph invariants
 	go run ./scripts/validate_locations.go
 
