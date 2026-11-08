@@ -23,15 +23,6 @@ const DefaultRegenPerMove = 5.0
 // shown.
 const EnergyExhaustedMarker = "exhausted"
 
-// DefaultTarget derives the standard single-objective coordinate from the start
-// coordinate: the second quantum branch (Q2) of home. Reaching it requires two
-// quantum shifts, and winning requires shifting back home again.
-func DefaultTarget(start universe.CoordinateVO) universe.CoordinateVO {
-	target := start
-	target.Quantum = "Q2"
-	return target
-}
-
 // DefaultQuestChain derives the standard multi-objective quest from the start
 // coordinate: first the second quantum branch (Q2), then one simulation layer
 // deep (sim:1) back on the prime branch. The two waypoints sit on different
@@ -68,12 +59,6 @@ func WithResetMap(u *universe.Aggregate) Option {
 // moves. Regen is the flat refund per successful move, capped at max.
 func WithEnergy(maxEnergy, regenPerMove float64) Option {
 	return func(a *App) { a.energyMax, a.energyRegen = maxEnergy, regenPerMove }
-}
-
-// WithTarget installs a single objective coordinate for the win condition. It is
-// shorthand for a quest chain of length one.
-func WithTarget(target universe.CoordinateVO) Option {
-	return WithTargets(target)
 }
 
 // WithTargets installs an ordered quest chain of objective coordinates. The

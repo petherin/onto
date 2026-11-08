@@ -267,51 +267,10 @@ func addEdgeOnce(u *Aggregate, edge EdgeVO) error {
 	return u.AddEdge(edge)
 }
 
-// The Branch* functions create the place destID one move along an axis from
-// fromID (see Axis.Branch), given the new value for that axis.
-
-// BranchQuantum branches into quantum branch nextQ ("Q2").
-func BranchQuantum(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, nextQ string) error {
-	dest := fromCoord
-	dest.Quantum = nextQ
-	return QuantumAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
-}
-
-// BranchHubbleVolume branches into Hubble volume nextH ("H2"). See HubbleAxis
-// for why another Hubble volume is a dedicated move rather than travel.
-func BranchHubbleVolume(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, nextH string) error {
-	dest := fromCoord
-	dest.HubbleVolume = nextH
-	return HubbleAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
-}
-
-// BranchUniverse branches into bubble universe nextU ("U2").
-func BranchUniverse(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, nextU string) error {
-	dest := fromCoord
-	dest.Universe = nextU
-	return UniverseAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
-}
-
-// BranchMathematics branches into mathematical structure nextM ("M2").
-func BranchMathematics(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, nextM string) error {
-	dest := fromCoord
-	dest.Mathematics = nextM
-	return MathematicsAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
-}
-
-// BranchConsensus branches into consensus divergence nextLevel.
-func BranchConsensus(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID string, nextLevel int) error {
-	dest := fromCoord
-	dest.Consensus = nextLevel
-	return ConsensusAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
-}
-
-// BranchSimulation branches into simulation depth nextDepth.
-func BranchSimulation(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID string, nextDepth int) error {
-	dest := fromCoord
-	dest.Simulation = nextDepth
-	return SimulationAxis.Branch(u, fromID, fromCoord, fromName, destID, dest)
-}
+// BranchObserver and BranchTime create the place destID one move along the
+// observer or time axis from fromID (see AxisSpec.Branch), given the new value.
+// The level axes are branched through their AxisSpec directly (see
+// commands.moveAlongLevel).
 
 // BranchObserver branches into the perspective of observer.
 func BranchObserver(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID, observer string) error {

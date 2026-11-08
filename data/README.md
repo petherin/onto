@@ -7,7 +7,7 @@ git — see `.gitignore`.
 
 A fresh checkout has no `locations.json` here yet. That's expected: the app
 falls back to a small, hand-authored starter universe (see
-`internal/interface/cli/default_universe.go`) whenever this file is missing,
+`buildDefaultUniverse` in `internal/bootstrap/bootstrap.go`) whenever this file is missing,
 so you always get a sane starting point without any previously-generated
 exploration data (and its accumulated bugs/bloat) baked in.
 

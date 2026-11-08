@@ -172,39 +172,9 @@ func canonicalIDWithToken(currentID string, a *AxisSpec, token string) string {
 	return buildLocationID(base, ax)
 }
 
-// The CanonicalIDWith* functions are the single choke point every
-// branch-generating command uses to name its destination: each overrides one
-// axis of currentID and reassembles it canonically.
-
-// CanonicalIDWithSimulation overrides the simulation axis of currentID.
-func CanonicalIDWithSimulation(currentID string, level int) string {
-	return canonicalIDWithLevel(currentID, SimulationAxis, level)
-}
-
-// CanonicalIDWithMathematics overrides the mathematics axis of currentID.
-func CanonicalIDWithMathematics(currentID string, level int) string {
-	return canonicalIDWithLevel(currentID, MathematicsAxis, level)
-}
-
-// CanonicalIDWithUniverse overrides the universe axis of currentID.
-func CanonicalIDWithUniverse(currentID string, level int) string {
-	return canonicalIDWithLevel(currentID, UniverseAxis, level)
-}
-
-// CanonicalIDWithQuantum overrides the quantum axis of currentID.
-func CanonicalIDWithQuantum(currentID string, level int) string {
-	return canonicalIDWithLevel(currentID, QuantumAxis, level)
-}
-
-// CanonicalIDWithHubbleVolume overrides the Hubble-volume axis of currentID.
-func CanonicalIDWithHubbleVolume(currentID string, level int) string {
-	return canonicalIDWithLevel(currentID, HubbleAxis, level)
-}
-
-// CanonicalIDWithConsensus overrides the consensus axis of currentID.
-func CanonicalIDWithConsensus(currentID string, level int) string {
-	return canonicalIDWithLevel(currentID, ConsensusAxis, level)
-}
+// CanonicalIDWithTime and CanonicalIDWithObserver name the destination of a
+// time or observer move: each overrides that axis of currentID and reassembles
+// it canonically. Level axes use AxisSpec.NextLevelID.
 
 // CanonicalIDWithTime overrides the time axis of currentID.
 func CanonicalIDWithTime(currentID, token string) string {

@@ -13,8 +13,8 @@ import (
 // Reaching the objective and returning home wins: the target-reached and win
 // banners appear at the right moments and the snapshot reflects the win.
 func TestWin_ReachTargetThenReturnHome(t *testing.T) {
-	target := DefaultTarget(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(target))
+	target := DefaultQuestChain(universe.DefaultCoordinateVO())[0]
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTargets(target))
 
 	assert.False(t, app.Snapshot().ReachedTarget)
 
@@ -35,8 +35,8 @@ func TestWin_ReachTargetThenReturnHome(t *testing.T) {
 // (straight out to Q2 and straight back) matches par and earns three stars, and
 // the win banner carries the rating line.
 func TestWin_StarRatingOptimalRun(t *testing.T) {
-	target := DefaultTarget(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(target))
+	target := DefaultQuestChain(universe.DefaultCoordinateVO())[0]
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTargets(target))
 
 	// Par is known and shown before any win.
 	assert.Equal(t, 80.0, app.Snapshot().Par)
@@ -58,8 +58,8 @@ func TestWin_StarRatingOptimalRun(t *testing.T) {
 // energy lets the detour complete so the rating, not the energy gate, is what is
 // exercised.
 func TestWin_StarRatingDetourEarnsFewerStars(t *testing.T) {
-	target := DefaultTarget(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithEnergy(10000, 0), WithTarget(target))
+	target := DefaultQuestChain(universe.DefaultCoordinateVO())[0]
+	app := newGameApp(t, WithEnergy(10000, 0), WithTargets(target))
 
 	app.Execute("shift")
 	app.Execute("shift") // at target Q2 (cost 40)
@@ -77,8 +77,8 @@ func TestWin_StarRatingDetourEarnsFewerStars(t *testing.T) {
 
 // The win banner must fire only once, on the transition into the won state.
 func TestWin_BannerFiresOnlyOnce(t *testing.T) {
-	target := DefaultTarget(universe.DefaultCoordinateVO())
-	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(target))
+	target := DefaultQuestChain(universe.DefaultCoordinateVO())[0]
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTargets(target))
 
 	app.Execute("shift")
 	app.Execute("shift")
@@ -99,7 +99,7 @@ func TestObjectivePar_IncludesPhysicalTravel(t *testing.T) {
 	station := base
 	station.Location = "Station"
 
-	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(station))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTargets(station))
 
 	assert.Equal(t, 2.0, app.Snapshot().Par)
 }
@@ -113,7 +113,7 @@ func TestObjectivePar_PhysicalAndRealityLegsSum(t *testing.T) {
 	target.Location = "Station"
 	target.Quantum = "Q1"
 
-	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTarget(target))
+	app := newGameApp(t, WithEnergy(DefaultEnergyMax, DefaultRegenPerMove), WithTargets(target))
 
 	assert.Equal(t, 2*(universe.QuantumShiftCost+1), app.Snapshot().Par)
 }

@@ -13,48 +13,48 @@ func TestCanonicalIDs_OrderIndependent(t *testing.T) {
 	}{
 		{
 			name: "shift then drift vs drift then shift",
-			a:    CanonicalIDWithConsensus(CanonicalIDWithQuantum("home", 1), 1),
-			b:    CanonicalIDWithQuantum(CanonicalIDWithConsensus("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", QuantumAxis, 1), ConsensusAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", ConsensusAxis, 1), QuantumAxis, 1),
 		},
 		{
 			name: "hubble then shift vs shift then hubble",
-			a:    CanonicalIDWithQuantum(CanonicalIDWithHubbleVolume("home", 1), 1),
-			b:    CanonicalIDWithHubbleVolume(CanonicalIDWithQuantum("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", HubbleAxis, 1), QuantumAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", QuantumAxis, 1), HubbleAxis, 1),
 		},
 		{
 			name: "drift then hubble vs hubble then drift",
-			a:    CanonicalIDWithHubbleVolume(CanonicalIDWithConsensus("home", 1), 1),
-			b:    CanonicalIDWithConsensus(CanonicalIDWithHubbleVolume("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", ConsensusAxis, 1), HubbleAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", HubbleAxis, 1), ConsensusAxis, 1),
 		},
 		{
 			name: "universe then shift vs shift then universe",
-			a:    CanonicalIDWithQuantum(CanonicalIDWithUniverse("home", 1), 1),
-			b:    CanonicalIDWithUniverse(CanonicalIDWithQuantum("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", UniverseAxis, 1), QuantumAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", QuantumAxis, 1), UniverseAxis, 1),
 		},
 		{
 			name: "universe then hubble vs hubble then universe",
-			a:    CanonicalIDWithHubbleVolume(CanonicalIDWithUniverse("home", 1), 1),
-			b:    CanonicalIDWithUniverse(CanonicalIDWithHubbleVolume("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", UniverseAxis, 1), HubbleAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", HubbleAxis, 1), UniverseAxis, 1),
 		},
 		{
 			name: "mathematical then universe vs universe then mathematical",
-			a:    CanonicalIDWithUniverse(CanonicalIDWithMathematics("home", 1), 1),
-			b:    CanonicalIDWithMathematics(CanonicalIDWithUniverse("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", MathematicsAxis, 1), UniverseAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", UniverseAxis, 1), MathematicsAxis, 1),
 		},
 		{
 			name: "mathematical then shift vs shift then mathematical",
-			a:    CanonicalIDWithQuantum(CanonicalIDWithMathematics("home", 1), 1),
-			b:    CanonicalIDWithMathematics(CanonicalIDWithQuantum("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", MathematicsAxis, 1), QuantumAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", QuantumAxis, 1), MathematicsAxis, 1),
 		},
 		{
 			name: "simulate then drift vs drift then simulate",
-			a:    CanonicalIDWithConsensus(CanonicalIDWithSimulation("home", 1), 1),
-			b:    CanonicalIDWithSimulation(CanonicalIDWithConsensus("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", SimulationAxis, 1), ConsensusAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", ConsensusAxis, 1), SimulationAxis, 1),
 		},
 		{
 			name: "simulate then shift vs shift then simulate",
-			a:    CanonicalIDWithQuantum(CanonicalIDWithSimulation("home", 1), 1),
-			b:    CanonicalIDWithSimulation(CanonicalIDWithQuantum("home", 1), 1),
+			a:    canonicalIDWithLevel(canonicalIDWithLevel("home", SimulationAxis, 1), QuantumAxis, 1),
+			b:    canonicalIDWithLevel(canonicalIDWithLevel("home", QuantumAxis, 1), SimulationAxis, 1),
 		},
 	}
 	for _, tc := range cases {
@@ -67,32 +67,32 @@ func TestCanonicalIDs_OrderIndependent(t *testing.T) {
 }
 
 func TestCanonicalID_RepeatedAxisDoesNotDuplicateSuffix(t *testing.T) {
-	id := CanonicalIDWithQuantum("home", 1)
-	id = CanonicalIDWithQuantum(id, 2)
+	id := canonicalIDWithLevel("home", QuantumAxis, 1)
+	id = canonicalIDWithLevel(id, QuantumAxis, 2)
 	if id != "home-q2" {
 		t.Fatalf("expected home-q2, got %q", id)
 	}
 }
 
 func TestCanonicalIDWithUniverse_RepeatedAxisDoesNotDuplicateSuffix(t *testing.T) {
-	id := CanonicalIDWithUniverse("home", 1)
-	id = CanonicalIDWithUniverse(id, 2)
+	id := canonicalIDWithLevel("home", UniverseAxis, 1)
+	id = canonicalIDWithLevel(id, UniverseAxis, 2)
 	if id != "home-u2" {
 		t.Fatalf("expected home-u2, got %q", id)
 	}
 }
 
 func TestCanonicalIDWithMathematics_RepeatedAxisDoesNotDuplicateSuffix(t *testing.T) {
-	id := CanonicalIDWithMathematics("home", 1)
-	id = CanonicalIDWithMathematics(id, 2)
+	id := canonicalIDWithLevel("home", MathematicsAxis, 1)
+	id = canonicalIDWithLevel(id, MathematicsAxis, 2)
 	if id != "home-m2" {
 		t.Fatalf("expected home-m2, got %q", id)
 	}
 }
 
 func TestCanonicalIDWithSimulation_RepeatedAxisDoesNotDuplicateSuffix(t *testing.T) {
-	id := CanonicalIDWithSimulation("home", 1)
-	id = CanonicalIDWithSimulation(id, 2)
+	id := canonicalIDWithLevel("home", SimulationAxis, 1)
+	id = canonicalIDWithLevel(id, SimulationAxis, 2)
 	if id != "home-s2" {
 		t.Fatalf("expected home-s2, got %q", id)
 	}
@@ -125,7 +125,7 @@ func TestParseLocationID_NearbyIDPreservedAsOpaqueBase(t *testing.T) {
 	}
 
 	// Further branching off a nearby location still canonicalizes correctly.
-	branched := CanonicalIDWithQuantum("home-1", 1)
+	branched := canonicalIDWithLevel("home-1", QuantumAxis, 1)
 	if branched != "home-1-q1" {
 		t.Fatalf("expected home-1-q1, got %q", branched)
 	}
