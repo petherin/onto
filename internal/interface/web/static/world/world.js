@@ -559,7 +559,10 @@ function software(c) {
 function renderer() {
   if (gl3d === undefined) {
     gl3d = wanted === "canvas" ? null : glOn(createRenderer);
-    if (gl3d && (wanted === "three" || (wanted !== "gl" && !software(gl3d.canvas)))) loadThree();
+    const soft = gl3d && software(gl3d.canvas);
+    if (gl3d && (wanted === "three" || (wanted !== "gl" && !soft))) loadThree();
+    // three.js asked for without a GPU: start at the lightest it draws.
+    if (soft && wanted === "three") quality = QUALITY.length - 1;
   }
   if (gl3d && (gl3d.canvas.width !== canvas.width || gl3d.canvas.height !== canvas.height)) {
     gl3d.canvas.width = canvas.width;
