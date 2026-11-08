@@ -289,7 +289,26 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   await page.mouse.down();
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 3, { steps: 6 });
   await page.mouse.up();
-  await expect.poll(() => view.evaluate((v, b) => Math.abs(v.walkState().player.yaw - b.yaw), before)).toBeGreaterThan(0.2);
+  // A mouse turns the way it moves: dragging right turns right.
+  await expect.poll(() => view.evaluate((v, b) => v.walkState().player.yaw - b.yaw, before)).toBeGreaterThan(0.2);
+
+  // A finger pushes the scene the other way: drag left and the view turns
+  // right; drag down and it tilts up.
+  const cdp = await page.context().newCDPSession(page);
+  const touchDrag = async (fx, fy, tx, ty) => {
+    const at = (x, y) => [{ x: box.x + x, y: box.y + y, id: 1 }];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(fx, fy) });
+    for (let i = 1; i <= 6; i++) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(fx + ((tx - fx) * i) / 6, fy + ((ty - fy) * i) / 6) });
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const beforeTouch = await view.evaluate((v) => v.walkState().player);
+  const cx = box.width / 2, cy = box.height / 3;
+  await touchDrag(cx, cy, cx - 80, cy);
+  await expect.poll(() => view.evaluate((v, b) => v.walkState().player.yaw - b.yaw, beforeTouch)).toBeGreaterThan(0.2);
+  await touchDrag(cx, cy, cx, cy + 60);
+  await expect.poll(() => view.evaluate((v, b) => v.walkState().player.pitch - b.pitch, beforeTouch)).toBeGreaterThan(0.1);
 
   // Walking through the gate to the station takes you there, in this reality.
   const gate = await view.evaluate((v) => v.walkState().portals.find((p) => p.kind === "door" && p.title.includes("Station")).command);

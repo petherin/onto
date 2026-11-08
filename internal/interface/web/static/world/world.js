@@ -894,10 +894,12 @@ window.addEventListener("keyup", (e) => keys.delete(e.code));
 window.addEventListener("blur", () => { keys.clear(); pad.clear(); });
 
 // Drag to look; a click (a press that barely moved) picks what is under it.
+// A mouse turns the way it moves. A finger pushes the scene instead: drag
+// left and the view swings right, drag down and it tilts up.
 let drag = null;
 if (canvas) {
   canvas.addEventListener("pointerdown", (e) => {
-    drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId };
+    drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId, sign: e.pointerType === "touch" ? -1 : 1 };
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
@@ -905,8 +907,8 @@ if (canvas) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     drag.moved += Math.abs(dx) + Math.abs(dy);
     drag.x = e.clientX; drag.y = e.clientY;
-    player.yaw += dx * 0.006;
-    player.pitch = Math.max(-1.2, Math.min(1.25, player.pitch - dy * 0.005));
+    player.yaw += drag.sign * dx * 0.006;
+    player.pitch = Math.max(-1.2, Math.min(1.25, player.pitch - drag.sign * dy * 0.005));
   });
   canvas.addEventListener("pointerup", (e) => {
     const was = drag;
