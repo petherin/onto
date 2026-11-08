@@ -264,6 +264,17 @@ test("the three.js camera puts every point where the canvas renderer does", () =
   }
 });
 
+test("every real surface has its detail and surface maps", async () => {
+  const { TEXTURES } = await import("./static/world/gl-three.js");
+  const { statSync } = await import("node:fs");
+  assert.ok(TEXTURES.length >= 6);
+  for (const name of TEXTURES) for (const kind of ["detail", "surface"]) {
+    const f = new URL(`./static/world/textures/${name}.${kind}.jpg`, import.meta.url);
+    const size = statSync(f).size;
+    assert.ok(size > 10_000 && size < 400_000, `${name}.${kind}.jpg is ${size} bytes`);
+  }
+});
+
 test("mirror turns the game's triangles into three.js's, still facing the way their normals point", () => {
   const F = 18;
   const polys = [

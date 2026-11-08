@@ -86,7 +86,9 @@ celebrated. It is drawn
 with [three.js](https://threejs.org) (`world/gl-three.js`): physically based
 materials, the sky lighting the place, soft shadows from the sun, an HDR
 picture with bloom round the sun, lit windows and the rifts, and soft shadows
-in corners. Until three.js has loaded (it comes in the background), or if it
+in corners. Brick, stone, slate, grass, paving and wood are photo-scanned
+surfaces (CC0, from Poly Haven; `make textures` re-bakes them) with real relief,
+still coloured by each reality's palette. Until three.js has loaded (it comes in the background), or if it
 fails, plain WebGL2 draws the same world (`world/gl.js`: sunlight and
 shadows, fog, a sky with its moons), and a plain canvas where WebGL2 is
 missing. A device that draws WebGL in software, without a GPU, keeps plain

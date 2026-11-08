@@ -91,6 +91,7 @@ function sharedUniforms() {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uClipOn: { value: 0 }, uClipY: { value: 0 },
     uReflect: { value: null }, uHasReflect: { value: 0 }, uViewport: { value: new THREE.Vector2(1, 1) },
+    uDetail: { value: null }, uSurface: { value: null }, uTexOn: { value: 0 },
   };
 }
 
@@ -119,6 +120,25 @@ varying vec3 vWorldG; varying vec3 vWNrm; varying float vAlpha; varying vec3 vBa
 uniform float uTime; uniform float uNight; uniform float uWireFar; uniform float uFlatFar;
 uniform vec3 uSkyTop; uniform vec3 uSkyBottom; uniform vec3 uSunDir;
 uniform float uClipOn; uniform float uClipY; uniform sampler2D uReflect; uniform float uHasReflect; uniform vec2 uViewport;
+uniform sampler2DArray uDetail; uniform sampler2DArray uSurface; uniform float uTexOn;
+// The real surfaces (TEXTURES): which layer each material uses (-1: none),
+// and how many metres each texture spans: about twice the scans' real size,
+// to suit the world's chunky proportions (its doors and windows are large,
+// and gl.js's bricks half a metre long), so the detail still reads from
+// across the plaza.
+int oLayer(int mat) {
+  if (mat == 1) return 0; if (mat == 2) return 1; if (mat == 3) return 2;
+  if (mat == 4) return 3; if (mat == 5) return 4; if (mat == 9) return 5;
+  return -1;
+}
+float oSpan(int layer) {
+  if (layer == 0) return 2.2; if (layer == 1) return 4.0; if (layer == 2) return 4.5;
+  if (layer == 3) return 3.0; if (layer == 4) return 4.5; return 3.0;
+}
+// Set by the surface, used for the normal: the texture's relief and the
+// surface's frame.
+vec2 oBump = vec2(0.0); vec3 oT = vec3(1.0, 0.0, 0.0); vec3 oB = vec3(0.0, 0.0, 1.0); vec3 oNf = vec3(0.0, 1.0, 0.0);
+bool oTextured = false;
 float oHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float oNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -158,7 +178,33 @@ const FRAG_SURFACE = `
   float oGlow = 0.0, oRough = 0.85, oMetal = 0.0, oSheen = 0.12;
   vec3 base = diffuseColor.rgb;
   bool oFlat = uFlatFar > 0.0 && oDist > uFlatFar;
+  int layer = oLayer(oMat);
+  // Where on a real surface, laid along the wall, roof or ground; worked
+  // out (with its rate of change across the screen) for every pixel, since
+  // inside the branches below that rate is undefined and the GPU would pick
+  // the blurriest mipmap.
+  oNf = oN * (gl_FrontFacing ? 1.0 : -1.0);
+  oT = abs(oNf.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), oNf));
+  oB = cross(oNf, oT);
+  vec2 tuv = vec2(dot(vWorldG, oT), dot(vWorldG, oB));
+  vec2 tdx = dFdx(tuv), tdy = dFdy(tuv);
   if (oFlat) { base = vec3(0.216); detail = 0.0; }
+  else if (uTexOn > 0.5 && layer >= 0) {
+    // A real surface: the photo's detail round the reality's own colour,
+    // its relief and roughness.
+    oTextured = true;
+    float span = oSpan(layer);
+    vec3 at = vec3(tuv / span, float(layer));
+    vec3 d = textureGrad(uDetail, at, tdx / span, tdy / span).rgb;
+    vec4 sf = textureGrad(uSurface, at, tdx / span, tdy / span);
+    base *= pow(max(vec3(0.0), 1.0 + (d * 2.0 - 1.0) * 1.3), vec3(2.2));
+    // Broad patches, so wide lawns and pavements don't repeat.
+    if (layer == 3 || layer == 4) base *= 0.82 + 0.36 * oNoise(puv * 0.13);
+    if (layer == 3) base = mix(base, base * vec3(1.3, 1.17, 0.48), oNoise(puv * 0.05) * 0.3);
+    oRough = sf.b;
+    oBump = (sf.rg * 2.0 - 1.0) * (0.35 + 0.65 * detail);
+    if (layer == 2) oSheen = 0.3;
+  }
   else if (oMat == 1) {
     float row = floor(puv.y / 0.25);
     float u = puv.x / 0.5 + 0.5 * mod(row, 2.0);
@@ -212,6 +258,16 @@ const FRAG_SURFACE = `
     oRough = 0.35; oMetal = 0.85; oSheen = 1.0;
   }
   diffuseColor.rgb = base;
+`;
+
+// The texture's relief bends the normal (in the surface's frame; the image's
+// rows run down, so the map's y points along -oB).
+const FRAG_NORMAL = `
+  if (oTextured) {
+    vec3 nm = vec3(oBump, sqrt(max(0.0, 1.0 - dot(oBump, oBump))));
+    vec3 bent = normalize(oT * nm.x - oB * nm.y + oNf * nm.z);
+    normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);
+  }
 `;
 
 // The water: ripples that move, what stands over it mirrored in them (or
@@ -276,6 +332,7 @@ function worldMaterial(U, transparent) {
       .replace("#include <common>", "#include <common>\n" + FRAG_PARS)
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + FRAG_START)
       .replace("#include <color_fragment>", "#include <color_fragment>\n" + FRAG_SURFACE)
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + FRAG_NORMAL)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = oRough;")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = oMetal;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * oGlow * 1.6;")
@@ -395,6 +452,47 @@ function setSky(m, w, opts) {
   u.uCloudWarm.value.fromArray(L.dusk > 0.2 ? [1.0, 0.62, 0.45] : colour(w.sky.bottom).slice(0, 3));
 }
 
+// ── Textures ─────────────────────────────────────────────────────────────────
+
+// TEXTURES are the real surfaces (scripts/textures.py bakes them from Poly
+// Haven's CC0 scans), in the shader's layer order: each a detail map (the
+// colour round its mean) and a surface map (normal x, y; roughness).
+export const TEXTURES = ["brick", "stone", "roof", "grass", "paving", "wood"];
+const TEX_SIZE = 512;
+
+// loadTextures fetches them all into two texture arrays, or rejects.
+async function loadTextures(renderer) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = TEX_SIZE;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const layer = TEX_SIZE * TEX_SIZE * 4;
+  const arrays = { detail: new Uint8Array(layer * TEXTURES.length), surface: new Uint8Array(layer * TEXTURES.length) };
+  await Promise.all(TEXTURES.flatMap((name, i) => ["detail", "surface"].map(async (kind) => {
+    const res = await fetch(new URL(`./textures/${name}.${kind}.jpg`, import.meta.url));
+    if (!res.ok) throw new Error(`texture ${name}.${kind}: ${res.status}`);
+    const bitmap = await createImageBitmap(await res.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    // One canvas, so draw and read in turn.
+    await (loadTextures.queue = (loadTextures.queue || Promise.resolve()).then(() => {
+      ctx.clearRect(0, 0, TEX_SIZE, TEX_SIZE);
+      ctx.drawImage(bitmap, 0, 0, TEX_SIZE, TEX_SIZE);
+      arrays[kind].set(ctx.getImageData(0, 0, TEX_SIZE, TEX_SIZE).data, i * layer);
+      bitmap.close();
+    }));
+  })));
+  const make = (data) => {
+    const t = new THREE.DataArrayTexture(data, TEX_SIZE, TEX_SIZE, TEXTURES.length);
+    t.format = THREE.RGBAFormat;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = true;
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.needsUpdate = true;
+    return t;
+  };
+  return { detail: make(arrays.detail), surface: make(arrays.surface) };
+}
+
 // ── The renderer ─────────────────────────────────────────────────────────────
 
 // Tone mapping: the picture is lit in HDR (the sun, lit windows and the rifts
@@ -457,6 +555,15 @@ export function createRenderer(canvas) {
   const camera = new THREE.PerspectiveCamera(60, 1, NEAR, FAR);
   const U = sharedUniforms();
   const solidMat = worldMaterial(U, false), clearMat = worldMaterial(U, true);
+  // The real surfaces arrive in the background; until then (or if they
+  // can't load) the patterns of gl.js stand in.
+  let textures = null;
+  loadTextures(renderer).then((t) => {
+    textures = t;
+    U.uDetail.value = t.detail;
+    U.uSurface.value = t.surface;
+    U.uTexOn.value = 1;
+  }).catch((err) => console.warn("The 3D view's textures didn't load; using patterns.", err));
   // The shadows: only standing things cast them (a copy of those that
   // writes nothing to the picture; the shadow map draws it with its own).
   const castMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -704,6 +811,7 @@ export function createRenderer(canvas) {
     },
     dispose() {
       for (const g of Object.values(geoms)) if (g) g.dispose();
+      if (textures) { textures.detail.dispose(); textures.surface.dispose(); }
       if (envRT) envRT.dispose();
       pmrem.dispose();
       composer.dispose();
