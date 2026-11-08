@@ -1,0 +1,216 @@
+/* Onto Reality Map — the map view (map/). Everything here styles the #map-view
+   block in index.html; the shared page is in ../style.css. */
+
+/* The map fills the stage. */
+.map-view { position: absolute; inset: 0; }
+
+#map { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#map.orbiting { cursor: grabbing; }
+#map.panning { cursor: move; }
+
+/* Map search: a find-a-place box floating at the top centre of the stage. */
+.map-search-wrap {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(320px, 40%);
+}
+.map-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  color: var(--ink);
+  font: 12px ui-monospace, monospace;
+  outline: none;
+}
+.map-search:focus { border-color: var(--accent); }
+
+.hint b { color: var(--ink); font-weight: 600; }
+.hint {
+  position: absolute;
+  left: 16px;
+  bottom: 12px;
+  /* Cap the width and allow wrapping so the hint never runs off the stage (and
+     behind the legend) on a narrow map; half the stage keeps it clear of the
+     bottom-right legend. */
+  max-width: min(78ch, 55%);
+  line-height: 1.6;
+  font-size: 12px;
+  color: var(--dim);
+  white-space: normal;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+
+.legend {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 12px;
+  max-width: 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  font-size: 11px;
+  color: var(--dim);
+  pointer-events: none;
+}
+.legend .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+
+.legend-transitions,
+.legend-shells {
+  right: 16px;
+  top: 16px;
+  bottom: auto;
+  max-width: 240px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+}
+/* The reality-shell key stacks directly beneath the transitions key, which has a
+   fixed set of rows, so a static offset keeps the two clear of each other. */
+.legend-shells { top: 210px; }
+.legend-title { text-transform: uppercase; letter-spacing: 1px; font-size: 10px; opacity: 0.75; }
+.legend .line { width: 16px; height: 3px; border-radius: 2px; flex: 0 0 auto; }
+/* A hollow ring marks a reality-shell row, echoing the faint circles drawn on the
+   map, so a shell reads differently from a solid edge (.line) or node (.dot). */
+.legend .ring { width: 11px; height: 11px; border-radius: 50%; border: 2px solid; background: transparent; flex: 0 0 auto; }
+/* The traversal command for each transition, so every legend row consistently
+   shows how that reality shift is made (e.g. quantum · shift). */
+.legend-cmd { font-family: ui-monospace, monospace; opacity: 0.7; margin-left: 4px; }
+
+.time-input, .observer-input {
+  flex: 2;
+  min-width: 0;
+  padding: 5px 6px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color-scheme: var(--scheme);
+}
+.time-input:focus, .observer-input:focus { outline: none; border-color: var(--accent); }
+#time-go { flex: 0 0 auto; color: var(--warm); border-color: rgba(255, 206, 106, 0.4); }
+#observe-go { flex: 0 0 auto; color: var(--accent); border-color: rgba(110, 168, 255, 0.4); }
+
+/* Node inspector: a floating panel over the top-left of the map. It describes
+   where you are (the current node) by default, and switches to the hovered
+   node's details while the pointer is over one. Non-interactive — travel and
+   transitions happen on the map itself. */
+.inspector {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  max-width: 340px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.inspector:empty { display: none; }
+.insp-title { font-weight: 700; color: var(--ink); font-size: 13px; }
+.insp-desc { color: var(--dim); margin-top: 4px; }
+.insp-addr { color: var(--accent); margin-top: 4px; overflow-wrap: anywhere; font-size: 11px; }
+.insp-foot { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.insp-status { color: var(--dim); }
+.insp-status.here { color: var(--good); font-weight: 600; }
+.insp-status.go { color: var(--accent); font-weight: 600; }
+.insp-status.blocked { color: var(--hot); }
+.insp-status.dim { opacity: 0.7; }
+
+.moves-btn.off { color: var(--dim); }
+
+.moves-btn:not(.off) { color: var(--accent); border-color: rgba(110, 168, 255, 0.45); }
+
+/* Ghost-move popover: opened by double-clicking the observe or time ghost
+   beside your node, it takes the one value those moves need. app.js pins it to
+   the ghost's screen position every frame. */
+.move-pop {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, 14px);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.move-pop-form { display: flex; gap: 6px; align-items: center; }
+.move-pop-form.hidden { display: none; }
+.move-pop .observer-input, .move-pop .time-input { width: 200px; flex: 0 0 auto; }
+
+/* Legend swatch for a ghost (not-yet-created) reality: a dashed hollow dot. */
+.legend .ghost-dot { background: transparent; border: 1.5px dashed var(--dim); width: 8px; height: 8px; }
+
+/* The touch hint replaces the keyboard one on a touch-only device. */
+
+.hint-touch { display: none; }
+
+/* Touch-only devices: the touch hint replaces the keyboard one. */
+@media (hover: none) and (pointer: coarse) {
+  .hint-touch { display: block; }
+  #hint { display: none; }
+}
+
+/* Phone width: the map keys fold away (the ? help explains every colour), and
+   the floating panels shrink so the map keeps most of the screen. */
+@media (max-width: 700px) {
+  .legend-transitions, .legend-shells { display: none; }
+  .legend { right: 8px; bottom: 8px; max-width: 60%; font-size: 10px; padding: 6px 8px; }
+  .hint { left: 8px; bottom: 8px; max-width: 38%; font-size: 10px; }
+  /* The touch hint and colour key are a first-look aid on a small screen: they
+     fade out once you start using the map (app.js sets body.map-touched). The
+     colour key stays available in the ? help. */
+  .legend, .hint { transition: opacity 0.4s; }
+  body.map-touched .legend, body.map-touched .hint { opacity: 0; pointer-events: none; }
+  .inspector { left: 8px; top: 8px; max-width: calc(64% - 16px); padding: 8px 10px; font-size: 11px; }
+  .insp-addr { display: none; }
+  .map-search-wrap { top: 8px; left: auto; right: 8px; transform: none; width: 36%; }
+  .move-pop .observer-input, .move-pop .time-input { width: 150px; }
+}
+
+/* ── As a minimap ────────────────────────────────────────────────────────────
+   While another view is active it can ask for the map as a small inset in the
+   bottom-right corner (map.js minimap). The map's own overlays hide, and a
+   transparent button over the inset opens the full map. */
+.minimap-open { display: none; }
+.map-view.minimap { inset: auto 14px 14px auto; width: 280px; height: 190px; z-index: 5; }
+.map-view.minimap #map {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+.map-view.minimap .minimap-open {
+  display: block; position: absolute; inset: 0; z-index: 6;
+  border: 0; border-radius: 12px; background: transparent; cursor: zoom-in;
+  color: transparent; font-size: 11px;
+}
+.map-view.minimap .minimap-open:hover { color: var(--ink); background: rgba(0, 0, 0, 0.18); }
+.map-view.minimap .inspector,
+.map-view.minimap .legend,
+.map-view.minimap .map-search-wrap,
+.map-view.minimap .hint,
+.map-view.minimap .move-pop { display: none !important; }
+/* No room for an inset beside a phone-width view: the header's view button
+   switches views. The canvas keeps a size (hidden, not removed) so the camera
+   maths never divides by zero. */
+@media (max-width: 700px) {
+  .map-view.minimap { width: 150px; height: 110px; visibility: hidden; }
+}

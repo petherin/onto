@@ -1,17 +1,18 @@
 // Onto Reality Map — selection and the controls: mouse, touch, wheel and pinch
 // zoom, the keyboard, and search.
 
-import { escapeHtml, orbitCamera, panCamera, searchNodes, zoomCamera } from "./logic.js";
+import { escapeHtml, orbitCamera, panCamera, searchNodes, zoomCamera } from "../logic.js";
 import { S } from "./state.js";
 import { canvas } from "./dom.js";
 import { nodes } from "./graph.js";
-import { state, travelToSelected } from "./api.js";
+import { state } from "../api.js";
+import { travelToSelected } from "./journey.js";
 import { cam, frameToNode, keysDown, locateCurrent, setCam, setFitView, stopAutoCamera, wheelZoom } from "./camera.js";
 import { activateGhost, closeMovePop, ghostAt, movePop, toggleGhosts } from "./ghosts.js";
-import { playSound, unlockAudio } from "./audio.js";
+import { playSound, unlockAudio } from "../audio.js";
 import { YOU_MARKER_HIT_R, youMarker } from "./render.js";
-import { renderInspector, toggleConsole, updatePreview } from "./ui.js";
-import { toggleSceneMode } from "./scene.js";
+import { renderInspector, updatePreview } from "./inspector.js";
+import { isActive } from "../views.js";
 
 // ── Selection ────────────────────────────────────────────────────────────────
 
@@ -274,7 +275,7 @@ function helpOpen() {
 }
 window.addEventListener("keydown", (e) => {
   if (typingIn(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (helpOpen() || (state && state.awaitingHomeConfirm)) return;
+  if (!isActive("map") || helpOpen() || (state && state.awaitingHomeConfirm)) return;
   if (FLIGHT_KEYS.has(e.code)) {
     keysDown.add(e.code);
     if (!e.code.startsWith("Shift")) e.preventDefault();
@@ -292,8 +293,6 @@ window.addEventListener("keydown", (e) => {
       else if (S.selectedId) { e.preventDefault(); selectNode(null); }
       break;
     case "KeyM": e.preventDefault(); toggleGhosts(); break;
-    case "KeyV": e.preventDefault(); toggleSceneMode(); break;
-    case "KeyL": e.preventDefault(); toggleConsole(); break;
     case "Slash": e.preventDefault(); if (searchInput) { searchInput.focus(); searchInput.select(); } break;
     case "Period": e.preventDefault(); setFitView(); break;
   }

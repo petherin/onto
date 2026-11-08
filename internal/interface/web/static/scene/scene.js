@@ -2,21 +2,21 @@
 // graph. The card shows where you are (name, address, description) and how
 // this reality has changed it (the server's scene notes); doors are the
 // physical ways on; rifts are the reality moves, each with a peek at what it
-// would find, and the way back down every axis you have left. The map shrinks
-// to a minimap in the corner.
+// would find, and the way back down every axis you have left. If a map view
+// is present it sits in the corner as a minimap.
 //
-// The scene view is a hidden prototype: everyone gets the map, and nothing on
-// the page offers the scene. Opening the site with ?scene unlocks it in that
-// browser (remembered), showing the "scene" / "map" button and the V key;
-// ?scene=0 locks it again. The parameter is removed from the address bar once
-// read, so a shared link never passes the switch on.
+// The scene view is a hidden prototype (secret: see views.js): everyone gets
+// the map, and the scene is only offered in a browser that has opened the
+// site with ?scene (?scene=0 hides it again).
+//
+// It reads only the state the core sends it ("state" event); its markup is
+// the #scene block in index.html and its styles are scene.css.
 
-import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "./logic.js";
-import { runMove } from "./api.js";
-import { edges, graphNodes } from "./graph.js";
-import { setFitView } from "./camera.js";
+import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
+import { runMove } from "../api.js";
+import { findView, on, registerView } from "../views.js";
 
-const stageEl = document.getElementById("stage");
+const rootEl = document.getElementById("scene");
 const cardEl = document.getElementById("scene-card");
 const whereEl = document.getElementById("scene-where");
 const titleEl = document.getElementById("scene-title");
@@ -25,57 +25,6 @@ const notesEl = document.getElementById("scene-notes");
 const doorsEl = document.getElementById("scene-doors");
 const riftsEl = document.getElementById("scene-rifts");
 const peekEl = document.getElementById("scene-peek");
-const viewBtn = document.getElementById("view-mode");
-const minimapBtn = document.getElementById("minimap-open");
-
-// ── Scene / map toggle ───────────────────────────────────────────────────────
-
-// readUnlock applies a ?scene / ?scene=0 in the address (unlocking or locking
-// the scene view, and opening it on unlock), strips it from the address bar,
-// and returns whether the scene view is unlocked in this browser.
-function readUnlock() {
-  const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
-  let unlocked = false;
-  try { unlocked = localStorage.getItem("onto.scene") === "1"; } catch { /* storage blocked */ }
-  const url = new URL(location.href);
-  if (url.searchParams.has("scene")) {
-    unlocked = url.searchParams.get("scene") !== "0";
-    store("onto.scene", unlocked ? "1" : "0");
-    if (unlocked) store("onto.view", "scene");
-    url.searchParams.delete("scene");
-    history.replaceState(null, "", url.pathname + url.search + url.hash);
-  }
-  return unlocked;
-}
-const unlocked = readUnlock();
-
-let sceneMode = false;
-try { sceneMode = unlocked && localStorage.getItem("onto.view") !== "map"; } catch { /* storage blocked */ }
-
-export function isSceneMode() { return sceneMode; }
-
-function applyMode() {
-  stageEl.classList.toggle("scene-mode", sceneMode);
-  if (viewBtn) {
-    viewBtn.hidden = !unlocked;
-    viewBtn.querySelector(".btn-label").textContent = sceneMode ? "map" : "scene";
-    viewBtn.querySelector(".btn-icon").textContent = sceneMode ? "🗺" : "🏞";
-    viewBtn.title = sceneMode ? "Show the full map (V)" : "Show the scene: where you are (V)";
-  }
-}
-
-export function toggleSceneMode() {
-  if (!unlocked) return;
-  sceneMode = !sceneMode;
-  try { localStorage.setItem("onto.view", sceneMode ? "scene" : "map"); } catch { /* storage blocked */ }
-  applyMode();
-  // The canvas has just changed size, so reframe the whole map in it.
-  requestAnimationFrame(() => setFitView());
-}
-
-if (viewBtn) viewBtn.addEventListener("click", toggleSceneMode);
-if (minimapBtn) minimapBtn.addEventListener("click", toggleSceneMode);
-applyMode();
 
 // ── Rendering ────────────────────────────────────────────────────────────────
 
@@ -94,11 +43,12 @@ const chip = (mode, text) => {
   return `<span class="scene-chip" style="border-color:rgba(${st.rgb},0.55);color:rgb(${st.rgb})">${escapeHtml(text)}</span>`;
 };
 
-// renderScene redraws the scene from a new state. Called from apply() on
-// every state change, whichever view is showing, so switching is instant.
-export function renderScene(s) {
+// renderScene redraws the scene from a new state. It runs on every state,
+// whichever view is showing, so switching is instant.
+function renderScene(s) {
   const sess = s && s.session;
   if (!sess || !cardEl) return;
+  const graphNodes = (s.graph && s.graph.Nodes) || [];
   const here = graphNodes.find((n) => n.ID === sess.Location) || {};
   const notes = sess.Scene || [];
 
@@ -115,13 +65,13 @@ export function renderScene(s) {
   cardEl.style.setProperty("--reality-rgb", last ? modeStyle(last.Mode).rgb : "110,168,255");
   cardEl.classList.toggle("in-reality", !!last);
 
-  renderDoors(sess);
+  renderDoors(sess, graphNodes, (s.graph && s.graph.Edges) || []);
   renderRifts(sess);
 }
 
 // renderDoors lists the physical ways on from here: each adjacent place
 // reachable by ordinary travel, with how you get there and what it costs.
-function renderDoors(sess) {
+function renderDoors(sess, graphNodes, edges) {
   const names = new Map(graphNodes.map((n) => [n.ID, n]));
   const doors = edges.filter((e) => e.From === sess.Location && isPhysical(e.Mode) && names.get(e.To)?.Reachable);
   doorsEl.innerHTML = doors.length
@@ -215,7 +165,7 @@ for (const ev of ["mouseover", "focusin"]) {
 // sceneTransition plays a transition's character on the card itself (the
 // same kinds as the map's canvas effects: a quantum flicker, a universe fade,
 // a simulation glitch, …), so the scene feels each crossing too.
-export function sceneTransition(mode) {
+function sceneTransition(mode) {
   if (!cardEl) return;
   const { kind, duration } = effectSpec(mode);
   cardEl.style.setProperty("--fx-ms", Math.min(duration, 1600) + "ms");
@@ -228,3 +178,26 @@ if (cardEl) {
     cardEl.classList.remove(...[...cardEl.classList].filter((c) => c.startsWith("fx-")));
   });
 }
+
+// ── The view ─────────────────────────────────────────────────────────────────
+
+on("state", ({ state: s, mode }) => {
+  renderScene(s);
+  if (mode) sceneTransition(mode);
+});
+
+// The map, if there is one, shows as a minimap while the scene is up.
+const minimap = (show) => {
+  const map = findView("map");
+  if (map && map.minimap) map.minimap(show);
+};
+
+registerView({
+  id: "scene",
+  label: "scene",
+  icon: "🏞",
+  root: rootEl,
+  secret: true,
+  show: () => minimap(true),
+  hide: () => minimap(false),
+});

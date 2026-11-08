@@ -1,7 +1,7 @@
 // Onto Reality Map — the per-transition canvas animations and the screen shake a
 // costly transition sets off.
 
-import { dramaSpec, effectSpec, modeStyle } from "./logic.js";
+import { dramaSpec, effectSpec, modeStyle } from "../logic.js";
 import { canvas, ctx } from "./dom.js";
 import { nodes } from "./graph.js";
 import { fxScale, screenOf } from "./camera.js";

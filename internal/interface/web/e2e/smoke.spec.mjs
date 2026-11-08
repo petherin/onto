@@ -98,17 +98,17 @@ test("the scene view stays hidden until unlocked", async ({ page }) => {
   await expect(page.locator("#axes .badge")).toHaveCount(7);
 
   // Everyone gets the map, with no sign of the scene and no way to it.
-  await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
+  await expect(page.locator("#scene")).toBeHidden();
   await expect(page.locator("#view-mode")).toBeHidden();
   await page.locator("#map").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("KeyV");
-  await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
+  await expect(page.locator("#scene")).toBeHidden();
 
   // ?scene=0 after an unlock locks it again.
   await page.goto("/?scene");
-  await expect(page.locator("#stage")).toHaveClass(/scene-mode/);
+  await expect(page.locator("#scene")).toBeVisible();
   await page.goto("/?scene=0");
-  await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
+  await expect(page.locator("#scene")).toBeHidden();
   await expect(page.locator("#view-mode")).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -120,7 +120,7 @@ test("plays moves from the scene view", async ({ page }) => {
   await expect(page).toHaveURL(/\/$/);
 
   // It opens on the scene: where you are, with no reality notes at home.
-  await expect(page.locator("#stage")).toHaveClass(/scene-mode/);
+  await expect(page.locator("#scene")).toBeVisible();
   await expect(page.locator("#view-mode")).toBeVisible();
   await expect(page.locator("#scene-title")).toHaveText("Home");
   await expect(page.locator("#scene-notes")).toBeHidden();
@@ -147,11 +147,14 @@ test("plays moves from the scene view", async ({ page }) => {
   // V switches to the full map and back, and the choice survives a reload.
   await page.locator("body").click({ position: { x: 5, y: 200 } });
   await page.keyboard.press("KeyV");
-  await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
-  await page.reload();
+  await expect(page.locator("#scene")).toBeHidden();
+  // The moves above left unsaved changes, so leaving asks first; say yes.
+  page.on("dialog", (d) => d.accept());
+  await page.reload({ waitUntil: "load" });
+  await expect(page.locator("#scene-title")).not.toBeEmpty();
   await expect(page.locator("#view-mode")).toBeVisible();
   await page.keyboard.press("KeyV");
-  await expect(page.locator("#stage")).toHaveClass(/scene-mode/);
+  await expect(page.locator("#scene")).toBeVisible();
 
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);

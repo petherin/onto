@@ -1,14 +1,12 @@
-// Onto Reality Map — the DOM around the map: the header (address, axes, cost,
-// energy, objective), the log, the inspector, the header toggles and help, the
-// command buttons, the home confirmation, the console drawer and the legends.
+// Onto Reality Map — the shared page around the views: the header (address,
+// axes, cost, energy, objective), the log, the header toggles and help, the
+// command buttons, the home confirmation and the console drawer. It knows
+// nothing about any view; a theme change is announced ("theme" event) for the
+// views to follow.
 
-import { axisActive, escapeHtml, HUD_AXES, modeStyle, physicalRoute, requiredTransition, routeTotals, shellStyle, TRANSITION_LEGEND, TRANSITIONS_BY_COST } from "./logic.js";
-import { S } from "./state.js";
-import { DOUBLE, DOUBLE_OR_ENTER, refreshThemeColors, TAP } from "./dom.js";
-import { edges, nodes } from "./graph.js";
+import { axisActive, escapeHtml, HUD_AXES, modeStyle, TRANSITIONS_BY_COST } from "./logic.js";
 import { resetMap, run, runMove, state } from "./api.js";
-import { locateCurrent, setFitView } from "./camera.js";
-import { ghostAffordable, ghostByMode } from "./ghosts.js";
+import { emit } from "./views.js";
 
 const brandEl = document.getElementById("brand");
 const axesEl = document.getElementById("axes");
@@ -19,16 +17,8 @@ const objectiveEl = document.getElementById("objective");
 const logEl = document.getElementById("log");
 const cmdInput = document.getElementById("cmd");
 const confirmEl = document.getElementById("confirm");
-const inspectorEl = document.getElementById("inspector");
 const saveBtn = document.getElementById("save-btn");
 const questBtn = document.getElementById("quest-btn");
-
-// Hovered route preview: the physical path (EdgeSnapshot list) a click would
-// travel from the current location to the hovered reachable node, plus its
-// summed totals. Both are null when nothing routable is hovered. draw() traces
-// the path and labels each hop's cost; renderInspector() shows the totals.
-export let previewPath = null;
-let previewTotals = null;
 
 let logCount = 0;
 // Mirrors stateDTO.Dirty: true when the session has unsaved mutations. Drives
@@ -48,7 +38,7 @@ export function renderConfirm(s) {
   }
 }
 
-// ── Header, log and inspector ────────────────────────────────────────────────
+// ── Header and log ───────────────────────────────────────────────────────────
 
 function badge(label, value, active, extraClass = "") {
   const cls = "badge" + (active ? " active" : "") + (extraClass ? " " + extraClass : "");
@@ -148,91 +138,6 @@ function scrollLog() {
 
 
 
-// updatePreview recomputes the hovered route preview: the physical path from the
-// current location to the hovered node, but only when that node is reachable by
-// ordinary travel. It is cleared for the current node, unreachable nodes, or no
-// hover, so the map only ever previews a journey a click would actually make.
-// Called whenever the hover or the underlying state changes.
-export function updatePreview() {
-  const sess = state && state.session;
-  const cur = sess && sess.Location;
-  const focusId = S.hoveredId || S.selectedId;
-  const node = focusId ? nodes.get(focusId) : null;
-  if (cur && node && node.reachable && focusId !== cur) {
-    previewPath = physicalRoute(cur, focusId, edges);
-    previewTotals = previewPath ? routeTotals(previewPath) : null;
-  } else {
-    previewPath = null;
-    previewTotals = null;
-  }
-}
-
-// renderInspector fills the floating top-left inspector. It describes where you
-// are — the current node — by default, and switches to the hovered node's
-// details while the pointer is over one. The footer answers "how do I get
-// there?": you-are-here, click-to-travel (with the previewed route's hops, cost
-// and distance) for a reachable same-reality node, a command chip when a reality
-// transition is required (requiredTransition), or no-route when it's otherwise
-// unreachable.
-export function renderInspector() {
-  if (!inspectorEl) return;
-  const sess = state && state.session;
-  const ghost = ghostByMode(S.hoveredGhost) || (!S.hoveredId ? ghostByMode(S.selectedGhost) : null);
-  if (ghost) { renderGhostInspector(ghost); return; }
-  const curId = sess && sess.Location;
-  const targetId = S.hoveredId || S.selectedId || curId;
-  const node = targetId ? nodes.get(targetId) : null;
-  const info = node && node.info;
-  if (!info) { inspectorEl.innerHTML = ""; return; }
-  let status;
-  if (info.id === curId) {
-    status = '<span class="insp-status here">you are here</span>';
-  } else if (info.reachable) {
-    // Hovering a node that isn't selected yet: a click selects it. The selected
-    // node itself travels on double-click or Enter.
-    const hint = info.id === S.selectedId ? `${DOUBLE_OR_ENTER} to travel` : `${TAP} to select · ${DOUBLE} to travel`;
-    status = `<span class="insp-status go">${hint}</span>`;
-    // Surface the previewed route's totals: hop count, summed travel cost, and
-    // distance in km — the same figures the CLI `route` command reports.
-    if (previewTotals) {
-      const hops = `${previewTotals.steps} ${previewTotals.steps === 1 ? "hop" : "hops"}`;
-      status +=
-        `<span class="insp-status dim">${hops} · cost ${Math.round(previewTotals.cost)} · ${previewTotals.distance.toFixed(1)} km</span>`;
-    }
-  } else {
-    const t = requiredTransition(sess, info);
-    if (t) {
-      const st = modeStyle(t.mode);
-      status =
-        '<span class="insp-status">needs</span>' +
-        `<span class="cmd-chip" style="border-color:rgba(${st.rgb},0.5);color:rgb(${st.rgb})">${escapeHtml(t.command)}</span>` +
-        `<span class="insp-status dim">to reach this ${escapeHtml(t.label)} · ${DOUBLE} to go</span>`;
-    } else {
-      status = '<span class="insp-status blocked">no route from here</span>';
-    }
-  }
-  const desc = info.description ? `<div class="insp-desc">${escapeHtml(info.description)}</div>` : "";
-  const addr = info.address ? `<div class="insp-addr" title="onto address">${escapeHtml(info.address)}</div>` : "";
-  inspectorEl.innerHTML =
-    `<div class="insp-title">${escapeHtml(info.name)}</div>` + desc + addr +
-    `<div class="insp-foot">${status}</div>`;
-}
-
-// renderGhostInspector describes a ghost move: what the transition is, the
-// command it runs and its cost, and whether your energy covers it.
-function renderGhostInspector(g) {
-  const st = modeStyle(g.mode);
-  const chip = `<span class="cmd-chip" style="border-color:rgba(${st.rgb},0.5);color:rgb(${st.rgb})">${escapeHtml(g.command)}</span>`;
-  const act = g.needsInput ? `${DOUBLE} to choose` : g.mode === S.selectedGhost ? `${DOUBLE_OR_ENTER} to go` : `${DOUBLE} to go`;
-  const status = ghostAffordable(g)
-    ? `${chip}<span class="insp-status">cost ${g.cost}</span><span class="insp-status go">${act}</span>`
-    : `${chip}<span class="insp-status blocked">needs ${g.cost} energy</span>`;
-  inspectorEl.innerHTML =
-    `<div class="insp-title">${escapeHtml(g.icon)} new ${escapeHtml(g.label)} reality</div>` +
-    `<div class="insp-desc">${escapeHtml(g.what || "")}</div>` +
-    `<div class="insp-foot">${status}</div>`;
-}
-
 // renderQuestButton shows "new quest" only when rolling one can work (an
 // objective pool is configured); otherwise the quest is fixed.
 export function renderQuestButton(s) {
@@ -249,15 +154,15 @@ export function renderDirty(s) {
 
 // ── Header toggles (theme, labels) and help ──────────────────────────────────
 
-// Theme toggle: flips the colour scheme, persists the choice, and re-reads the
-// canvas colours so the map follows the DOM. Dark is the default; the choice is
+// Theme toggle: flips the colour scheme, persists the choice, and announces it
+// ("theme" event) so the views follow the DOM. Dark is the default; the choice is
 // remembered across reloads. renderTheme() applies the current state, so calling
 // it on load restores a saved light preference before the first paint.
 const themeBtn = document.getElementById("theme");
 let light = localStorage.getItem("onto.theme") === "light";
 function renderTheme() {
   document.body.classList.toggle("light", light);
-  refreshThemeColors();
+  emit("theme");
   if (themeBtn) {
     themeBtn.textContent = light ? "☀️" : "🌙";
     themeBtn.title = light ? "Light scheme — click for dark" : "Dark scheme — click for light";
@@ -365,11 +270,6 @@ document.querySelectorAll("button[data-cmd]").forEach((b) => {
   });
 });
 
-// View buttons (client-side only, no server round-trip): "fit" keeps the
-// current angle but frames every node on screen; "find me" flies back to you.
-document.getElementById("view-fit").addEventListener("click", setFitView);
-document.getElementById("view-locate").addEventListener("click", locateCurrent);
-
 // Reset map: full server-side reset back to the starting realities (resetMap
 // in api.js). Distinct from the view buttons, which only move the camera.
 document.getElementById("reset-map").addEventListener("click", resetMap);
@@ -405,6 +305,17 @@ function setConsoleOpen(open) {
 }
 export function toggleConsole() { setConsoleOpen(consoleEl.classList.contains("collapsed")); }
 consoleToggle.addEventListener("click", toggleConsole);
+// L opens or closes the console, unless you are typing, holding a modifier, or
+// the help dialog or home confirmation owns the keyboard.
+window.addEventListener("keydown", (e) => {
+  if (e.code !== "KeyL" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+  const help = document.getElementById("help-modal");
+  if ((help && !help.classList.contains("hidden")) || (state && state.awaitingHomeConfirm)) return;
+  e.preventDefault();
+  toggleConsole();
+});
 try { setConsoleOpen(localStorage.getItem("onto.console") === "1"); } catch { setConsoleOpen(false); }
 (function initConsoleResizer() {
   const resizer = document.getElementById("console-resizer");
@@ -429,39 +340,4 @@ try { setConsoleOpen(localStorage.getItem("onto.console") === "1"); } catch { se
     resizer.classList.remove("dragging");
     document.body.style.userSelect = "";
   });
-})();
-
-// ── Map keys (legends) ───────────────────────────────────────────────────────
-
-// Populate the transitions key from MODE_STYLE so its colours never drift from
-// the edges and animations they describe.
-(function buildTransitionsLegend() {
-  const el = document.getElementById("legend-transitions");
-  if (!el) return;
-  el.innerHTML =
-    '<span class="legend-title">transitions</span>' +
-    TRANSITION_LEGEND.map(({ mode, label, command }) => {
-      const st = modeStyle(mode);
-      return `<span class="legend-item"><i class="line" style="background:rgb(${st.rgb})"></i>${escapeHtml(label)}<span class="legend-cmd">${escapeHtml(command)}</span></span>`;
-    }).join("");
-})();
-
-// Populate the reality-shell key from SHELL_STYLE so the ring colours match the
-// nested circles drawRealityShells paints. Each row names a Tegmark level and its
-// shell, outermost first; the quantum branch (Level III) is intentionally absent
-// since it has no shell (its nodes are tinted instead — see the node-colour key).
-(function buildShellsLegend() {
-  const el = document.getElementById("legend-shells");
-  if (!el) return;
-  const rows = [
-    { kind: "math", label: "mathematical", level: "IV" },
-    { kind: "universe", label: "universe", level: "II" },
-    { kind: "hubble", label: "Hubble volume", level: "I" },
-  ];
-  el.innerHTML =
-    '<span class="legend-title">reality shells</span>' +
-    rows.map(({ kind, label, level }) => {
-      const st = shellStyle(kind);
-      return `<span class="legend-item"><i class="ring" style="border-color:rgba(${st.rgb},0.8)"></i>${escapeHtml(label)}<span class="legend-cmd">Lvl ${escapeHtml(level)}</span></span>`;
-    }).join("");
 })();
