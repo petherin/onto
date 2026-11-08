@@ -19,10 +19,9 @@
 //     map/        the 3D map of every reality explored (the default view)
 //     scene/      the place you are in, its doors and rifts (secret, ?scene)
 //
-// To add a view, give it a folder with a module that calls registerView and
-// listens for the "state" event, import that module below, link its
-// stylesheet and add its root element to index.html. To drop one, remove
-// those three things.
+// To add or drop a view, follow ../VIEWS.md: in short, a folder with a module
+// that calls registerView and listens for the "state" event, an import below,
+// a stylesheet link and a root element in index.html.
 
 import "./ui.js";
 import "./audio.js";
