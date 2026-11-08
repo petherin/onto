@@ -77,15 +77,18 @@ function prepare(cam, polys, fog, offsets, opts, out) {
     for (const poly of polys) {
       if (poly.hidden) continue;
       const pts = poly.pts;
-      // Back faces of solids face away from the camera: skip them.
-      if (poly.n) {
+      // Back faces of solids face away from the camera: skip them (unless
+      // space is bent, when facing is no longer what it was).
+      if (poly.n && !opts.warp) {
         const vx = cam.pos[0] - (pts[0][0] + off[0]), vy = cam.pos[1] - pts[0][1], vz = cam.pos[2] - (pts[0][2] + off[1]);
         if (vx * poly.n[0] + vy * poly.n[1] + vz * poly.n[2] <= 0) continue;
       }
       let cz = 0;
       const camPts = new Array(pts.length);
       for (let i = 0; i < pts.length; i++) {
-        const p = toCamera(cam, pts[i][0] + off[0], pts[i][1], pts[i][2] + off[1]);
+        const at = [pts[i][0] + off[0], pts[i][1], pts[i][2] + off[1]];
+        const q = opts.warp && !poly.horizon ? opts.warp(at) : at;
+        const p = toCamera(cam, q[0], q[1], q[2]);
         camPts[i] = p;
         cz += p[2];
       }
@@ -165,15 +168,15 @@ export function render(ctx, world, cam, opts = {}) {
     drawItem(ctx, item, fog, opts);
     if (item.poly.tag) hits.push({ tag: item.poly.tag, screen: item.screen, dist: item.dist });
   }
-  drawSprites(ctx, world, cam, offsets);
+  drawSprites(ctx, world, cam, offsets, opts.warp);
   return hits;
 }
 
 // pickables projects just the tagged polygons (the portals' surfaces) for
 // picking, nearest last, for a renderer that draws everything else itself
 // (gl.js).
-export function pickables(world, cam, offsets = [[0, 0]]) {
-  const items = prepare(cam, world.polys.filter((p) => p.tag), world.fog, offsets, {}, []);
+export function pickables(world, cam, offsets = [[0, 0]], warp = null) {
+  const items = prepare(cam, world.polys.filter((p) => p.tag), world.fog, offsets, { warp }, []);
   items.sort((a, b) => b.depth - a.depth);
   return items.map((item) => ({ tag: item.poly.tag, screen: item.screen, dist: item.dist }));
 }
@@ -181,14 +184,16 @@ export function pickables(world, cam, offsets = [[0, 0]]) {
 // drawSprites draws the world's sprites (signs, clocks, lamps' glow) over
 // whatever is drawn, the farthest first, leaving out labels that would cover
 // a nearer one.
-export function drawSprites(ctx, world, cam, offsets = [[0, 0]]) {
+export function drawSprites(ctx, world, cam, offsets = [[0, 0]], warp = null) {
   const { w, h } = cam;
   const fog = world.fog;
   const sprites = [];
   for (const s of world.sprites) {
     if (s.hidden) continue;
     for (const off of offsets) {
-      const p = toCamera(cam, s.pos[0] + off[0], s.pos[1], s.pos[2] + off[1]);
+      const at = [s.pos[0] + off[0], s.pos[1], s.pos[2] + off[1]];
+      const q = warp ? warp(at) : at;
+      const p = toCamera(cam, q[0], q[1], q[2]);
       if (p[2] < 0.3 || p[2] > (s.range || fog.far)) continue;
       const [x, y] = project(cam, p);
       if (x < -200 || x > w + 200 || y < -200 || y > h + 200) continue;

@@ -732,9 +732,7 @@ function reality(B) {
     const built = B.polys.filter((p) => p.group === "building");
     for (const dz of [26, 52, 78]) for (const p of built) B.polys.push({ ...p, pts: p.pts.map(([x, y, z]) => [x, y, z + dz]) });
   }
-  if (v("five-angles")) { // Corners that don't add up: every building leans.
-    for (const p of B.polys) if (p.group === "building") { p.pts = p.pts.map(([x, y, z]) => [x + y * 0.28, y, z]); p.n = undefined; }
-  }
+  // five-angles: corners that don't add up. Space itself twists (warp.js).
 }
 
 function candle(ctx, sx, sy, sc) {
@@ -949,6 +947,9 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     // The height of the water that mirrors what stands over it: the flood,
     // or a pond or river at ground level; null where there is none.
     waterY: B.flood ? 0.45 : [...B.ground, ...B.polys].some((p) => p.mat === "water") ? 0.02 : null,
+    // In another mathematics space bends (warp.js), and the renderer cuts
+    // surfaces small enough to bend with it.
+    warped: !!(look.strength && look.strength.math),
     bounds: small ? { r: 2.9 } : { half: 28 },
     eye: look.observer === "child" ? 1.05 : 1.65,
   };
