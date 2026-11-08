@@ -165,6 +165,19 @@ test("the rifts forward hide about the outskirts; the ways home stay in the plaz
   for (const p of well.portals) assert.ok(Math.hypot(p.x, p.z) < 2.5);
 });
 
+test("every place has its own layout, the same in each reality", () => {
+  const outskirts = (place, address) => buildWorld(session(place, [], address ? { OntoAddress: address } : {}), graph(place))
+    .polys.filter((p) => p.group === "outskirts").map((p) => p.pts[0].join(","));
+  const seen = new Set();
+  for (const place of [...PLACES.filter((p) => p !== "well"), "briggate", "headingley"]) {
+    const key = outskirts(place).join("|");
+    assert.ok(!seen.has(key), `${place} has the same outskirts as another place`);
+    seen.add(key);
+  }
+  // Another reality of the same street: the same streets round it.
+  assert.deepEqual(outskirts("briggate", "onto://Q1/Leeds/briggate"), outskirts("briggate", "onto://Q2/Leeds/briggate"));
+});
+
 test("trees, lamp posts, people and benches are solid", () => {
   const w = buildWorld(session("park"), graph("park", "a"));
   for (const [x, , z] of w.anim.lamps) assert.ok(blockedAt(w.colliders, x, z), "a lamp post");

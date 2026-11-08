@@ -928,12 +928,14 @@ function hashString(t) {
 
 // outskirts builds round the core in rows running east–west: lots of
 // buildings (or trees, or ruins) with alleys between them and lanes between
-// the rows. The layout is the place's own, the same in every reality; each
+// the rows. The layout is the place's own (each street too), the same in
+// every reality; each
 // alley and clearing is noted as a nook a rift could hide in. It returns
 // what lies under foot there (paving down the lanes), or null.
 function outskirts(B, styleName) {
   const st = STYLES[styleName] || STYLES.terraces;
-  const R = rng(hashString(B.L.place || "street") ^ 0x5bd1e995), P = B.P;
+  // Seeded by the place's own name: every street has outskirts of its own.
+  const R = rng(hashString(B.L.name || B.L.place || "street") ^ 0x5bd1e995), P = B.P;
   const paved = [];
   const walls = B.anim.walls.length, roofs = B.anim.roofs.length;
   B.nooks = [];
