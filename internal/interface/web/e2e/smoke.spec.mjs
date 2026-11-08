@@ -250,6 +250,9 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
     return at(4, 4) !== at(4, c.height - 4) && d[3] > 0;
   })).toBe(true);
 
+  // The game's objective (Q2 of home) puts the beacon over the quantum rift.
+  await expect.poll(() => view.evaluate((v) => v.walkState().beacon)).toBe("shift");
+
   // Walking into the quantum rift (as clicking it does) shifts the reality
   // around you.
   expect(await view.evaluate((v) => v.walkInto("shift"))).toBe(true);

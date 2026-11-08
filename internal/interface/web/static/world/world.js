@@ -19,7 +19,7 @@ import { effectSpec, modeStyle, sessionMoved } from "../logic.js";
 import { runMove, state } from "../api.js";
 import { findView, isActive, on, registerView } from "../views.js";
 import { SEEING, seePixels } from "../seeing.js";
-import { buildWorld, routeAround, spawnFor } from "./build.js";
+import { buildWorld, guide, routeAround, spawnFor } from "./build.js";
 import { camera, drawSprites, pickables, pointInPolygon, project, render, toCamera } from "./engine.js";
 import { createRenderer } from "./gl.js";
 import { warpParams, warpPoint } from "./warp.js";
@@ -46,6 +46,8 @@ let through = null;     // the portal being walked through, to come out beyond i
 let target = null;      // where a click asked to walk to: { x, z, portal?, via: [{x, z}] }
 let effect = null;      // the transition playing: { kind, rgb, start, duration }
 let notice = null;      // a short message over the view: { text, until }
+let way = null;         // the next step towards the game's goal (build.guide)
+let party = null;       // a celebration playing: { start, big, bits }
 let hits = [];          // tagged screen polygons from the last frame, for picking
 let raf = 0, last = 0, active = false;
 const keys = new Set();
@@ -75,6 +77,8 @@ on("state", ({ state: s, prev, mode }) => {
   pending = false;
   target = null;
   if (titleEl) titleEl.textContent = (sess.ShortOntoAddress || "").replace(/^onto:\/\//, "");
+  way = guide(sess, s.graph, world.portals);
+  celebrate(prev, sess);
   if (mode) startEffect(effectSpec(mode).kind, modeStyle(mode).rgb, effectSpec(mode).duration);
   else if (travelledFrom) startEffect("travel", "110,168,255", 700);
   resize();
@@ -303,6 +307,10 @@ function ask(portal) {
     : '<input name="v" type="datetime-local" step="1" required><button type="submit">go ⏱</button><button type="button" data-cancel>✕</button>';
   askEl.hidden = false;
   const input = askEl.querySelector("input");
+  // Following the beacon: offer the value the goal needs.
+  if (way && way.portal === portal && way.value) {
+    input.value = observer ? way.value : way.value.replace(/Z$/, "").slice(0, 19);
+  }
   input.focus();
   askEl.onsubmit = (e) => {
     e.preventDefault();
@@ -366,7 +374,9 @@ function draw(t) {
   }
   ctx.restore();
   footRings(cam, t);
+  beacon(cam, opts.warp, t);
   post(cam, t);
+  drawParty(t);
   drawEffect(t);
   showPeek();
   if (notice && t < notice.until) drawNotice(notice.text);
@@ -480,6 +490,93 @@ function glowAt(cam, f, colour, t) {
   ctx.beginPath(); ctx.ellipse(x, y + r * 1.6, r * (0.4 + p * 3), r * (0.1 + p * 0.6), 0, 0, TAU); ctx.stroke();
 }
 
+// ── The game in the world ────────────────────────────────────────────────────
+
+// beacon stands a column of light over the portal that is the next step
+// towards the goal, and when it is out of view, points the way to it from
+// the edge of the screen.
+function beacon(cam, warp, t) {
+  if (!way || !way.portal) return;
+  const p = way.portal;
+  const home = state && state.session && state.session.Goal && state.session.Goal.Home;
+  const rgb = home ? "120,230,170" : "255,214,92";
+  const at = (y) => { const q = [p.x, y, p.z]; const w = warp ? warp(q) : q; return toCamera(cam, w[0], w[1], w[2]); };
+  const foot = at(0.05), top = at(60);
+  const pulse = 0.75 + 0.25 * Math.sin(t / 260);
+  if (foot[2] > 0.5 && top[2] > 0.5) {
+    const [fx, fy] = project(cam, foot), [tx, ty] = project(cam, top);
+    const width = Math.max(4, (1.1 * cam.f) / foot[2]);
+    const g = ctx.createLinearGradient(fx, fy, tx, ty);
+    g.addColorStop(0, `rgba(${rgb},${0.55 * pulse})`);
+    g.addColorStop(1, `rgba(${rgb},0)`);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = g;
+    ctx.lineCap = "round";
+    ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
+    ctx.lineWidth = width * 0.3;
+    ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(tx, ty); ctx.stroke();
+    // A ring rising from its foot.
+    const r = (t / 1400) % 1;
+    ctx.strokeStyle = `rgba(${rgb},${0.8 * (1 - r)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(fx, fy - r * width * 3, width * (0.8 + r), width * 0.25 * (0.8 + r), 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+    if (fx > 0 && fx < cam.w && fy > 0 && fy < cam.h) return;
+  }
+  // Off screen: an arrow at the top of the view, turned towards it.
+  const ang = angleDiff(Math.atan2(p.x - player.x, p.z - player.z), player.yaw);
+  const cx = cam.w / 2 + Math.max(-1, Math.min(1, ang / 1.2)) * (cam.w / 2 - 40), cy = 34;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ang);
+  ctx.fillStyle = `rgba(${rgb},${0.9 * pulse})`;
+  ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(11, 10); ctx.lineTo(0, 4); ctx.lineTo(-11, 10); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+// celebrate marks the game's moments: a waypoint reached, an objective
+// completed on the return home, and the win.
+function celebrate(prev, sess) {
+  if (!prev || !sess.HasTarget) return;
+  if (sess.Won && !prev.Won) {
+    const stars = "★".repeat(sess.Stars || 0) + "☆".repeat(Math.max(0, 3 - (sess.Stars || 0)));
+    party = { start: performance.now(), big: true, bits: confetti(220) };
+    notice = { text: `You win!  ${stars}`, until: performance.now() + 6000, good: true };
+  } else if ((sess.ObjectivesDone || 0) > (prev.ObjectivesDone || 0)) {
+    party = { start: performance.now(), big: false, bits: confetti(90) };
+    notice = { text: `Objective ${sess.ObjectivesDone} of ${sess.ObjectiveCount} complete!`, until: performance.now() + 4000, good: true };
+  } else if (sess.ReachedTarget && !prev.ReachedTarget) {
+    party = { start: performance.now(), big: false, bits: confetti(50) };
+    notice = { text: "Objective reached — now follow the beacon home.", until: performance.now() + 4000, good: true };
+  }
+}
+
+function confetti(n) {
+  const colours = ["#ffd65c", "#78e6aa", "#ff6fb0", "#6ea8ff", "#c79bff"];
+  return Array.from({ length: n }, (_, i) => ({
+    x: Math.random(), vx: (Math.random() - 0.5) * 0.25, vy: 0.15 + Math.random() * 0.35, spin: Math.random() * 10,
+    colour: colours[i % colours.length], size: 4 + Math.random() * 6,
+  }));
+}
+
+function drawParty(t) {
+  if (!party || reduced) return;
+  const age = (t - party.start) / 1000, life = party.big ? 5 : 3;
+  if (age > life) { party = null; return; }
+  const W = canvas.width, H = canvas.height;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (life - age) / 0.8);
+  for (const b of party.bits) {
+    const x = (b.x + b.vx * age) * W, y = (-0.05 + b.vy * age + 0.08 * age * age) * H;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(b.spin * age);
+    ctx.fillStyle = b.colour; ctx.fillRect(-b.size / 2, -b.size / 4, b.size, b.size / 2);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 // ── Transitions ──────────────────────────────────────────────────────────────
 
 function startEffect(kind, rgb, duration) {
@@ -552,7 +649,8 @@ function showPeek() {
     if (pointInPolygon(W / 2, H / 2, hits[i].screen)) { ahead = hits[i]; break; }
   }
   const p = ahead && ahead.tag.startsWith("portal:") ? world.portals[+ahead.tag.slice(7)] : null;
-  const text = p ? `${p.title} — ${p.peek}` : "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
+  const goal = way && way.portal ? `Follow the beacon: ${way.text}${state && state.session && state.session.Goal && state.session.Goal.Home ? ", on the way home" : ""}.` : null;
+  const text = p ? `${p.title} — ${p.peek}` : goal || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
   if (peekEl.textContent !== text) peekEl.textContent = text;
   peekEl.classList.toggle("ahead", !!p);
 }
@@ -562,8 +660,8 @@ function drawNotice(text) {
   ctx.save();
   ctx.font = "600 15px ui-sans-serif, system-ui, sans-serif";
   const w = Math.min(W - 24, ctx.measureText(text).width + 28);
-  ctx.fillStyle = "rgba(20,8,14,0.85)"; ctx.fillRect(W / 2 - w / 2, 14, w, 34);
-  ctx.fillStyle = "#ff8fb8"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = notice && notice.good ? "rgba(8,22,16,0.85)" : "rgba(20,8,14,0.85)"; ctx.fillRect(W / 2 - w / 2, 14, w, 34);
+  ctx.fillStyle = notice && notice.good ? "#9ff0c4" : "#ff8fb8"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText(text, W / 2, 31, W - 40);
   ctx.restore();
 }
@@ -692,7 +790,12 @@ registerView({
 // walkInto(command), which walks you into that move's portal as clicking it
 // would.
 if (root) {
-  root.walkState = () => ({ player: { ...player }, portals: world ? world.portals.map(({ title, command, x, z, kind }) => ({ title, command, x, z, kind })) : [], visuals: world ? [...world.look.vis] : [] });
+  root.walkState = () => ({
+    player: { ...player },
+    portals: world ? world.portals.map(({ title, command, x, z, kind }) => ({ title, command, x, z, kind })) : [],
+    visuals: world ? [...world.look.vis] : [],
+    beacon: way && way.portal ? way.portal.command : null,
+  });
   root.walkInto = (command) => {
     const p = world && world.portals.find((q) => q.command === command);
     if (!p) return false;

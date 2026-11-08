@@ -399,3 +399,40 @@ test("every front-end module parses", () => {
   assert.ok(files.length > 10);
   for (const f of files) execFileSync(process.execPath, ["--check", f.pathname]);
 });
+
+// ── The beacon (build.guide) ─────────────────────────────────────────────────
+
+import { guide } from "./static/world/build.js";
+
+test("the beacon stands over the next step towards the goal", () => {
+  const goal = (extra) => ({ Mathematics: "Classical", Universe: "Origin", HubbleVolume: "Local", Quantum: "Q0", Simulation: 0, Consensus: 0, Observer: "Human", Time: "0001-01-01T00:00:00Z", Location: "Home", ...extra });
+  const base = { Time: "0001-01-01T00:00:00Z" };
+  const at = (place, extra, g, gr = graph(place, "station")) => {
+    const s = session(place, [], { ...base, ...extra, Goal: g });
+    const w = buildWorld(s, gr);
+    return guide(s, gr, w.portals);
+  };
+  // No game, no beacon.
+  assert.equal(at("home", {}, null), null);
+  // The objective is Q2: shift.
+  assert.equal(at("home", {}, goal({ Quantum: "Q2" })).portal.command, "shift");
+  // Coming home from Q2: shift back.
+  assert.equal(at("home", { Quantum: "Q2" }, goal({ Home: true })).portal.command, "shift back");
+  // Back from another observer, or another time: the rift, with the value.
+  const obs = at("home", { Observer: "Bat" }, goal({ Home: true }));
+  assert.equal(obs.portal.mode, "observer");
+  assert.equal(obs.value, "Human");
+  const when = at("home", { Time: "1850-01-01T00:00:00Z" }, goal({ Home: true }));
+  assert.equal(when.portal.mode, "time");
+  assert.equal(when.value, "0001-01-01T00:00:00Z");
+  // The right reality, the wrong place: the first gate on the way.
+  const g = graph("home", "station");
+  g.Nodes.push({ ID: "city", Name: "City Centre", Reachable: true });
+  g.Edges.push({ From: "station", To: "city", Mode: "rail", Cost: 3 });
+  const route = at("home", {}, goal({ Location: "City Centre" }), g);
+  assert.equal(route.portal.to, "station", "through the station");
+  // Already there.
+  const named = graph("home", "station");
+  named.Nodes[0].Name = "Home (Q0)";
+  assert.deepEqual(at("home", {}, goal({}), named), { here: true });
+});
