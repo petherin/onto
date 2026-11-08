@@ -13,7 +13,7 @@
 //
 // No DOM: unit-tested in Node (../../world.test.mjs).
 
-import { axisActive, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
+import { axisActive, isPhysical, modeStyle, requiredTransition, TRANSITIONS_BY_COST } from "../logic.js";
 import { lookFor, PALETTES, rng, signText } from "../look.js";
 
 const TAU = Math.PI * 2;
@@ -1062,6 +1062,50 @@ export function routeAround(from, to, avoid, clear = 1.5) {
     path.splice(fix.i + 1, 0, fix.at);
   }
   return path.slice(1);
+}
+
+// guide is the next step towards the session's goal (sess.Goal: the
+// objective's waypoint, or home once it is reached), as one of the world's
+// portals: the rift for the first reality axis that differs (most exotic
+// first, as the map's hint), else the first gate on the way to the goal's
+// place. It returns { portal, text, value? } (value: the observer or time an
+// observe or time rift needs), { here: true } when you are already there, or
+// null with no goal or no way on from here.
+export function guide(sess, graph, portals) {
+  const goal = sess && sess.Goal;
+  if (!goal) return null;
+  const t = requiredTransition(sess, goal);
+  if (t) {
+    if (t.mode === "observer" || t.mode === "time") {
+      const portal = portals.find((p) => p.kind === "rift" && p.mode === t.mode && !p.back);
+      const value = t.mode === "observer" ? goal.Observer : goal.Time;
+      return portal ? { portal, value, text: `${t.icon} ${t.mode === "observer" ? "observe " + value : "time " + value}` } : null;
+    }
+    const command = t.back ? t.backCommand : t.command.replace(/ ×\d+$/, "");
+    const portal = portals.find((p) => p.command === command);
+    return portal ? { portal, text: `${t.back ? "↩" : t.icon} ${t.command}` } : null;
+  }
+  // The right reality: now the right place, by ordinary travel.
+  const nodes = new Map(((graph && graph.Nodes) || []).map((n) => [n.ID, n]));
+  const isGoal = (id) => placeName((nodes.get(id) || {}).Name) === goal.Location;
+  if (isGoal(sess.Location)) return { here: true };
+  const edges = ((graph && graph.Edges) || []).filter((e) => isPhysical(e.Mode));
+  const first = new Map([[sess.Location, null]]);
+  const queue = [sess.Location];
+  while (queue.length) {
+    const at = queue.shift();
+    for (const e of edges) {
+      if (e.From !== at || first.has(e.To)) continue;
+      first.set(e.To, first.get(at) || e.To);
+      if (isGoal(e.To)) {
+        const hop = first.get(e.To);
+        const portal = portals.find((p) => p.kind === "door" && p.to === hop);
+        return portal ? { portal, text: `→ ${goal.Location}` } : null;
+      }
+      queue.push(e.To);
+    }
+  }
+  return null;
 }
 
 // spawnFor is where you stand on arriving: by the gate that leads back where

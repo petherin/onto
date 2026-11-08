@@ -60,6 +60,10 @@ type SessionSnapshot struct {
 	Objectives         []ObjectiveSnapshot
 	Par                float64
 	Stars              int
+	// Goal is where to head next to play the game: the current objective's
+	// waypoint, or home once it has been reached; nil with no objective, or
+	// once every objective is won. A view uses it to point the way.
+	Goal *GoalSnapshot
 
 	// Scene is how the current place reads from inside its reality: one note
 	// per axis that has left base reality (universe.SceneNotes). Peeks gives,
@@ -71,6 +75,44 @@ type SessionSnapshot struct {
 	// the reality-branch suffixes ("station" for "station-q2-s1"), so a
 	// picture of the scene knows which place to draw.
 	Place string
+}
+
+// GoalSnapshot is a coordinate to head for, in the same fields as a node of
+// the graph (NodeSnapshot), plus the place's name (Location) and its time.
+type GoalSnapshot struct {
+	Mathematics  string
+	Universe     string
+	HubbleVolume string
+	Quantum      string
+	Simulation   int
+	Consensus    int
+	Observer     string
+	Time         string
+	Location     string
+	Home         bool
+}
+
+// goalSnapshot is where the session should head next (see Goal).
+func (a *App) goalSnapshot() *GoalSnapshot {
+	s := a.session
+	if !s.HasTarget() || s.Won() {
+		return nil
+	}
+	c, home := s.Target(), false
+	if s.ReachedTarget() {
+		loc, ok := a.univ.GetLocation(a.homeID)
+		if !ok {
+			return nil
+		}
+		c, home = loc.Coordinate, true
+	}
+	// Time is written as the session's own Time is (RFC 3339, the zero time
+	// included), so the two compare directly.
+	return &GoalSnapshot{
+		Mathematics: c.Mathematics, Universe: c.Universe, HubbleVolume: c.HubbleVolume, Quantum: c.Quantum,
+		Simulation: c.Simulation, Consensus: c.Consensus, Observer: c.Observer, Location: c.Location, Home: home,
+		Time: c.Time.UTC().Format(time.RFC3339),
+	}
 }
 
 // SceneNoteSnapshot is one note of the current scene: the reality it comes
@@ -164,6 +206,7 @@ func (a *App) Snapshot() SessionSnapshot {
 		Objectives:         objectives,
 		Par:                par,
 		Stars:              stars,
+		Goal:               a.goalSnapshot(),
 
 		Scene: scene,
 		Peeks: peeks,
