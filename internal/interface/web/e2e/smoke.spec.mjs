@@ -65,19 +65,27 @@ test("plays a move by picking a ghost on the map", async ({ page }) => {
 
   // Sweep rings around the centre until the inspector describes a ghost move
   // that can be made straight away ("double-click to go", not "to choose").
-  const box = await map.boundingBox();
-  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  // The sweep runs inside the page in one go: a synthetic mousemove at each
+  // point runs the map's hover handler, which updates the inspector at once.
+  // (Moving the real mouse point by point costs a round trip per point and
+  // could take most of the test's time on a slow CI machine.)
   const inspector = page.locator("#inspector");
-  let ghost = null;
-  for (let r = 20; r <= 120 && !ghost; r += 6) {
-    for (let a = 0; a < 360; a += 6) {
-      const x = cx + r * Math.cos((a * Math.PI) / 180);
-      const y = cy + r * Math.sin((a * Math.PI) / 180);
-      await page.mouse.move(x, y);
-      const text = await inspector.textContent();
-      if (/new .* reality/.test(text) && /to go/.test(text)) { ghost = { x, y }; break; }
+  const ghost = await page.evaluate(() => {
+    const canvas = document.getElementById("map");
+    const insp = document.getElementById("inspector");
+    const b = canvas.getBoundingClientRect();
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+    for (let r = 16; r <= 140; r += 3) {
+      for (let a = 0; a < 360; a += 3) {
+        const x = cx + r * Math.cos((a * Math.PI) / 180);
+        const y = cy + r * Math.sin((a * Math.PI) / 180);
+        canvas.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y, bubbles: true }));
+        const text = insp.textContent;
+        if (/new .* reality/.test(text) && /to go/.test(text)) return { x, y };
+      }
     }
-  }
+    return null;
+  });
   expect(ghost, "no ghost move found around your location").not.toBeNull();
 
   // Click selects the ghost, then Enter makes its move (as a double-click
