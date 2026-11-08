@@ -889,6 +889,7 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   const sunNow = sunAt(hour, when.day);
   SUN = sunNow.dir;
   DAY = look.era === "far-future" ? Math.max(0.6, sunNow.day) : sunNow.day;
+  const weather = weatherFor(look, when.day, !!timeOfDay(sess.Time));
   const B = new Builder(look, P, rng(look.seed));
 
   // Where the portals will stand, first, so nothing else is put there.
@@ -917,6 +918,15 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   if (!B.flood) groundTiles(B, groundAt, small);
   else floodPlane(B);
   if (!small) hills(B);
+  // Snow lies on the ground and the roofs.
+  if (weather.kind === "snow") {
+    for (const p of [...B.ground, ...B.polys]) {
+      if (p.mat !== "grass" && p.mat !== "paving" && p.mat !== "roof") continue;
+      const t = p.mat === "paving" ? 0.55 : 0.75;
+      if (p.base) p.base = blend(p.base, [236, 240, 246], t);
+      p.rgb = blend(p.rgb, [220, 226, 234], t);
+    }
+  }
 
   // The portals.
   const portals = [];
@@ -943,7 +953,8 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     colliders: B.colliders,
     portals,
     anim: { ...B.anim, fountain: B.fountain, dog: !!B.dog, flood: !!B.flood },
-    ...lighting(B, sunNow, hour, small),
+    ...lighting(B, sunNow, hour, small, weather),
+    weather,
     // The height of the water that mirrors what stands over it: the flood,
     // or a pond or river at ground level; null where there is none.
     waterY: B.flood ? 0.45 : [...B.ground, ...B.polys].some((p) => p.mat === "water") ? 0.02 : null,
@@ -955,15 +966,47 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   };
 }
 
+// weatherFor is the weather in a reality, seeded from it so it is the same
+// each time you come back: fair in home reality, and otherwise mostly fair
+// or cloudy, sometimes rain or mist; snow instead of rain in winter. The era
+// and the reality's history weigh in: coal smoke hangs in the 1800s, war
+// ruins sit under rain, the far future is clear. clouds is how much of the
+// sky they cover (0 to 1).
+export function weatherFor(look, dayOfYear, timed) {
+  const v = (k) => look.vis.has(k);
+  if (!look.vis.size && !timed) return { kind: "clear", clouds: 0.25 };
+  if (look.era === "far-future") return { kind: "clear", clouds: 0.1 };
+  const r = (look.seed % 1000) / 1000;
+  let kind = r < 0.35 ? "clear" : r < 0.65 ? "cloudy" : r < 0.85 ? "rain" : "mist";
+  if (look.era === "gaslight" || look.era === "candlelight") kind = r < 0.5 ? "mist" : kind;
+  if (v("war-ruins")) kind = r < 0.5 ? "rain" : "mist";
+  if (v("electric-air") || (look.strength && look.strength.consensus >= 2)) kind = kind === "clear" ? "cloudy" : kind;
+  const winter = dayOfYear < 60 || dayOfYear > 334;
+  if (winter && kind === "rain") kind = "snow";
+  const clouds = { clear: 0.25, cloudy: 0.65, rain: 0.95, mist: 0.8, snow: 0.9 }[kind];
+  return { kind, clouds };
+}
+
 // lighting is the light a world is seen in: the sky, the fog (the era's haze,
 // in the sky's colour at the horizon), and for the GPU the sun (or at night
 // the moon) to light and cast shadows by, with lamps lit as it gets dark.
-function lighting(B, sunNow, hour, small) {
+function lighting(B, sunNow, hour, small, weather) {
   const day = DAY, dusk = sunNow.dusk;
   // The afterglow lights the world a while after the sun has gone.
   const glow = Math.max(day, dusk * 0.6);
   const s = sky(B, { day, dusk, sun: sunNow.dir });
-  const [near, far] = small ? [6, 30] : HAZE[B.L.era] || HAZE.present;
+  s.clouds = weather.clouds;
+  // Rain and snow dull the sky; mist closes in.
+  if (weather.kind === "rain" || weather.kind === "snow" || weather.kind === "mist") {
+    const grey = weather.kind === "snow" ? [200, 205, 212] : [120, 126, 134];
+    const css = (c) => `rgb(${c.map((x) => Math.round(x)).join(",")})`;
+    const dull = (c, t) => css(blend(c.match(/\d+/g).map(Number), scale(grey, Math.max(0.15, day)), t));
+    s.top = dull(s.top, 0.6);
+    s.bottom = dull(s.bottom, 0.5);
+  }
+  let [near, far] = small ? [6, 30] : HAZE[B.L.era] || HAZE.present;
+  if (weather.kind === "mist") { near *= 0.35; far *= 0.5; }
+  if (weather.kind === "rain" || weather.kind === "snow") { near *= 0.7; far *= 0.75; }
   const fogRgb = B.v("war-ruins") ? hexRgb("#8a7a6a") : s.bottom.match(/\d+/g).map(Number);
   // Shadows come from the sun by day and the moon by night, never from
   // below the horizon nor so low they stretch for ever.
@@ -978,7 +1021,8 @@ function lighting(B, sunNow, hour, small) {
     light: {
       day,
       dusk,
-      sunCol: day > 0.05 ? sunCol.map((c) => c * Math.max(0.15, day)) : [0.12, 0.14, 0.2],
+      // Under cloud the sun is softer, the shadows fainter.
+      sunCol: day > 0.05 ? sunCol.map((c) => c * Math.max(0.15, day) * (1 - 0.55 * Math.max(0, weather.clouds - 0.3))) : [0.12, 0.14, 0.2],
       ambient: blend(blend([0.12, 0.14, 0.22], [0.62, 0.48, 0.42], dusk * 0.6), [0.55, 0.58, 0.64], glow === day ? day : glow * 0.85),
       lamps: Math.max(0, 1 - day * 1.6),
     },

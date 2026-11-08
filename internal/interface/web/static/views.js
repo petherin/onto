@@ -30,6 +30,11 @@
 // data-view="<id>" (for example the map's fit and find-me buttons) are only
 // shown while that view is active.
 
+// VIEW_KEY is where the chosen view is kept. It was renamed when the walk
+// became the default, so choices made before then are forgotten once and
+// everyone starts in the 3D world.
+const VIEW_KEY = "onto.view.v2";
+
 const listeners = new Map();
 
 // on subscribes fn to a core event; emit calls every subscriber in order.
@@ -78,7 +83,7 @@ export function switchTo(id, remember = true) {
   // The active view's id, for styles that depend on it (not data-view, which
   // marks elements belonging to a view).
   document.body.dataset.activeView = next.id;
-  if (remember) store.set("onto.view", next.id);
+  if (remember) store.set(VIEW_KEY, next.id);
   renderViewButton();
 }
 
@@ -106,7 +111,7 @@ function renderViewButton() {
 // registered). Called once by app.js after every view module has loaded.
 export function startViews() {
   for (const v of views) if (v.root) v.root.hidden = true;
-  const remembered = availableViews().find((v) => v.id === store.get("onto.view"));
+  const remembered = availableViews().find((v) => v.id === store.get(VIEW_KEY));
   const first = remembered || availableViews()[0];
   if (first) switchTo(first.id, false);
 }

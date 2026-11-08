@@ -5,11 +5,13 @@
 // would find, and the way back down every axis you have left. If a map view
 // is present it sits in the corner as a minimap.
 //
-// It is the default view; the header's view button and V switch to the map.
+// The header's view button and V switch between it, the walkable world (the
+// default) and the map.
 
 import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
-import { runMove } from "../api.js";
+import { runMove, state } from "../api.js";
 import { findView, on, registerView } from "../views.js";
+import { observerChips, typingFirst } from "../ui.js";
 import { createPicture } from "./picture.js";
 
 const rootEl = document.getElementById("scene");
@@ -130,12 +132,16 @@ function askValue(mode, btn) {
   const observer = mode === "observer";
   peekEl.innerHTML =
     `<form class="scene-ask">${observer
-      ? '<input name="v" list="observer-list" placeholder="observer, e.g. Bat" autocomplete="off" required>'
+      ? '<input name="v" placeholder="or type any observer" autocomplete="off" required>'
       : '<input name="v" type="datetime-local" step="1" required>'}` +
-    `<button type="submit">${observer ? "observe 👁" : "time ⏱"}</button></form>`;
+    `<button type="submit">${observer ? "observe 👁" : "time ⏱"}</button></form>` +
+    (observer ? observerChips(state && state.session ? state.session.Observer : "Human") : "");
   const form = peekEl.querySelector("form");
   const input = form.querySelector("input");
-  input.focus();
+  if (typingFirst()) input.focus();
+  peekEl.querySelectorAll("[data-observer]").forEach((b) => {
+    b.onclick = () => runMove("observe " + b.dataset.observer, btn);
+  });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const v = input.value.trim();

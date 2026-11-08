@@ -209,8 +209,20 @@ in vec2 vNdc;
 uniform mat4 uInvViewProj; uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uFog;
 uniform vec4 uBody[4]; uniform vec4 uBodyCol[4]; uniform int uBodies;
 uniform float uTime; uniform float uWeird; uniform float uGrid; uniform float uStars;
+uniform float uClouds; uniform float uCloudLight; uniform vec3 uCloudWarm;
 out vec4 outColour;
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise2(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 5; i++) { s += a * noise2(p); p *= 2.03; a *= 0.5; }
+  return s;
+}
 vec3 hue(vec3 c, float a) {
   const vec3 k = vec3(0.57735);
   float ca = cos(a);
@@ -222,6 +234,14 @@ void main() {
   float up = dir.y;
   vec3 c = up < 0.0 ? uFog : mix(uBottom, uTop, smoothstep(0.0, 0.55, up));
   if (uWeird > 0.0) c = hue(c, uTime * 0.0004);
+  if (uClouds > 0.0 && up > 0.0) { // Clouds drifting over, as many as the weather brings.
+    vec2 q = dir.xz / (up + 0.12) * 0.55 + vec2(uTime * 0.000018, uTime * 0.000007);
+    float n = fbm(q);
+    float cover = smoothstep(1.05 - uClouds, 1.4 - uClouds, n) * smoothstep(0.0, 0.1, up);
+    vec3 cloud = mix(vec3(0.07, 0.08, 0.11), vec3(0.93, 0.94, 0.96), uCloudLight);
+    cloud = mix(cloud, uCloudWarm, 0.35) * (0.82 + 0.18 * fbm(q * 2.7 + 3.1));
+    c = mix(c, cloud, cover * 0.92);
+  }
   if (uStars > 0.0 && up > 0.02) { // Stars, twinkling.
     vec3 cell = floor(dir * 260.0);
     float s = hash3(cell);
@@ -551,7 +571,11 @@ export function createRenderer(canvas) {
     gl.uniform1f(sky.u.uTime, opts.time || 0);
     gl.uniform1f(sky.u.uWeird, opts.skyWeird ? 1 : 0);
     gl.uniform1f(sky.u.uGrid, opts.skyGrid ? 1 : 0);
-    gl.uniform1f(sky.u.uStars, w.sky.stars || 0);
+    gl.uniform1f(sky.u.uStars, (w.sky.stars || 0) * (1 - (w.sky.clouds || 0) * 0.7));
+    gl.uniform1f(sky.u.uClouds, w.sky.clouds || 0);
+    const Lc = w.light || { day: 1, dusk: 0 };
+    gl.uniform1f(sky.u.uCloudLight, Math.max(Lc.day, Lc.dusk * 0.7));
+    gl.uniform3fv(sky.u.uCloudWarm, Lc.dusk > 0.2 ? [1.0, 0.62, 0.45] : colour(w.sky.bottom).slice(0, 3));
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
     const sl = gl.getAttribLocation(sky.prog, "aPos");

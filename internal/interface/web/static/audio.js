@@ -312,6 +312,16 @@ export function playSound(mode, intensity = 0) {
   }
 }
 
+// audioOut is the shared audio context and the bus to play into, for a
+// view's own sounds (the walkable world's ambience), or null where there is
+// no Web Audio. isMuted reports the header's mute toggle, which those sounds
+// follow too.
+export function audioOut() {
+  if (!ensureAudio()) return null;
+  return { ctx: audioCtx, bus: dryBus, noise: noiseBuffer };
+}
+export function isMuted() { return muted; }
+
 // First-gesture audio unlock. A browser only lets an AudioContext start (or
 // resume from "suspended") inside a real user gesture. Every cue is played after
 // an await (the /api/execute round-trip), which on WebKit (Safari, iOS) falls
