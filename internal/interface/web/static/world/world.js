@@ -68,9 +68,11 @@ on("state", ({ state: s, prev, mode }) => {
     player.x = at.x; player.z = at.z; player.yaw = at.yaw; player.pitch = 0.05;
     placed = true;
   } else if (through && mode) {
-    // Through the rift: you come out the far side of it, in the new reality.
+    // Through the rift: you come out the far side of it, in the new reality,
+    // carried on the way you were going (even walking backwards).
     const far = world.bounds.r ? 0.9 : 2.2;
-    moveTo(through.x + Math.sin(player.yaw) * far, through.z + Math.cos(player.yaw) * far);
+    const [dx, dz] = through.dir;
+    moveTo(through.x + dx * far, through.z + dz * far);
   }
   through = null;
   armed = false;
@@ -282,7 +284,14 @@ async function enter(portal) {
 
 async function go(command, portal) {
   pending = true;
-  through = portal || null;
+  // The way you went in: from where you stand to the portal's middle (or the
+  // way you face, if you are right in it).
+  if (portal) {
+    let dx = portal.x - player.x, dz = portal.z - player.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.05) { dx = Math.sin(player.yaw); dz = Math.cos(player.yaw); } else { dx /= d; dz /= d; }
+    through = { x: portal.x, z: portal.z, dir: [dx, dz] };
+  } else through = null;
   const before = state && state.session;
   await runMove(command);
   if (!sessionMoved(before, state && state.session)) {
@@ -340,10 +349,32 @@ function frame(t) {
   if (!active || !world || !ctx) return;
   const dt = Math.min(0.1, last ? (t - last) / 1000 : 0);
   last = t;
-  step(dt, t);
-  moveLife(t);
-  draw(t);
+  // Whatever goes wrong in one frame, the next one comes: an error must
+  // never stop the view (it would freeze, deaf to every key and drag).
+  try {
+    step(dt, t);
+    moveLife(t);
+    draw(t);
+  } catch (err) {
+    failed(err);
+  }
   raf = requestAnimationFrame(frame);
+}
+
+// failed reports a frame that went wrong, once, in the console and over the
+// view. If it was the GPU's drawing, the canvas renderer takes over.
+let reported = false;
+function failed(err) {
+  if (gl3d && drawingOnGPU) {
+    gl3d = null;
+    console.error("The 3D view's WebGL drawing failed; drawing on the canvas instead.", err);
+    say(`WebGL failed (${err && err.message}); switched to the simple renderer.`);
+    return;
+  }
+  if (reported) return;
+  reported = true;
+  console.error("The 3D view hit an error:", err);
+  say(`Something went wrong drawing this view: ${err && err.message}`);
 }
 
 function draw(t) {
@@ -363,7 +394,10 @@ function draw(t) {
   ctx.save();
   if (S.consensus && Math.sin(t / 900) > 0.985 - S.consensus * 0.004) ctx.translate((Math.sin(t) * 6) | 0, 0);
   const g = renderer();
-  if (g && g.draw(world, cam, { ...opts, time: t, skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours") })) {
+  drawingOnGPU = !!g;
+  const drawn = g && g.draw(world, cam, { ...opts, time: t, skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours") });
+  drawingOnGPU = false;
+  if (drawn) {
     // The GPU draws the world; the sprites go over it here, on the 2D canvas
     // the observers' ways of seeing and the transitions work on.
     ctx.drawImage(g.canvas, 0, 0);
@@ -385,7 +419,7 @@ function draw(t) {
 // renderer is the WebGL renderer (gl.js) on a canvas the size of the view's,
 // made on first use; null where WebGL2 is missing, and the canvas renderer
 // (engine.js) draws instead.
-let gl3d;
+let gl3d, drawingOnGPU = false;
 function renderer() {
   if (gl3d === undefined) gl3d = createRenderer(document.createElement("canvas"));
   if (gl3d && (gl3d.canvas.width !== canvas.width || gl3d.canvas.height !== canvas.height)) {
@@ -436,7 +470,7 @@ function post(cam, t) {
     ctx.drawImage(canvas, Math.sin(t / 700) * (4 + S.quantum * 2), Math.cos(t / 900) * 2);
     ctx.globalAlpha = 1;
   }
-  if (v("heat-shimmer")) for (let y = Math.floor(H * 0.45); y < H; y += 4) ctx.drawImage(canvas, 0, y, W, 4, Math.sin(y / 9 + t / 160) * 2.5, y, W, 4);
+  if (v("heat-shimmer")) for (let y = Math.floor(H * 0.45); y < H; y += 4) { const h = Math.min(4, H - y); ctx.drawImage(canvas, 0, y, W, h, Math.sin(y / 9 + t / 160) * 2.5, y, W, h); }
   if (v("extra-direction")) {
     ctx.save(); ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = 0.22;
     ctx.translate(W / 2, H / 2); ctx.rotate(Math.sin(t / 2000) * 0.08); ctx.scale(1.04, 1.04); ctx.translate(-W / 2, -H / 2);
@@ -609,7 +643,9 @@ function drawEffect(t) {
       break;
     }
     case "glitch":
-      for (let k = 0; k < 12; k++) { const y = Math.random() * H, h = 4 + Math.random() * 20; ctx.drawImage(canvas, 0, y, W, h, (Math.random() - 0.5) * 60 * out, y, W, h); }
+      // Strips of the picture, torn sideways (kept inside it: some browsers
+      // refuse to copy from outside the canvas).
+      for (let k = 0; k < 12; k++) { const h = Math.max(1, Math.min(H, Math.round(4 + Math.random() * 20))), y = Math.floor(Math.random() * (H - h + 1)); ctx.drawImage(canvas, 0, y, W, h, (Math.random() - 0.5) * 60 * out, y, W, h); }
       ctx.fillStyle = `rgba(${rgb},${0.25 * out})`; ctx.fillRect(0, 0, W, H);
       break;
     case "blink": { // Eyelids close and open: you wake as someone else.
@@ -795,6 +831,7 @@ if (root) {
     portals: world ? world.portals.map(({ title, command, x, z, kind }) => ({ title, command, x, z, kind })) : [],
     visuals: world ? [...world.look.vis] : [],
     beacon: way && way.portal ? way.portal.command : null,
+    pending, armed, keys: [...keys], renderer: gl3d ? "webgl" : "canvas",
   });
   root.walkInto = (command) => {
     const p = world && world.portals.find((q) => q.command === command);

@@ -259,6 +259,20 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   await expect(page.locator("#axes .badge", { hasText: "quantum" })).toHaveText("quantum Q1", { timeout: 30000 });
   await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Home");
 
+  // After the crossing the controls still answer: a step aside with the
+  // keyboard, and a turn with a drag.
+  const before = await view.evaluate((v) => v.walkState().player);
+  await page.locator("#world-canvas").focus();
+  await page.keyboard.down("KeyA");
+  await expect.poll(() => view.evaluate((v, b) => Math.hypot(v.walkState().player.x - b.x, v.walkState().player.z - b.z), before)).toBeGreaterThan(0.2);
+  await page.keyboard.up("KeyA");
+  const box = await page.locator("#world-canvas").boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 3, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => view.evaluate((v, b) => Math.abs(v.walkState().player.yaw - b.yaw), before)).toBeGreaterThan(0.2);
+
   // Walking through the gate to the station takes you there, in this reality.
   const gate = await view.evaluate((v) => v.walkState().portals.find((p) => p.kind === "door" && p.title.includes("Station")).command);
   expect(await view.evaluate((v, c) => v.walkInto(c), gate)).toBe(true);
