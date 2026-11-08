@@ -1,4 +1,4 @@
-// Browser smoke test: load the map in a real browser and play moves, failing on
+// Browser smoke test: load the page in a real browser and play moves, failing on
 // any script error. The unit tests (../logic.test.mjs) cover the pure logic; this
 // catches what they can't: a module that fails to load or link, a missing
 // import, or a handler that throws once it runs against the real DOM.
@@ -14,12 +14,20 @@ function watchErrors(page) {
   return errors;
 }
 
+// showMap switches from the scene (the default view) to the map.
+async function showMap(page) {
+  await expect(page.locator("#scene")).toBeVisible();
+  await page.locator("#view-mode").click();
+  await expect(page.locator("#map")).toBeVisible();
+  await expect(page.locator("#scene")).toBeHidden();
+}
+
 test.beforeEach(async ({ request }) => {
   // Start every test from the built-in map, whatever an earlier test did.
   expect((await request.post("/api/reset", { data: {} })).ok()).toBeTruthy();
 });
 
-test("loads the map and plays a move from the command line", async ({ page }) => {
+test("loads and plays a move from the command line", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
 
@@ -52,6 +60,7 @@ test("plays a move by picking a ghost on the map", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
+  await showMap(page);
   // The axis badges show the reality you are in; a ghost move changes one.
   const axes = page.locator("#axes");
   const before = await axes.textContent();
@@ -100,32 +109,66 @@ test("plays a move by picking a ghost on the map", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("the scene view stays hidden until unlocked", async ({ page }) => {
+test("opens on the scene and switches to the map and back", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
 
-  // Everyone gets the map, with no sign of the scene and no way to it.
+  // The scene is the default; the view button offers the map.
+  await expect(page.locator("#scene")).toBeVisible();
+  await expect(page.locator("#view-mode")).toBeVisible();
+  await expect(page.locator("#view-mode .btn-label")).toHaveText("map");
+  await expect(page.locator("#view-fit")).toBeHidden();
+
+  // The button switches to the map, whose own buttons appear, and the choice
+  // survives a reload; V switches back.
+  await showMap(page);
+  await expect(page.locator("#view-fit")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#map")).toBeVisible();
   await expect(page.locator("#scene")).toBeHidden();
-  await expect(page.locator("#view-mode")).toBeHidden();
   await page.locator("#map").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("KeyV");
-  await expect(page.locator("#scene")).toBeHidden();
-
-  // ?scene=0 after an unlock locks it again.
-  await page.goto("/?scene");
   await expect(page.locator("#scene")).toBeVisible();
+
+  // There is no address switch any more: ?scene is just ignored.
   await page.goto("/?scene=0");
-  await expect(page.locator("#scene")).toBeHidden();
-  await expect(page.locator("#view-mode")).toBeHidden();
+  await expect(page.locator("#scene")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the game button turns the energy limit off and on", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  const game = page.locator("#game-btn");
+  const energy = page.locator("#budget");
+  await expect(game).toHaveText(/game on/);
+  await expect(game).toHaveAttribute("aria-pressed", "true");
+  await expect(energy).toBeVisible();
+  await expect(page.locator("#objective")).toBeVisible();
+
+  // Off: no energy chip, no objective, and a move the pool could never cover
+  // (a universe hop costs 5,000 against a pool of 1,000) goes through.
+  await game.click();
+  await expect(game).toHaveText(/game off/);
+  await expect(game).toHaveAttribute("aria-pressed", "false");
+  await expect(energy).toBeHidden();
+  await expect(page.locator("#objective")).toBeHidden();
+  await page.fill("#cmd", "universe");
+  await page.press("#cmd", "Enter");
+  await expect(page.locator("#axes .badge", { hasText: "universe" })).toHaveText("universe U1");
+
+  // On again: a fresh game from here, with a full pool.
+  await game.click();
+  await expect(game).toHaveText(/game on/);
+  await expect(energy).toBeVisible();
+  await expect(energy).toContainText("1000");
   expect(errors).toEqual([]);
 });
 
 test("plays moves from the scene view", async ({ page }) => {
   const errors = watchErrors(page);
-  // ?scene unlocks the scene view and opens it; the parameter leaves the address.
-  await page.goto("/?scene");
-  await expect(page).toHaveURL(/\/$/);
+  await page.goto("/");
 
   // It opens on the scene: where you are, with no reality notes at home.
   await expect(page.locator("#scene")).toBeVisible();

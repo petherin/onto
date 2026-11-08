@@ -18,7 +18,7 @@ const NoAffordableQuestMessage = "No quest in the objective pool fits the curren
 // in force — as opposed to finite energy spent down to nothing, which is still
 // "in force" but exhausted. Quest affordability keys off this so "no limit" is
 // never confused with "no energy left".
-func (a *App) energyInForce() bool { return a.energyMax > 0 }
+func (a *App) energyInForce() bool { return !a.gameOff && a.energyMax > 0 }
 
 // newSession builds a session at the given position and applies the configured
 // game rules (energy pool and quest chain), so New and Reset stay consistent. An
@@ -27,6 +27,15 @@ func (a *App) energyInForce() bool { return a.energyMax > 0 }
 // energy cap the session simply starts with no objective.
 func (a *App) newSession(location string, coord universe.CoordinateVO) *exploration.Entity {
 	s := exploration.NewEntity(location, coord)
+	if !a.gameOff {
+		a.applyGameRules(s)
+	}
+	return s
+}
+
+// applyGameRules gives s a full energy pool and a fresh quest from the
+// configured rules.
+func (a *App) applyGameRules(s *exploration.Entity) {
 	if a.energyInForce() {
 		s.SetEnergy(a.energyMax, a.energyRegen)
 	}
@@ -38,14 +47,13 @@ func (a *App) newSession(location string, coord universe.CoordinateVO) *explorat
 			s.SetTargets(chain)
 		}
 	}
-	return s
 }
 
 // CanRollQuest reports whether 'quest' can roll a new quest: only when an
 // objective pool is configured (ONTO_OBJECTIVES, game mode on). Otherwise the
 // quest is fixed and 'quest' just says so, so delivery layers can hide the
 // action.
-func (a *App) CanRollQuest() bool { return len(a.objectivePool) > 0 }
+func (a *App) CanRollQuest() bool { return !a.gameOff && len(a.objectivePool) > 0 }
 
 // NewQuest re-rolls the quest chain from the configured objective pool, resetting
 // objective progress (and the win flag) while keeping the current position and

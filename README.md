@@ -29,7 +29,7 @@ There are two ways to play. Both run the same game on the same saved map
 | Command | What you get |
 |---|---|
 | `make cli` | **Terminal.** A text prompt where you type commands such as `where`, `travel park`, `shift` and `home`. |
-| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see the universe as a 3D map: double-click (or double-tap) a place to go there, or use the moves ringed around you. |
+| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see the place you are in, pictured as the current reality has changed it, with its ways on and its rifts into other realities. The view button (or V) switches to a 3D map of every reality explored. |
 
 ```bash
 make cli    # terminal version  (same as: go run ./cmd/cli)
@@ -38,13 +38,23 @@ make web    # browser version   (same as: go run ./cmd/web)
 
 To use a different address for the browser version, set `ONTO_WEB_ADDR`
 (e.g. `ONTO_WEB_ADDR=:9000 make web`). Game mode is on in both; set
-`ONTO_GAME=0` to turn it off.
+`ONTO_GAME=0` to start with it off, or switch it while playing with `game off` /
+`game on` (the 🎮 button in the browser).
 
 ### Reality Map (browser)
 
-The browser version draws the universe as a 3D graph. It is only a display:
-it sends your commands to the same game code the terminal version uses (via a
-small JSON API, `/api/state` and `/api/execute`).
+The browser version has two views, switched with the header's view button or
+V (the choice is remembered). Both are only displays: they send your commands
+to the same game code the terminal version uses (via a small JSON API,
+`/api/state` and `/api/execute`).
+
+**Scene** (the default) — the place you are in: a picture of it as the current
+reality has changed it (two moons, a flooded street, scan lines in a
+simulation, the world as a bat would sense it), what is different here in
+words, the ways on by ordinary travel, and a rift for every reality move, each
+with a glimpse of what it would find. The map sits in the corner as a minimap.
+
+**Map** — the universe as a 3D graph, described below.
 
 **Reading the map** — nodes and edges are colour-coded so it answers "where can
 I go?" at a glance:
@@ -572,6 +582,8 @@ The explorer can run as a small game. When enabled (the default for both `cmd/cl
 `where` shows your **energy remaining** (with regen rate), the **objective checklist** (each objective ticked once completed, with the current one marked as reached while you head home), your progress and **par** (plus your rating once won) at every step, and the browser HUD shows an energy chip (red when depleted) and an objective badge (per-objective progress `N/M`: reach the current waypoint → return home to complete it → won, with par and your star rating on the win).
 
 Returning home is **always allowed**, even when the walk home costs more than energy covers — an over-energy return completes rather than stranding you, and remaining energy simply reports as empty (`0`) rather than going negative.
+
+To explore or test without the energy limit getting in the way, `game off` (or the 🎮 button in the browser header) lifts the limit and drops the objective, keeping your position and map; `game on` starts a fresh game from where you are, with a full energy pool and a new quest. The choice lasts until you change it or the app restarts, and a map reset keeps it.
 
 Game mode is off when no energy pool is set (a cap of `0` means unlimited spending and no objective), which is how the delivery-layer tests exercise navigation without the game rules.
 

@@ -112,6 +112,8 @@ func (a *App) dispatch(input string) string {
 			return err.Error()
 		}
 		return msg
+	case "game":
+		return a.gameCommand(args)
 	case "quest":
 		if args != "" {
 			return "Usage: quest"

@@ -268,6 +268,33 @@ func TestState_JSONKeysMatchFrontend(t *testing.T) {
 	}
 }
 
+// TestState_GameMode: the state says whether game mode is on, for the header's
+// game button, and follows the game command.
+func TestState_GameMode(t *testing.T) {
+	s := newTestServer(t, facade.WithEnergy(100, 5))
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	game := func(resp *http.Response) bool {
+		t.Helper()
+		defer func() { _ = resp.Body.Close() }()
+		var payload struct {
+			Game    bool `json:"game"`
+			Session struct{ HasEnergy bool }
+		}
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&payload))
+		assert.Equal(t, payload.Game, payload.Session.HasEnergy, "the energy pool follows game mode")
+		return payload.Game
+	}
+
+	resp, err := http.Get(srv.URL + "/api/state")
+	require.NoError(t, err)
+	assert.True(t, game(resp))
+
+	resp, err = http.Post(srv.URL+"/api/execute", "application/json", strings.NewReader(`{"command":"game off"}`))
+	require.NoError(t, err)
+	assert.False(t, game(resp))
+}
+
 // TestScenePicture_DrawsEveryVisual: the scene picture (static/scene/look.js)
 // knows every visual a scene note can carry and has a drawing for every place
 // on the starting map, so no change the words describe is missing from the

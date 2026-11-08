@@ -24,10 +24,8 @@ reference view.
    registerView({ id: "foo", label: "foo", icon: "🔭", root });
    ```
 
-   `registerView` also takes `show()` / `hide()` (called on switching),
-   `secret: true` (hidden until the browser opens the site with `?foo`;
-   `?foo=0` hides it again) and `minimap(on)` (offer an inset of this view
-   while another is active).
+   `registerView` also takes `show()` / `hide()` (called on switching) and
+   `minimap(on)` (offer an inset of this view while another is active).
 2. Add `static/foo/foo.css`, styling only elements inside `#foo-view`.
 3. In `static/index.html`: add `<link rel="stylesheet" href="foo/foo.css" />`
    and a `<div id="foo-view">…</div>` block inside `#stage`, beside the others.
