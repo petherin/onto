@@ -12,18 +12,28 @@
 // the observers' ways of seeing and the transitions over it. Where WebGL2 is
 // missing, world.js falls back to engine.js.
 
-const FLOATS = 17; // position 3, normal 3, colour 3, alpha 1, bary 3, edge mask 3, flags 1
+const FLOATS = 18; // position 3, normal 3, colour 3, alpha 1, bary 3, edge mask 3, flags 1, material 1
 const WIRE = 1, HORIZON = 2;
+const LAMPS = 12;
+
+// MATERIALS numbers the surfaces build.js names, for the world shader's
+// patterns: brick courses, stone blocks, slate, grass, paving slabs, rippling
+// water, windows that glow at night, glowing rift rings and swirling rift
+// surfaces.
+export const MATERIALS = {
+  brick: 1, stone: 2, roof: 3, grass: 4, paving: 5, water: 6, "window-lit": 7, glass: 8,
+  wood: 9, leaf: 10, glow: 11, portal: 12, metal: 13, gate: 14,
+};
 const NEAR = 0.05, FAR = 420;
 const SHADOW_SIZE = 2048, SHADOW_SPAN = 46;
 
 const WORLD_VS = `#version 300 es
-in vec3 aPos; in vec3 aNrm; in vec3 aCol; in float aAlpha; in vec3 aBary; in vec3 aMask; in float aFlags;
+in vec3 aPos; in vec3 aNrm; in vec3 aCol; in float aAlpha; in vec3 aBary; in vec3 aMask; in float aFlags; in float aMat;
 uniform mat4 uViewProj; uniform mat4 uLight; uniform vec3 uOffset;
-out vec3 vWorld; out vec3 vNrm; out vec3 vCol; out float vAlpha; out vec3 vBary; out vec3 vMask; out float vFlags; out vec4 vLight;
+out vec3 vWorld; out vec3 vNrm; out vec3 vCol; out float vAlpha; out vec3 vBary; out vec3 vMask; out float vFlags; out vec4 vLight; out float vMat;
 void main() {
   vec3 p = aPos + uOffset;
-  vWorld = p; vNrm = aNrm; vCol = aCol; vAlpha = aAlpha; vBary = aBary; vMask = aMask; vFlags = aFlags;
+  vWorld = p; vNrm = aNrm; vCol = aCol; vAlpha = aAlpha; vBary = aBary; vMask = aMask; vFlags = aFlags; vMat = aMat;
   vLight = uLight * vec4(p, 1.0);
   gl_Position = uViewProj * vec4(p, 1.0);
 }`;
@@ -31,11 +41,28 @@ void main() {
 const WORLD_FS = `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
-in vec3 vWorld; in vec3 vNrm; in vec3 vCol; in float vAlpha; in vec3 vBary; in vec3 vMask; in float vFlags; in vec4 vLight;
+in vec3 vWorld; in vec3 vNrm; in vec3 vCol; in float vAlpha; in vec3 vBary; in vec3 vMask; in float vFlags; in vec4 vLight; in float vMat;
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyAmb; uniform vec3 uGroundAmb;
 uniform vec3 uFog; uniform float uFogNear; uniform float uFogFar; uniform vec3 uEye;
 uniform float uWireFar; uniform float uFlatFar; uniform sampler2DShadow uShadow;
+uniform float uTime; uniform float uNight; uniform vec3 uSkyTop; uniform vec3 uSkyBottom;
+uniform vec4 uLamp[${LAMPS}]; uniform int uLamps; uniform vec3 uLampCol;
 out vec4 outColour;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+// line is 1 on a thin line where x crosses a whole number (width w), smoothed
+// by the pixel's footprint so it never shimmers.
+float line(float x, float w) {
+  float d = abs(fract(x + 0.5) - 0.5);
+  float fw = fwidth(x);
+  return 1.0 - smoothstep(w, w + fw * 1.2, d);
+}
+
 float lightAt(vec3 n) {
   vec3 l = vLight.xyz / vLight.w * 0.5 + 0.5;
   if (l.x < 0.0 || l.x > 1.0 || l.y < 0.0 || l.y > 1.0 || l.z > 1.0) return 1.0;
@@ -46,9 +73,11 @@ float lightAt(vec3 n) {
     s += texture(uShadow, vec3(l.xy + vec2(x, y) * texel, l.z - bias));
   return s / 9.0;
 }
+
 void main() {
   float dist = distance(vWorld, uEye);
   int flags = int(vFlags + 0.5);
+  int mat = int(vMat + 0.5);
   bool wire = (flags & ${WIRE}) != 0 || (uWireFar > 0.0 && dist > uWireFar);
   if (wire) {
     // Only the polygon's own edges, as lines.
@@ -59,14 +88,97 @@ void main() {
   }
   vec3 n = normalize(vNrm);
   if (!gl_FrontFacing) n = -n;
+  vec3 view = normalize(uEye - vWorld);
   vec3 base = vCol / 255.0;
-  if (uFlatFar > 0.0 && dist > uFlatFar) base = vec3(0.5);
+  float alpha = vAlpha;
+
+  // Where on the surface: across and up a wall, or over the ground.
+  vec2 uv;
+  if (abs(n.y) > 0.7) uv = vWorld.xz;
+  else { vec2 t = normalize(vec2(-n.z, n.x)); uv = vec2(dot(vWorld.xz, t), vWorld.y); }
+  float detail = 1.0 - smoothstep(22.0, 45.0, dist);
+  float glow = 0.0;   // light of its own, seen whatever the sun
+  float shine = 0.0;  // how glossy
+
+  if (mat == 1) { // brick: courses of 0.25 m, bricks of 0.5 m, staggered
+    float row = floor(uv.y / 0.25);
+    float u = uv.x / 0.5 + 0.5 * mod(row, 2.0);
+    float mortar = max(line(uv.y / 0.25, 0.06), line(u, 0.035));
+    base *= mix(1.0, 0.86 + 0.28 * hash(vec2(floor(u), row)), detail);
+    base = mix(base, vec3(0.78, 0.74, 0.68), mortar * detail * 0.85);
+  } else if (mat == 2) { // stone: larger blocks
+    float row = floor(uv.y / 0.45);
+    float u = uv.x / 0.9 + 0.37 * mod(row, 3.0);
+    float joint = max(line(uv.y / 0.45, 0.03), line(u, 0.02));
+    base *= mix(1.0, 0.88 + 0.22 * hash(vec2(floor(u), row)) + 0.08 * noise(uv * 3.0), detail);
+    base *= 1.0 - joint * detail * 0.3;
+  } else if (mat == 3) { // slate: overlapping rows
+    float r = line(vWorld.y / 0.22, 0.05);
+    base *= mix(1.0, 0.85 + 0.2 * hash(vec2(floor(uv.x / 0.35), floor(vWorld.y / 0.22))), detail);
+    base *= 1.0 - r * 0.35 * detail;
+  } else if (mat == 4) { // grass: patches of light and dark, tinged with yellow
+    float g = noise(uv * 0.35) * 0.6 + noise(uv * 2.1) * 0.4;
+    base *= 0.82 + 0.36 * g;
+    base = mix(base, base * vec3(1.15, 1.08, 0.7), noise(uv * 0.12) * 0.35);
+  } else if (mat == 5) { // paving: slabs
+    float j = max(line(uv.x / 1.2, 0.025), line(uv.y / 1.2, 0.025));
+    base *= mix(1.0, 0.9 + 0.18 * hash(floor(uv / 1.2)), detail);
+    base *= 1.0 - j * 0.35 * detail;
+  } else if (mat == 6) { // water: ripples that move, the sky in it, a glint of sun
+    vec2 w = vWorld.xz;
+    float t = uTime * 0.0012;
+    vec3 rn = normalize(vec3(
+      0.06 * sin(w.x * 1.7 + t * 2.0) + 0.04 * sin(w.y * 2.3 - t * 1.4 + w.x),
+      1.0,
+      0.06 * cos(w.y * 1.9 + t * 1.7) + 0.04 * cos(w.x * 2.9 + t)));
+    vec3 r = reflect(-view, rn);
+    vec3 skyC = mix(uSkyBottom, uSkyTop, clamp(r.y * 1.6, 0.0, 1.0));
+    float fres = 0.25 + 0.75 * pow(1.0 - max(dot(view, rn), 0.0), 3.0);
+    vec3 c = mix(base * 0.7, skyC, fres);
+    float spec = pow(max(dot(r, uSun), 0.0), 120.0) * (1.0 - uNight);
+    outColour = vec4(mix(c + spec * vec3(1.0, 0.95, 0.85), uFog, clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0)), max(alpha, 0.85));
+    return;
+  } else if (mat == 7) { // a lit window: a warm glow, brightest at night
+    glow = 0.25 + 0.95 * uNight;
+    shine = 0.4;
+  } else if (mat == 8) { // glass: the sky reflected
+    vec3 r = reflect(-view, n);
+    base = mix(base, mix(uSkyBottom, uSkyTop, clamp(r.y, 0.0, 1.0)), 0.45);
+    shine = 0.6;
+  } else if (mat == 9) { // wood: grain
+    base *= 0.88 + 0.2 * noise(vec2(uv.x * 12.0, uv.y * 1.5));
+  } else if (mat == 10) { // leaves
+    base *= 0.78 + 0.4 * noise(vWorld.xz * 2.5 + vWorld.y * 1.7);
+  } else if (mat == 11) { // a rift's ring: its own light, pulsing
+    glow = 0.7 + 0.3 * sin(uTime * 0.003 + vWorld.x + vWorld.z);
+  } else if (mat == 12 || mat == 14) { // the surface you step through
+    float swirl = mat == 12 ? sin(atan(vWorld.y - 1.6, dot(vWorld.xz, vec2(0.7))) * 3.0 + uTime * 0.002 + dist * 0.2) : 0.0;
+    glow = 0.55 + 0.25 * swirl;
+    alpha = vAlpha * (0.8 + 0.4 * swirl);
+  } else if (mat == 13) { // iron
+    shine = 0.8;
+  }
+
   float sun = max(dot(n, uSun), 0.0);
   float shade = sun > 0.0 ? lightAt(n) : 1.0;
   vec3 ambient = mix(uGroundAmb, uSkyAmb, n.y * 0.5 + 0.5);
-  vec3 c = base * (ambient + uSunCol * sun * shade);
+  vec3 lightSum = ambient + uSunCol * sun * shade;
+  // The lamps, lit as it gets dark.
+  for (int i = 0; i < ${LAMPS}; i++) {
+    if (i >= uLamps) break;
+    vec3 L = uLamp[i].xyz - vWorld;
+    float d = length(L);
+    float fall = uLamp[i].w / (1.0 + 0.09 * d * d);
+    lightSum += uLampCol * fall * (0.3 + 0.7 * max(dot(n, L / d), 0.0));
+  }
+  vec3 c = base * lightSum;
+  if (shine > 0.0) {
+    vec3 h = normalize(uSun + view);
+    c += uSunCol * pow(max(dot(n, h), 0.0), 40.0) * shine * shade;
+  }
+  c += base * glow;
   float f = (flags & ${HORIZON}) != 0 ? 0.4 : clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
-  outColour = vec4(mix(c, uFog, f), vAlpha);
+  outColour = vec4(mix(c, uFog, f * (glow > 0.5 ? 0.6 : 1.0)), alpha);
 }`;
 
 const SHADOW_VS = `#version 300 es
@@ -83,8 +195,9 @@ precision highp float;
 in vec2 vNdc;
 uniform mat4 uInvViewProj; uniform vec3 uTop; uniform vec3 uBottom; uniform vec3 uFog;
 uniform vec4 uBody[4]; uniform vec4 uBodyCol[4]; uniform int uBodies;
-uniform float uTime; uniform float uWeird; uniform float uGrid;
+uniform float uTime; uniform float uWeird; uniform float uGrid; uniform float uStars;
 out vec4 outColour;
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 vec3 hue(vec3 c, float a) {
   const vec3 k = vec3(0.57735);
   float ca = cos(a);
@@ -96,6 +209,11 @@ void main() {
   float up = dir.y;
   vec3 c = up < 0.0 ? uFog : mix(uBottom, uTop, smoothstep(0.0, 0.55, up));
   if (uWeird > 0.0) c = hue(c, uTime * 0.0004);
+  if (uStars > 0.0 && up > 0.02) { // Stars, twinkling.
+    vec3 cell = floor(dir * 260.0);
+    float s = hash3(cell);
+    if (s > 0.9965) c = mix(c, vec3(1.0), uStars * (0.55 + 0.45 * sin(uTime * 0.004 + s * 300.0)) * smoothstep(0.02, 0.15, up));
+  }
   for (int i = 0; i < 4; i++) {
     if (i >= uBodies) break;
     float d = acos(clamp(dot(dir, normalize(uBody[i].xyz)), -1.0, 1.0));
@@ -221,12 +339,13 @@ export function fan(polys, { solid }) {
     const c = p.base || p.rgb;
     const alpha = p.alpha ?? 1;
     const flags = (p.wire ? WIRE : 0) | (p.horizon ? HORIZON : 0);
+    const mat = MATERIALS[p.mat] || 0;
     for (let i = 1; i < n - 1; i++) {
       const tri = [pts[0], pts[i], pts[i + 1]];
       const mask = [1, i + 1 === n - 1 ? 1 : 0, i === 1 ? 1 : 0];
       for (let k = 0; k < 3; k++) {
         const v = tri[k];
-        out.set([v[0], v[1], v[2], nrm[0], nrm[1], nrm[2], c[0], c[1], c[2], alpha, ...bary[k], ...mask, flags], o);
+        out.set([v[0], v[1], v[2], nrm[0], nrm[1], nrm[2], c[0], c[1], c[2], alpha, ...bary[k], ...mask, flags, mat], o);
         o += FLOATS;
       }
     }
@@ -298,7 +417,7 @@ export function createRenderer(canvas) {
     if (!layer.vao) {
       layer.vao = gl.createVertexArray();
       gl.bindVertexArray(layer.vao);
-      const attrs = [["aPos", 3, 0], ["aNrm", 3, 3], ["aCol", 3, 6], ["aAlpha", 1, 9], ["aBary", 3, 10], ["aMask", 3, 13], ["aFlags", 1, 16]];
+      const attrs = [["aPos", 3, 0], ["aNrm", 3, 3], ["aCol", 3, 6], ["aAlpha", 1, 9], ["aBary", 3, 10], ["aMask", 3, 13], ["aFlags", 1, 16], ["aMat", 1, 17]];
       for (const [name, size, off] of attrs) {
         const loc = gl.getAttribLocation(world.prog, name);
         if (loc < 0) continue;
@@ -381,6 +500,7 @@ export function createRenderer(canvas) {
       gl.uniform1f(sky.u.uTime, opts.time || 0);
       gl.uniform1f(sky.u.uWeird, opts.skyWeird ? 1 : 0);
       gl.uniform1f(sky.u.uGrid, opts.skyGrid ? 1 : 0);
+      gl.uniform1f(sky.u.uStars, w.sky.stars || 0);
       gl.bindVertexArray(null);
       gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
       const sl = gl.getAttribLocation(sky.prog, "aPos");
@@ -399,10 +519,21 @@ export function createRenderer(canvas) {
       gl.uniformMatrix4fv(u.uViewProj, false, vp);
       gl.uniformMatrix4fv(u.uLight, false, light);
       gl.uniform3fv(u.uSun, sunDir);
-      const night = w.sky.night ? 0.35 : 1;
-      gl.uniform3f(u.uSunCol, 0.62 * night, 0.6 * night, 0.55 * night);
-      gl.uniform3f(u.uSkyAmb, 0.55, 0.58, 0.64);
-      gl.uniform3f(u.uGroundAmb, 0.36, 0.34, 0.3);
+      const L = w.light || { day: 1, dusk: 0, sunCol: [0.62, 0.6, 0.55], ambient: [0.55, 0.58, 0.64], lamps: 0 };
+      gl.uniform3fv(u.uSunCol, L.sunCol);
+      gl.uniform3fv(u.uSkyAmb, L.ambient);
+      gl.uniform3fv(u.uGroundAmb, L.ambient.map((c) => c * 0.62));
+      gl.uniform1f(u.uNight, 1 - L.day);
+      gl.uniform1f(u.uTime, opts.time || 0);
+      gl.uniform3fv(u.uSkyTop, colour(w.sky.top).slice(0, 3));
+      gl.uniform3fv(u.uSkyBottom, colour(w.sky.bottom).slice(0, 3));
+      // The nearest lamps light the street as it gets dark.
+      const lamps = (w.anim.lamps || []).slice().sort((a, b) => Math.hypot(a[0] - cam.pos[0], a[2] - cam.pos[2]) - Math.hypot(b[0] - cam.pos[0], b[2] - cam.pos[2])).slice(0, LAMPS);
+      const ld = new Float32Array(LAMPS * 4);
+      lamps.forEach((l, i) => ld.set([l[0], l[1] - 0.2, l[2], 2.4 * L.lamps], i * 4));
+      gl.uniform4fv(u.uLamp, ld);
+      gl.uniform1i(u.uLamps, L.lamps > 0.02 ? lamps.length : 0);
+      gl.uniform3f(u.uLampCol, 1.0, 0.78, 0.45);
       gl.uniform3fv(u.uFog, w.fog.rgb.map((v) => v / 255));
       gl.uniform1f(u.uFogNear, w.fog.near);
       gl.uniform1f(u.uFogFar, w.fog.far);
