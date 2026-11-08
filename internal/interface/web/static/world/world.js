@@ -516,8 +516,10 @@ function draw(t) {
 // first use. three.js (gl-three.js: realistic materials, the sky's light,
 // soft shadows, bloom) is loaded in the background; until it is ready, or if
 // it fails, plain WebGL (gl.js) draws; where WebGL2 is missing, null, and the
-// canvas renderer (engine.js) draws instead. ?renderer=gl or ?renderer=canvas
-// in the address picks a simpler one.
+// canvas renderer (engine.js) draws instead. Where WebGL is drawn in software
+// (no GPU: SwiftShader, llvmpipe), three.js's HDR and post-processing would
+// stall the page, so plain WebGL stays. ?renderer=three, gl or canvas in the
+// address picks one.
 let gl3d, drawingOnGPU = false;
 const wanted = (() => { try { return new URLSearchParams(location.search).get("renderer"); } catch { return null; } })();
 function glOn(create) {
@@ -545,10 +547,19 @@ async function loadThree() {
     console.warn("three.js renderer unavailable; drawing with plain WebGL.", err);
   }
 }
+// software reports whether WebGL on canvas is drawn by the CPU.
+function software(c) {
+  try {
+    const gl = c.getContext("webgl2");
+    const info = gl && gl.getExtension("WEBGL_debug_renderer_info");
+    const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl && gl.getParameter(gl.RENDERER);
+    return /swiftshader|llvmpipe|softpipe|software/i.test(String(name || ""));
+  } catch { return false; }
+}
 function renderer() {
   if (gl3d === undefined) {
     gl3d = wanted === "canvas" ? null : glOn(createRenderer);
-    if (gl3d && wanted !== "gl") loadThree();
+    if (gl3d && (wanted === "three" || (wanted !== "gl" && !software(gl3d.canvas)))) loadThree();
   }
   if (gl3d && (gl3d.canvas.width !== canvas.width || gl3d.canvas.height !== canvas.height)) {
     gl3d.canvas.width = canvas.width;

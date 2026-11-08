@@ -251,7 +251,9 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   // The walks take real time: some twenty metres to the rift, more to the gate.
   test.setTimeout(90000);
   const errors = watchErrors(page);
-  await page.goto("/");
+  // three.js even where WebGL is drawn in software (as on CI), which would
+  // otherwise keep plain WebGL.
+  await page.goto("/?renderer=three");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
   const view = page.locator("#world-view");
   await expect(view).toBeVisible();

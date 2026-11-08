@@ -89,7 +89,9 @@ picture with bloom round the sun, lit windows and the rifts, and soft shadows
 in corners. Until three.js has loaded (it comes in the background), or if it
 fails, plain WebGL2 draws the same world (`world/gl.js`: sunlight and
 shadows, fog, a sky with its moons), and a plain canvas where WebGL2 is
-missing; `?renderer=gl` or `?renderer=canvas` in the address picks one.
+missing. A device that draws WebGL in software, without a GPU, keeps plain
+WebGL, which three.js's HDR effects would stall. `?renderer=three`, `?renderer=gl` or
+`?renderer=canvas` in the address picks one.
 three.js is kept in the repository (`static/vendor/three/`), so there is
 still no build step, and the server gzips it on the way out.
 The light follows the reality's time: the hour and season set the sun (as in
