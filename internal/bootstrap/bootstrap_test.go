@@ -98,7 +98,7 @@ func TestGameOptions(t *testing.T) {
 	// single-waypoint quest yields exactly one objective.
 	home, ok := state.Universe.GetLocation(state.StartID)
 	require.True(t, ok)
-	waypoint := facade.DefaultTarget(home.Coordinate)
+	waypoint := facade.DefaultQuestChain(home.Coordinate)[0]
 	app = newApp(t, state, GameOptions(Config{Game: true, Quest: []universe.CoordinateVO{waypoint}}, state))
 	qs := app.Snapshot()
 	assert.True(t, qs.HasTarget)
@@ -141,7 +141,7 @@ func TestGameOptions_ObjectivePool(t *testing.T) {
 	// A fixed quest wins over the pool.
 	home, ok := state.Universe.GetLocation(state.StartID)
 	require.True(t, ok)
-	fixed := []universe.CoordinateVO{facade.DefaultTarget(home.Coordinate)}
+	fixed := []universe.CoordinateVO{facade.DefaultQuestChain(home.Coordinate)[0]}
 	app = newApp(t, state, GameOptions(Config{Game: true, Quest: fixed, Objectives: pool}, state))
 	assert.Equal(t, 1, app.Snapshot().ObjectiveCount)
 

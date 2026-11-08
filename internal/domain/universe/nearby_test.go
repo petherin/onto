@@ -73,7 +73,7 @@ func TestNewNearbyCluster_InsideBranch_CanonicalID(t *testing.T) {
 	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "park", Name: "Park", Coordinate: coord}))
 
 	// Shift into universe U1, then generate a cluster while inside it.
-	require.NoError(t, universe.BranchUniverse(u, "park", coord, "Park", "park-u1", "U1"))
+	require.NoError(t, branchUniverse(u, "park", coord, "Park", "park-u1", "U1"))
 	u1, ok := u.GetLocation("park-u1")
 	require.True(t, ok)
 	locs := addCluster(t, u, "park-u1", u1.Coordinate)
@@ -128,7 +128,7 @@ func TestEnsureLowerContext_NearbyInsideBranch_ConnectsHome(t *testing.T) {
 
 	// Enter U1 (clones park -> park-u1 with a universe-back edge), then expand
 	// two dead ends while inside U1. These nearby nodes have no Origin twin.
-	require.NoError(t, universe.BranchUniverse(u, "park", coord, "Park", "park-u1", "U1"))
+	require.NoError(t, branchUniverse(u, "park", coord, "Park", "park-u1", "U1"))
 	root, ok := u.GetLocation("park-u1")
 	require.True(t, ok)
 	first := addCluster(t, u, "park-u1", root.Coordinate)[0]
@@ -381,7 +381,7 @@ func nestedOrigin(t *testing.T) (*universe.Aggregate, string, universe.Coordinat
 	coord := universe.DefaultCoordinateVO()
 	coord.Location = "Park"
 	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "park", Name: "Park", Coordinate: coord}))
-	require.NoError(t, universe.BranchUniverse(u, "park", coord, "Park", "park-u1", "U1"))
+	require.NoError(t, branchUniverse(u, "park", coord, "Park", "park-u1", "U1"))
 	root, ok := u.GetLocation("park-u1")
 	require.True(t, ok)
 	return u, "park-u1", root.Coordinate

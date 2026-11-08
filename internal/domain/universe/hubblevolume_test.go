@@ -11,7 +11,7 @@ import (
 func TestBranchHubbleVolume_CreatesLocationWithCorrectHubbleVolume(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 
-	require.NoError(t, universe.BranchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
 
 	loc, ok := u.GetLocation("home-h1")
 	require.True(t, ok)
@@ -23,7 +23,7 @@ func TestBranchHubbleVolume_PreservesQuantumBranch(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 	coord.Quantum = "Q2" // pretend we branched from a non-base quantum state
 
-	require.NoError(t, universe.BranchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
 
 	loc, _ := u.GetLocation("home-h1")
 	assert.Equal(t, "Q2", loc.Coordinate.Quantum,
@@ -33,7 +33,7 @@ func TestBranchHubbleVolume_PreservesQuantumBranch(t *testing.T) {
 func TestBranchHubbleVolume_AddsBidirectionalHubbleVolumeEdges(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 
-	require.NoError(t, universe.BranchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
 
 	assert.True(t, edgeTo(u.EdgesFrom("home"), "home-h1", universe.HubbleShift),
 		"source should have forward Hubble-volume edge")
@@ -46,7 +46,7 @@ func TestBranchHubbleVolume_MirrorsPhysicalEdges(t *testing.T) {
 	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "station", Coordinate: coord}))
 	require.NoError(t, u.AddEdge(universe.EdgeVO{From: "home", To: "station", Mode: universe.Walk, Distance: 1.5, Cost: 1}))
 
-	require.NoError(t, universe.BranchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
 
 	assert.True(t, edgeTo(u.EdgesFrom("home-h1"), "station-h1", universe.Walk),
 		"the new Hubble volume should inherit physical walk to station")
@@ -61,7 +61,7 @@ func TestBranchHubbleVolume_DoesNotMirrorHubbleVolumeEdges(t *testing.T) {
 	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "other-tl", Coordinate: coord}))
 	require.NoError(t, u.AddEdge(universe.EdgeVO{From: "home", To: "other-tl", Mode: universe.HubbleShift}))
 
-	require.NoError(t, universe.BranchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
 
 	for _, e := range u.EdgesFrom("home-h1") {
 		assert.NotEqual(t, "other-tl", e.To, "non-physical edges must not be mirrored")
@@ -71,8 +71,8 @@ func TestBranchHubbleVolume_DoesNotMirrorHubbleVolumeEdges(t *testing.T) {
 func TestBranchHubbleVolume_Idempotent(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 
-	require.NoError(t, universe.BranchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
-	require.NoError(t, universe.BranchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
 
 	assert.Len(t, u.AllLocations(), 2)
 }
@@ -80,7 +80,7 @@ func TestBranchHubbleVolume_Idempotent(t *testing.T) {
 func TestBranchHubbleVolume_PreservesOtherCoordinateFields(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 
-	require.NoError(t, universe.BranchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home", coord, "Home", "home-h1", "H1"))
 
 	loc, _ := u.GetLocation("home-h1")
 	assert.Equal(t, coord.Planet, loc.Coordinate.Planet)

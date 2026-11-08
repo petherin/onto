@@ -277,7 +277,7 @@ func TestState_JSONKeysMatchFrontend(t *testing.T) {
 func TestState_GameFieldsSerialized(t *testing.T) {
 	s := newTestServer(t,
 		facade.WithEnergy(facade.DefaultEnergyMax, facade.DefaultRegenPerMove),
-		facade.WithTarget(facade.DefaultTarget(universe.DefaultCoordinateVO())),
+		facade.WithTargets(facade.DefaultQuestChain(universe.DefaultCoordinateVO())[0]),
 	)
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()

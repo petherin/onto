@@ -10,7 +10,7 @@ import "strings"
 // — which are not journeys through space at all (a branching outcome, a
 // different set of physical constants, a different formal system) — another
 // Hubble volume is just an ordinary, extremely distant region of the *same*
-// Level I universe (see BranchHubbleVolume): same physics, different initial
+// Level I universe (see HubbleAxis): same physics, different initial
 // conditions and so a different history. It lies beyond our cosmic horizon, so
 // no physical mode, not even Warp, can reach it: in reality it is unreachable,
 // and the game grants the trip by fiat. It is grouped with the dedicated-

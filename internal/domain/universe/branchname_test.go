@@ -74,9 +74,9 @@ func TestStepBackOutOfOrderKeepsNamesTruthful(t *testing.T) {
 	require.NoError(t, u.AddEdge(universe.EdgeVO{From: "home", To: "station", Mode: universe.Walk, Distance: 1, Cost: 1}))
 	require.NoError(t, u.AddEdge(universe.EdgeVO{From: "station", To: "home", Mode: universe.Walk, Distance: 1, Cost: 1}))
 
-	require.NoError(t, universe.BranchQuantum(u, "home", base, "Home", "home-q1", "Q1"))
+	require.NoError(t, branchQuantum(u, "home", base, "Home", "home-q1", "Q1"))
 	q1, _ := u.GetLocation("home-q1")
-	require.NoError(t, universe.BranchHubbleVolume(u, "home-q1", q1.Coordinate, q1.Name, "home-q1-h1", "H1"))
+	require.NoError(t, branchHubbleVolume(u, "home-q1", q1.Coordinate, q1.Name, "home-q1-h1", "H1"))
 	// Shift back along quantum while staying in H1: a Q0/H1 reality that has
 	// never existed before is created from the Q1/H1 one.
 	lowerID, err := universe.EnsureLowerContext(u, "home-q1-h1", universe.QuantumShift)

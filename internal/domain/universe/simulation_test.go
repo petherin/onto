@@ -11,7 +11,7 @@ import (
 func TestBranchSimulation_CreatesLocationWithCorrectDepth(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 
-	require.NoError(t, universe.BranchSimulation(u, "home", coord, "Home", "home-s1", 1))
+	require.NoError(t, branchSimulation(u, "home", coord, "Home", "home-s1", 1))
 
 	loc, ok := u.GetLocation("home-s1")
 	require.True(t, ok)
@@ -24,7 +24,7 @@ func TestBranchSimulation_PreservesOtherAxes(t *testing.T) {
 	coord.Quantum = "Q2"
 	coord.HubbleVolume = "H1"
 
-	require.NoError(t, universe.BranchSimulation(u, "home", coord, "Home", "home-s1", 1))
+	require.NoError(t, branchSimulation(u, "home", coord, "Home", "home-s1", 1))
 
 	loc, _ := u.GetLocation("home-s1")
 	assert.Equal(t, "Q2", loc.Coordinate.Quantum)
@@ -35,7 +35,7 @@ func TestBranchSimulation_PreservesOtherAxes(t *testing.T) {
 func TestBranchSimulation_AddsBidirectionalSimulationEdges(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 
-	require.NoError(t, universe.BranchSimulation(u, "home", coord, "Home", "home-s1", 1))
+	require.NoError(t, branchSimulation(u, "home", coord, "Home", "home-s1", 1))
 
 	var forward, reverse universe.EdgeVO
 	for _, e := range u.EdgesFrom("home") {
@@ -57,7 +57,7 @@ func TestBranchSimulation_MirrorsPhysicalEdges(t *testing.T) {
 	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "station", Coordinate: coord}))
 	require.NoError(t, u.AddEdge(universe.EdgeVO{From: "home", To: "station", Mode: universe.Walk, Distance: 1.5, Cost: 1}))
 
-	require.NoError(t, universe.BranchSimulation(u, "home", coord, "Home", "home-s1", 1))
+	require.NoError(t, branchSimulation(u, "home", coord, "Home", "home-s1", 1))
 
 	assert.True(t, edgeTo(u.EdgesFrom("home-s1"), "station-s1", universe.Walk))
 	station, ok := u.GetLocation("station-s1")
@@ -68,8 +68,8 @@ func TestBranchSimulation_MirrorsPhysicalEdges(t *testing.T) {
 func TestBranchSimulation_Idempotent(t *testing.T) {
 	u, coord := newBaseUniverse(t)
 
-	require.NoError(t, universe.BranchSimulation(u, "home", coord, "Home", "home-s1", 1))
-	require.NoError(t, universe.BranchSimulation(u, "home", coord, "Home", "home-s1", 1))
+	require.NoError(t, branchSimulation(u, "home", coord, "Home", "home-s1", 1))
+	require.NoError(t, branchSimulation(u, "home", coord, "Home", "home-s1", 1))
 
 	assert.Len(t, u.AllLocations(), 2)
 }

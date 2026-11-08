@@ -54,7 +54,7 @@ func TestBranchTime_RepeatedMovesReplaceLabel(t *testing.T) {
 
 func TestBranchTime_PreservesOtherAxisLabels(t *testing.T) {
 	u, coord := newBaseUniverse(t)
-	require.NoError(t, universe.BranchQuantum(u, "home", coord, "Home", "home-q1", "Q1"))
+	require.NoError(t, branchQuantum(u, "home", coord, "Home", "home-q1", "Q1"))
 	q1, ok := u.GetLocation("home-q1")
 	require.True(t, ok)
 

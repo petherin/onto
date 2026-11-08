@@ -116,7 +116,7 @@ Creating a quantum, Hubble-volume, or consensus branch is not something a `Locat
 
 `BranchContextual` in `internal/domain/universe/branch.go` owns that shared process. `ContextualTransitionSpec` declares the shared transition policy (mode, cost, optional reverse cost, and descriptions), while the caller supplies the destination coordinate.
 
-Everything that differs between reality axes is described once, in that axis's `AxisSpec` in `internal/domain/universe/axis.go`: its travel mode and costs, the coordinate field and how levels are encoded in it, its location-ID suffix, its name shell, and the wording of its edges and new branches. `AxisSpec.Branch` turns that description into a `ContextualTransitionSpec`, and the code that handles every axis (location IDs, names, stepping back down an axis, transition costs, nesting depth) loops over the specs instead of switching on the mode. Adding or changing an axis means editing its spec, not finding the eighth copy of a switch. `BranchQuantum`, `BranchHubbleVolume`, `BranchUniverse`, `BranchMathematics`, `BranchSimulation`, `BranchConsensus`, `BranchObserver`, and `BranchTime` are thin wrappers that set the new value and call their axis's `Branch`. In the application layer the six level-axis commands share one move (`moveAlongLevel`), and return home looks up each axis's step back in one table (`backMoves`). This keeps the aggregate responsible for storing graph state while these stateless domain functions protect navigation invariants. They are plain package-level functions rather than services — they have no dependencies to inject and no interface to swap, so the `Service` suffix would misleadingly imply otherwise.
+Everything that differs between reality axes is described once, in that axis's `AxisSpec` in `internal/domain/universe/axis.go`: its travel mode and costs, the coordinate field and how levels are encoded in it, its location-ID suffix, its name shell, and the wording of its edges and new branches. `AxisSpec.Branch` turns that description into a `ContextualTransitionSpec`, and the code that handles every axis (location IDs, names, stepping back down an axis, transition costs, nesting depth) loops over the specs instead of switching on the mode. Adding or changing an axis means editing its spec, not finding the eighth copy of a switch. The level axes are branched through their spec directly (`QuantumAxis.Branch`, …); `BranchObserver` and `BranchTime` are thin wrappers that set the chosen value and call their axis's `Branch`. In the application layer the six level-axis commands share one move (`moveAlongLevel`), and return home looks up each axis's step back in one table (`backMoves`). This keeps the aggregate responsible for storing graph state while these stateless domain functions protect navigation invariants. They are plain package-level functions rather than services — they have no dependencies to inject and no interface to swap, so the `Service` suffix would misleadingly imply otherwise.
 
 `PathfinderService` in `internal/domain/navigation/pathfinder.go` is a genuine domain
 service: it is an interface with a swappable implementation (`BFSPathfinder`),
@@ -154,12 +154,12 @@ The application layer in `internal/application/` contains use cases, not busines
 
 **Commands** (in `commands/`) mutate state and persist the result:
 - `TravelCommand` — validates a physical route, moves the session, accumulates cost, handles dead ends, saves.
-- `ShiftCommand` — calls `BranchQuantum`, moves the session, accumulates quantum shift cost, saves.
-- `HubbleCommand` — calls `BranchHubbleVolume`, moves the session, accumulates the Hubble-volume shift cost, saves.
-- `UniverseCommand` — calls `BranchUniverse`, moves the session, accumulates bubble-universe shift cost, saves.
-- `MathematicalCommand` — calls `BranchMathematics`, moves the session, accumulates mathematical-structure shift cost, saves.
-- `SimulateCommand` — calls `BranchSimulation`, moves the session, accumulates simulation entry/exit cost, saves.
-- `DriftCommand` — calls `BranchConsensus`, moves the session, accumulates consensus-transition cost, saves.
+- `ShiftCommand` — calls `moveAlongLevel` with `QuantumAxis`, moves the session, accumulates quantum shift cost, saves.
+- `HubbleCommand` — calls `moveAlongLevel` with `HubbleAxis`, moves the session, accumulates the Hubble-volume shift cost, saves.
+- `UniverseCommand` — calls `moveAlongLevel` with `UniverseAxis`, moves the session, accumulates bubble-universe shift cost, saves.
+- `MathematicalCommand` — calls `moveAlongLevel` with `MathematicsAxis`, moves the session, accumulates mathematical-structure shift cost, saves.
+- `SimulateCommand` — calls `moveAlongLevel` with `SimulationAxis`, moves the session, accumulates simulation entry/exit cost, saves.
+- `DriftCommand` — calls `moveAlongLevel` with `ConsensusAxis`, moves the session, accumulates consensus-transition cost, saves.
 - `ObserveCommand` — calls `BranchObserver`, moves the session, accumulates observer-shift cost, saves.
 - `TimeCommand` — calls `BranchTime`, moves the session to an RFC3339 timestamp, accumulates temporal-shift cost, saves.
 
@@ -240,4 +240,4 @@ described above.
 
 ### Type-name suffixes
 
-Every exported domain type carries its role as a suffix — `Aggregate`, `Entity`, `VO`, `Service`, `Repository`, or `Spec`. This makes the role visible at the call site without needing to look up the definition. When you see `universe.CoordinateVO` in application code, you know immediately that it is a value object defined in the domain. The `Service` suffix is reserved for genuine services — interfaces with swappable implementations, such as `PathfinderService` — and is deliberately omitted from stateless domain functions like `BranchQuantum` or `BranchHubbleVolume`, which are plain functions, not services.
+Every exported domain type carries its role as a suffix — `Aggregate`, `Entity`, `VO`, `Service`, `Repository`, or `Spec`. This makes the role visible at the call site without needing to look up the definition. When you see `universe.CoordinateVO` in application code, you know immediately that it is a value object defined in the domain. The `Service` suffix is reserved for genuine services — interfaces with swappable implementations, such as `PathfinderService` — and is deliberately omitted from stateless domain functions like `BranchObserver` or `BranchTime`, which are plain functions, not services.

@@ -40,5 +40,6 @@ coverage.out
 # locations here) and is NOT a curated fixture — it must never be committed,
 # since exploration order and bugs from past runs bake themselves permanently
 # into whatever gets checked in. A fresh checkout starts from the small
-# in-code seed graph in internal/interface/cli/default_universe.go instead.
+# in-code seed graph (buildDefaultUniverse in internal/bootstrap/bootstrap.go)
+# instead.
 data/locations.json
