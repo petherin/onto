@@ -17,9 +17,55 @@ import { axisActive, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic
 import { lookFor, PALETTES, rng, signText } from "../look.js";
 
 const TAU = Math.PI * 2;
-// The sun: low in the south-west, lighting the fronts of the buildings and
+
+// The time shown when the reality names none: a late-September afternoon,
+// the sun low in the south-west, lighting the buildings' fronts and
 // throwing long shadows across the plaza.
-const SUN = norm([-0.5, 0.55, -0.62]);
+export const DEFAULT_HOUR = 16.5;
+export const DEFAULT_DAY = 265;
+
+// MIDSUMMER is the day of the year (from 0) of the longest day, which the
+// world shows when the reality names no time.
+export const MIDSUMMER = 171;
+
+// timeOfDay is the hour (UTC, fractional) and day of the year of a session's
+// time coordinate, or null where the reality names no time (the zero time).
+export function timeOfDay(time) {
+  if (!time) return null;
+  const d = new Date(time);
+  if (isNaN(d.getTime()) || d.getUTCFullYear() <= 1) return null;
+  const day = Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000);
+  return { hour: d.getUTCHours() + d.getUTCMinutes() / 60, day };
+}
+
+// sunAt is where the sun stands at an hour on a day of the year, as in Leeds:
+// it rises in the east, stands in the south at noon and sets in the west,
+// with some sixteen and a half hours of daylight at midsummer and seven and
+// a half at midwinter, standing 60° up at a midsummer noon and 14° at a
+// midwinter one. day is 1 in full daylight and 0 at night; dusk peaks as the
+// sun crosses the horizon.
+export function sunAt(hour, dayOfYear = MIDSUMMER) {
+  const season = Math.cos((2 * Math.PI * (dayOfYear - MIDSUMMER)) / 365);
+  const length = 12 + 4.5 * season;           // hours of daylight
+  const noon = (37 + 23 * season) * (Math.PI / 180);
+  const sunrise = 12 - length / 2;
+  // Up through the day, below the horizon through the night.
+  const up = hour >= sunrise && hour <= 24 - sunrise;
+  const phase = up ? (hour - sunrise) / length : ((hour - (24 - sunrise) + 24) % 24) / (24 - length);
+  const elevation = up ? Math.sin(phase * Math.PI) * noon : -Math.sin(phase * Math.PI) * (noon * 0.45);
+  const theta = ((hour - 12) / 12) * Math.PI;
+  const ce = Math.cos(elevation);
+  const dir = norm([-Math.sin(theta) * ce, Math.sin(elevation), -Math.cos(theta) * ce]);
+  const deg = (elevation * 180) / Math.PI;
+  const day = Math.max(0, Math.min(1, (deg + 6) / 14));
+  const dusk = Math.max(0, 1 - Math.abs(deg - 2) / 10);
+  return { dir, elevation, day, dusk };
+}
+
+// The light of the world being built (buildWorld sets it): the sun's
+// direction for the canvas renderer's shading, and how much daylight there is.
+let SUN = sunAt(DEFAULT_HOUR, DEFAULT_DAY).dir;
+let DAY = 1;
 
 // ── Colours and lighting ─────────────────────────────────────────────────────
 
@@ -50,7 +96,7 @@ function newell(pts) {
 // lit shades a colour by how squarely its face meets the sun.
 function lit(rgb, n) {
   const d = Math.max(0, n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2]);
-  return scale(rgb, 0.55 + 0.5 * d);
+  return scale(rgb, (0.55 + 0.5 * d * DAY) * (0.3 + 0.7 * DAY));
 }
 
 // ── The kit: shapes a place is built from ───────────────────────────────────
@@ -89,7 +135,9 @@ class Builder {
 
   // face adds a polygon. A solid face (outside given) is culled when seen
   // from behind; its normal is turned to point away from outside.
-  face(pts, rgb, { from, alpha, tag, wire, group, depthBias, double } = {}) {
+  // mat names the surface (brick, stone, roof, grass, water, ...) for a
+  // renderer that draws materials (gl.js).
+  face(pts, rgb, { from, alpha, tag, wire, group, depthBias, double, mat } = {}) {
     let n = newell(pts);
     if (from) {
       const c = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1], s[2] + p[2]], [0, 0, 0]).map((v) => v / pts.length);
@@ -97,7 +145,7 @@ class Builder {
     }
     // rgb is lit by the sun for the canvas renderer; base is the colour
     // itself, for a renderer that does its own lighting (gl.js).
-    const poly = { pts, base: rgb, rgb: lit(rgb, n[1] < -0.5 ? [-n[0], -n[1], -n[2]] : n), alpha, tag, wire, depthBias, group: group || this.group };
+    const poly = { pts, base: rgb, rgb: lit(rgb, n[1] < -0.5 ? [-n[0], -n[1], -n[2]] : n), alpha, tag, wire, depthBias, mat, group: group || this.group };
     if (from && !double) poly.n = n;
     this.polys.push(poly);
     return poly;
@@ -121,10 +169,10 @@ class Builder {
   // gable is a pitched roof over a block, its ridge running east–west.
   gable(x0, x1, y, z0, z1, h, rgb) {
     const zm = (z0 + z1) / 2, c = [(x0 + x1) / 2, y + h / 3, zm];
-    this.face([[x0, y, z0], [x1, y, z0], [x1, y + h, zm], [x0, y + h, zm]], rgb, { from: c });
-    this.face([[x0, y, z1], [x1, y, z1], [x1, y + h, zm], [x0, y + h, zm]], rgb, { from: c });
-    this.face([[x0, y, z0], [x0, y, z1], [x0, y + h, zm]], rgb, { from: c });
-    this.face([[x1, y, z0], [x1, y, z1], [x1, y + h, zm]], rgb, { from: c });
+    this.face([[x0, y, z0], [x1, y, z0], [x1, y + h, zm], [x0, y + h, zm]], rgb, { from: c, mat: "roof" });
+    this.face([[x0, y, z1], [x1, y, z1], [x1, y + h, zm], [x0, y + h, zm]], rgb, { from: c, mat: "roof" });
+    this.face([[x0, y, z0], [x0, y, z1], [x0, y + h, zm]], rgb, { from: c, mat: "roof" });
+    this.face([[x1, y, z0], [x1, y, z1], [x1, y + h, zm]], rgb, { from: c, mat: "roof" });
     this.anim.roofs.push({ x0, x1, z0, z1, y, h });
   }
 
@@ -149,19 +197,19 @@ class Builder {
   }
 
   // cone is a pointed roof or a tree's crown.
-  cone(x, z, r, y0, y1, sides, rgb) {
+  cone(x, z, r, y0, y1, sides, rgb, opts = {}) {
     const c = [x, y0 + (y1 - y0) / 4, z];
     for (let i = 0; i < sides; i++) {
       const a0 = (i / sides) * TAU, a1 = ((i + 1) / sides) * TAU;
-      this.face([[x + Math.cos(a0) * r, y0, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y0, z + Math.sin(a1) * r], [x, y1, z]], rgb, { from: c });
+      this.face([[x + Math.cos(a0) * r, y0, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y0, z + Math.sin(a1) * r], [x, y1, z]], rgb, { from: c, ...opts });
     }
   }
 
   // disc is a flat round surface (a pond, a fountain's basin, a moss patch).
-  disc(x, z, y, r, rgb, { sides = 16, alpha, ground = false } = {}) {
+  disc(x, z, y, r, rgb, { sides = 16, alpha, ground = false, mat } = {}) {
     const pts = [];
     for (let i = 0; i < sides; i++) pts.push([x + Math.cos((i / sides) * TAU) * r, y, z + Math.sin((i / sides) * TAU) * r]);
-    const poly = { pts, rgb, alpha, depthBias: 0.5 };
+    const poly = { pts, rgb, alpha, depthBias: 0.5, mat };
     (ground ? this.ground : this.polys).push(poly);
     return poly;
   }
@@ -208,7 +256,7 @@ class Builder {
     let rgb = litPane ? P.lit : P.glass;
     if (v("abandoned")) rgb = [22, 22, 22];
     const d = 0.04 * facing;
-    const poly = this.face([[x, y, z - d], [x + w, y, z - d], [x + w, y + h, z - d], [x, y + h, z - d]], rgb, { from: [x + w / 2, y + h / 2, z - facing] });
+    const poly = this.face([[x, y, z - d], [x + w, y, z - d], [x + w, y + h, z - d], [x, y + h, z - d]], rgb, { from: [x + w / 2, y + h / 2, z - facing], mat: litPane && !v("abandoned") ? "window-lit" : "glass" });
     poly.lit = litPane;
     this.anim.windows.push(poly);
     return poly;
@@ -219,7 +267,7 @@ class Builder {
     const v = (k) => this.v(k);
     const colour = v("door-colour") ? hsl((this.L.seed % 360) / 360, 0.85, 0.5) : rgb;
     const d = 0.05 * facing;
-    const poly = this.face([[x, 0, z + d], [x + w, 0, z + d], [x + w, h, z + d], [x, h, z + d]], colour, { from: [x + w / 2, h / 2, z - facing], wire: v("missing-doors") });
+    const poly = this.face([[x, 0, z + d], [x + w, 0, z + d], [x + w, h, z + d], [x, h, z + d]], colour, { from: [x + w / 2, h / 2, z - facing], wire: v("missing-doors"), mat: "wood" });
     if (v("missing-doors")) poly.wireRgb = [0, 255, 170];
     if (!this.doorAt) this.doorAt = { x: x + w / 2, z: z + d * 4, h };
     return poly;
@@ -231,7 +279,8 @@ class Builder {
     const v = (k) => this.v(k), P = this.P, R = this.R;
     if (v("war-ruins")) h = h * (0.45 + R() * 0.4);
     this.group = "building";
-    this.box(x0, x1, 0, h, z0, z1, rgb, { solid: true });
+    // Red-brown walls are brick; the rest are stone.
+    this.box(x0, x1, 0, h, z0, z1, rgb, { solid: true, mat: rgb[0] / Math.max(1, rgb[1]) > 1.35 ? "brick" : "stone" });
     this.anim.walls.push({ x0, x1, z0, h });
     const w = x1 - x0;
     cols = cols || Math.max(1, Math.round(w / 3));
@@ -266,10 +315,10 @@ class Builder {
   tree(x, z, s = 1) {
     const P = this.P;
     [x, z] = this.spot(x, z, 1.4 + s);
-    this.prism(x, z, 0.22 * s, 0, 2.2 * s, 5, P.wood);
+    this.prism(x, z, 0.22 * s, 0, 2.2 * s, 5, P.wood, { mat: "wood" });
     const crown = scale(P.ground, 0.75);
-    this.cone(x, z, 1.6 * s, 1.6 * s, 4.6 * s, 7, crown);
-    this.cone(x, z, 1.2 * s, 3.2 * s, 5.6 * s, 7, scale(crown, 1.1));
+    this.cone(x, z, 1.6 * s, 1.6 * s, 4.6 * s, 7, crown, { mat: "leaf" });
+    this.cone(x, z, 1.2 * s, 3.2 * s, 5.6 * s, 7, scale(crown, 1.1), { mat: "leaf" });
     this.shadow(x, z, 1.4 * s);
   }
 
@@ -296,7 +345,7 @@ class Builder {
       }
       top = [x + 1.3, 2.5, z];
     } else {
-      this.box(x - 0.07, x + 0.07, 0, 3.6, z - 0.07, z + 0.07, iron);
+      this.box(x - 0.07, x + 0.07, 0, 3.6, z - 0.07, z + 0.07, iron, { mat: "metal" });
       top = [x, 3.75, z];
     }
     this.sprite(top, (ctx, sx, sy, sc) => {
@@ -421,7 +470,7 @@ const PLACES = {
   },
   park(B) {
     const P = B.P;
-    B.disc(-12, 16, 0.03, 6, P.glass, { ground: true, sides: 20 });
+    B.disc(-12, 16, 0.03, 6, P.glass, { ground: true, sides: 20, mat: "water" });
     B.water = { x: -12, z: 16, r: 6 };
     for (const [x, z, s] of [[-22, 22, 1.5], [-3, 20, 1.2], [8, 24, 1.8], [18, 14, 1.4], [22, 24, 1.6], [12, 12, 1], [-20, 8, 1.1], [20, -6, 1.3], [-22, -8, 1.2]]) B.tree(x, z, s);
     B.bench(6, 9);
@@ -701,22 +750,39 @@ function wrongMap(ctx, sx, sy, sc) {
   ctx.fillStyle = "#000"; ctx.font = `bold ${Math.max(7, 0.12 * sc)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("YOU ARE HERE?", sx, sy);
 }
 
-// sky is the light overhead: the era's palette, or this universe's colours,
-// with its moons.
-function sky(B) {
+// sky is the light overhead: the era's palette (or this universe's colours)
+// by day, gold at dusk, dark and starry at night; the sun while it is up, a
+// moon at night, and any other moons.
+function sky(B, light) {
   const v = (k) => B.v(k), L = B.L, P = B.P;
-  let top = P.skyTop, bottom = P.skyBottom;
-  if (v("unnamed-colours")) { top = "#ff3df2"; bottom = "#00ffb3"; }
-  if (v("war-ruins")) { top = "#5b5550"; bottom = "#c9a27a"; }
+  let top = hexRgb(P.skyTop), bottom = hexRgb(P.skyBottom);
+  if (v("unnamed-colours")) { top = hexRgb("#ff3df2"); bottom = hexRgb("#00ffb3"); }
+  if (v("war-ruins")) { top = hexRgb("#5b5550"); bottom = hexRgb("#c9a27a"); }
+  // Dusk warms the horizon and keeps the sky bright a while; night darkens
+  // everything.
+  const glow = Math.max(light.day, light.dusk * 0.8);
+  bottom = blend(bottom, [250, 140, 70], light.dusk * 0.85);
+  top = blend(top, [60, 70, 140], light.dusk * 0.5);
+  top = blend([8, 12, 32], top, glow);
+  bottom = blend([24, 34, 64], bottom, glow);
   const bodies = [];
   if (L.era === "far-future") bodies.push({ dir: norm([0.6, 0.35, 1]), size: 0.09, colour: "rgba(255,200,240,0.6)" });
-  else bodies.push({ dir: SUN, size: 0.035, colour: "rgba(255,250,225,0.95)", glow: "rgba(255,240,200,0.8)" });
+  else if (light.sun[1] > -0.05) bodies.push({ dir: light.sun, size: 0.035, colour: light.dusk > 0.3 ? "rgba(255,190,120,0.95)" : "rgba(255,250,225,0.95)", glow: "rgba(255,240,200,0.8)" });
+  if (light.day < 0.5 && !v("two-moons")) bodies.push({ dir: norm([-light.sun[0], Math.max(0.35, -light.sun[1]), -light.sun[2]]), size: 0.03, colour: "#e9e6da" });
   if (v("two-moons")) {
     bodies.push({ dir: norm([-0.4, 0.5, 1]), size: 0.05, colour: "#f2efe2" });
     bodies.push({ dir: norm([-0.15, 0.62, 1]), size: 0.025, colour: "#e8d9c4" });
   }
-  return { top, bottom, bodies };
+  const css = (c) => `rgb(${c.map((x) => Math.round(x)).join(",")})`;
+  return { top: css(top), bottom: css(bottom), bodies, stars: 1 - light.day };
 }
+
+// HAZE is how thick the air is in each era: the near and far of the fog, in
+// metres. Coal smoke closes in; the far future is clear.
+const HAZE = {
+  prehistory: [24, 90], candlelight: [16, 70], gaslight: [8, 48], trams: [20, 80],
+  present: [28, 95], "green-future": [34, 120], "far-future": [40, 130],
+};
 
 // ── Portals: the gates and rifts ─────────────────────────────────────────────
 
@@ -786,21 +852,21 @@ function portal(B, p, at, i) {
   if (p.kind === "door") { // A gateway: two posts and a lintel.
     const post = B.L.era === "far-future" ? [200, 220, 255] : scale(B.P.stone, 0.9);
     const wire = B.v("missing-doors");
-    for (const u of [-w - 0.2, w]) B.face([along(u, 0), along(u + 0.2, 0), along(u + 0.2, h), along(u, h)], post, { double: true, wire });
-    B.face([along(-w - 0.2, h), along(w + 0.2, h), along(w + 0.2, h + 0.35), along(-w - 0.2, h + 0.35)], post, { double: true, wire });
+    for (const u of [-w - 0.2, w]) B.face([along(u, 0), along(u + 0.2, 0), along(u + 0.2, h), along(u, h)], post, { double: true, wire, mat: "stone" });
+    B.face([along(-w - 0.2, h), along(w + 0.2, h), along(w + 0.2, h + 0.35), along(-w - 0.2, h + 0.35)], post, { double: true, wire, mat: "stone" });
   } else { // A rift: a ring of light hanging over the ground.
     const n = 18;
     for (let k = 0; k < n; k++) {
       const a0 = (k / n) * TAU, a1 = ((k + 1) / n) * TAU;
       const pt = (a, r) => along(Math.cos(a) * w * r, h / 2 + 0.3 + Math.sin(a) * (h / 2) * r);
-      B.face([pt(a0, 1), pt(a1, 1), pt(a1, 1.12), pt(a0, 1.12)], scale(rgb, p.back ? 0.8 : 1.1), { double: true });
+      B.face([pt(a0, 1), pt(a1, 1), pt(a1, 1.12), pt(a0, 1.12)], scale(rgb, p.back ? 0.8 : 1.1), { double: true, mat: "glow" });
     }
   }
   // The surface you step through.
   const surface = [];
   if (p.kind === "door") surface.push(along(-w, 0), along(w, 0), along(w, h), along(-w, h));
   else for (let k = 0; k < 20; k++) { const a = (k / 20) * TAU; surface.push(along(Math.cos(a) * w, h / 2 + 0.3 + Math.sin(a) * (h / 2))); }
-  B.polys.push({ pts: surface, rgb, alpha: 0.38, tag, surface: true });
+  B.polys.push({ pts: surface, rgb, alpha: 0.38, tag, surface: true, mat: p.kind === "door" ? "gate" : "portal", centre: [x, h / 2 + 0.3, z] });
   // Neighbouring rifts' labels sit at alternate heights, so a row of them
   // seen end on stays readable.
   const lift = p.kind === "door" ? 0.95 : 1.0 + (i % 2) * (small ? 0.35 : 0.75);
@@ -819,6 +885,12 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     skyTop: pal.sky[0], skyBottom: pal.sky[1], hills: hexRgb(pal.hills), ground: hexRgb(pal.ground), stone: hexRgb(pal.stone),
     brick: hexRgb(pal.brick), road: hexRgb(pal.road), glass: hexRgb(pal.glass), wood: hexRgb(pal.wood), lit: hexRgb(pal.lit),
   };
+  // The light: the hour and season the reality names, or an autumn afternoon.
+  const when = timeOfDay(sess.Time) || { hour: DEFAULT_HOUR, day: DEFAULT_DAY };
+  const hour = when.hour;
+  const sunNow = sunAt(hour, when.day);
+  SUN = sunNow.dir;
+  DAY = look.era === "far-future" ? Math.max(0.6, sunNow.day) : sunNow.day;
   const B = new Builder(look, P, rng(look.seed));
 
   // Where the portals will stand, first, so nothing else is put there.
@@ -873,11 +945,39 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     colliders: B.colliders,
     portals,
     anim: { ...B.anim, fountain: B.fountain, dog: !!B.dog, flood: !!B.flood },
-    sky: sky(B),
-    sun: SUN,
-    fog: { rgb: hexRgb(look.vis.has("war-ruins") ? "#8a7a6a" : P.skyBottom), near: small ? 6 : 28, far: small ? 30 : 95 },
+    ...lighting(B, sunNow, hour, small),
     bounds: small ? { r: 2.9 } : { half: 28 },
     eye: look.observer === "child" ? 1.05 : 1.65,
+  };
+}
+
+// lighting is the light a world is seen in: the sky, the fog (the era's haze,
+// in the sky's colour at the horizon), and for the GPU the sun (or at night
+// the moon) to light and cast shadows by, with lamps lit as it gets dark.
+function lighting(B, sunNow, hour, small) {
+  const day = DAY, dusk = sunNow.dusk;
+  // The afterglow lights the world a while after the sun has gone.
+  const glow = Math.max(day, dusk * 0.6);
+  const s = sky(B, { day, dusk, sun: sunNow.dir });
+  const [near, far] = small ? [6, 30] : HAZE[B.L.era] || HAZE.present;
+  const fogRgb = B.v("war-ruins") ? hexRgb("#8a7a6a") : s.bottom.match(/\d+/g).map(Number);
+  // Shadows come from the sun by day and the moon by night, never from
+  // below the horizon nor so low they stretch for ever.
+  const caster = sunNow.dir[1] > 0.17 ? sunNow.dir : norm([sunNow.dir[0], 0.17, sunNow.dir[2]]);
+  const moon = norm([-sunNow.dir[0], Math.max(0.35, -sunNow.dir[1]), -sunNow.dir[2]]);
+  const sunCol = blend([0.62, 0.6, 0.55], [0.75, 0.48, 0.3], dusk * 0.8);
+  return {
+    sky: s,
+    fog: { rgb: fogRgb, near, far },
+    hour,
+    sun: day > 0.05 ? caster : moon,
+    light: {
+      day,
+      dusk,
+      sunCol: day > 0.05 ? sunCol.map((c) => c * Math.max(0.15, day)) : [0.12, 0.14, 0.2],
+      ambient: blend(blend([0.12, 0.14, 0.22], [0.62, 0.48, 0.42], dusk * 0.6), [0.55, 0.58, 0.64], glow === day ? day : glow * 0.85),
+      lamps: Math.max(0, 1 - day * 1.6),
+    },
   };
 }
 
@@ -888,15 +988,16 @@ function groundTiles(B, groundAt, small) {
   for (let x = -span; x < span; x += step) {
     for (let z = -span; z < span; z += step) {
       let c = groundAt(x + step / 2, z + step / 2);
+      const mat = !c ? "grass" : c === P.glass ? "water" : "paving";
       if (!c) c = scale(P.ground, 0.975 + R() * 0.05);
-      B.ground.push({ pts: [[x, 0, z], [x + step, 0, z], [x + step, 0, z + step], [x, 0, z + step]], rgb: lit(c, [0, 1, 0]) });
+      B.ground.push({ pts: [[x, 0, z], [x + step, 0, z], [x + step, 0, z + step], [x, 0, z + step]], rgb: lit(c, [0, 1, 0]), base: c, mat });
     }
   }
   if (small) return;
   // Beyond the tiles, wide fields out to the horizon.
   const far = 160, g = lit(scale(P.ground, 0.95), [0, 1, 0]);
   for (const [x0, z0, x1, z1] of [[-far, -far, far, -span], [-far, span, far, far], [-far, -span, -span, span], [span, -span, far, span]]) {
-    B.ground.push({ pts: [[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], rgb: g });
+    B.ground.push({ pts: [[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], rgb: g, base: scale(P.ground, 0.95), mat: "grass" });
   }
 }
 
@@ -912,7 +1013,7 @@ function floodPlane(B) {
   for (let x = -span; x < span; x += step) {
     for (let z = -span; z < span; z += step) {
       const ripple = ((x * 7 + z * 13) & 7) / 7;
-      B.polys.push({ pts: [[x, y, z], [x + step, y, z], [x + step, y, z + step], [x, y, z + step]], rgb: blend([60, 110, 150], [78, 130, 168], ripple), alpha: 0.78, water: true });
+      B.polys.push({ pts: [[x, y, z], [x + step, y, z], [x + step, y, z + step], [x, y, z + step]], rgb: blend([60, 110, 150], [78, 130, 168], ripple), alpha: 0.78, water: true, mat: "water" });
     }
   }
 }
@@ -924,7 +1025,7 @@ function hills(B) {
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU;
     const h0 = 14 + Math.sin(i * 1.7) * 6 + Math.sin(i * 0.6) * 5, h1 = 14 + Math.sin((i + 1) * 1.7) * 6 + Math.sin((i + 1) * 0.6) * 5;
-    B.polys.push({ pts: [[Math.cos(a0) * r, 0, Math.sin(a0) * r], [Math.cos(a1) * r, 0, Math.sin(a1) * r], [Math.cos(a1) * r, h1, Math.sin(a1) * r], [Math.cos(a0) * r, h0, Math.sin(a0) * r]], rgb: c, depthBias: 400, horizon: true });
+    B.polys.push({ pts: [[Math.cos(a0) * r, 0, Math.sin(a0) * r], [Math.cos(a1) * r, 0, Math.sin(a1) * r], [Math.cos(a1) * r, h1, Math.sin(a1) * r], [Math.cos(a0) * r, h0, Math.sin(a0) * r]], rgb: c, base: B.P.hills, depthBias: 400, horizon: true });
   }
 }
 

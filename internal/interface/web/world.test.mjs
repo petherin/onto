@@ -246,7 +246,7 @@ test("fan turns polygons into triangles, marking only the polygon's own edges", 
   const quad = { pts: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], rgb: [10, 20, 30], alpha: 0.5 };
   const tri = { pts: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], base: [1, 2, 3], wire: true };
   const v = fan([quad, tri], { solid: true });
-  const F = 17;
+  const F = 18;
   assert.equal(v.length, (2 + 1) * 3 * F, "a quad is two triangles, a triangle one");
   // Each fan triangle's inner diagonal is not an edge of the quad.
   const mask = (k) => [...v.slice(k * F + 13, k * F + 16)];
@@ -262,4 +262,55 @@ test("colour reads the colours the worlds use", () => {
   assert.deepEqual(colour("#ff0080").map((x) => +x.toFixed(3)), [1, 0, 0.502, 1]);
   assert.deepEqual(colour("rgba(255,250,225,0.95)").map((x) => +x.toFixed(3)), [1, 0.98, 0.882, 0.95]);
   assert.deepEqual(colour([255, 0, 0]), [1, 0, 0, 1]);
+});
+
+// ── Light and materials ──────────────────────────────────────────────────────
+
+import { sunAt, timeOfDay } from "./static/world/build.js";
+import { MATERIALS } from "./static/world/gl.js";
+
+test("timeOfDay reads the hour and day of the year, or nothing for no time", () => {
+  assert.equal(timeOfDay(undefined), null);
+  assert.equal(timeOfDay("0001-01-01T00:00:00Z"), null);
+  assert.deepEqual(timeOfDay("2026-06-21T12:30:00Z"), { hour: 12.5, day: 171 });
+});
+
+test("the sun keeps Leeds's hours: high in summer, low in winter, gone at night", () => {
+  const deg = (r) => (r * 180) / Math.PI;
+  const noon = sunAt(12, 171);
+  assert.ok(Math.abs(deg(noon.elevation) - 60) < 0.5, "high at a midsummer noon");
+  assert.ok(noon.dir[2] < 0 && Math.abs(noon.dir[0]) < 1e-9, "due south at noon");
+  assert.ok(Math.abs(deg(sunAt(12, 355).elevation) - 14) < 1, "low at a midwinter noon");
+  assert.ok(sunAt(7, 171).dir[0] > 0 && sunAt(17, 171).dir[0] < 0, "east in the morning, west in the evening");
+  assert.ok(sunAt(19, 171).day === 1 && sunAt(19, 355).day < 0.3, "light on a summer evening, all but dark on a winter one");
+  assert.equal(sunAt(23.5, 171).day, 0);
+  assert.ok(sunAt(20.6, 171).dusk > 0.3, "dusk as it sets");
+});
+
+test("worlds are lit by the hour and hazed by the era", () => {
+  const at = (time, era = "era-present", place = "city-centre") => buildWorld(session(place, [{ Mode: "time", Visuals: [era] }], { Time: time }), graph(place));
+  const day = buildWorld(session("city-centre"), graph("city-centre"));
+  const night = at("2026-06-21T23:30:00Z");
+  assert.equal(day.light.day, 1);
+  assert.equal(day.sky.stars, 0);
+  assert.equal(night.light.day, 0);
+  assert.equal(night.sky.stars, 1);
+  assert.ok(night.light.lamps > 0.9, "the lamps are lit");
+  assert.ok(night.sun[1] > 0, "shadows come from the moon, above the horizon");
+  assert.ok(night.sky.top !== day.sky.top);
+  const smoke = at("1888-06-21T12:00:00Z", "era-gaslight", "station");
+  assert.ok(smoke.fog.far < day.fog.far && smoke.fog.near < day.fog.near, "coal smoke closes in");
+});
+
+test("surfaces are named for what they are made of, and the shader knows every name", () => {
+  const w = buildWorld(session("home"), graph("home", "station"));
+  const mats = new Set([...w.polys, ...w.ground].map((p) => p.mat).filter(Boolean));
+  for (const m of ["brick", "roof", "grass", "glass", "wood", "leaf", "metal", "glow", "portal", "gate", "stone"]) {
+    if (m === "leaf" || m === "stone") continue; // not every place has trees or stone
+    assert.ok(mats.has(m), `home has ${m}`);
+  }
+  for (const place of [...PLACES, "home-1"]) {
+    const pw = buildWorld(session(place, [{ Mode: "hubble", Visuals: ["flooded"] }]), graph(place, "x"));
+    for (const p of [...pw.polys, ...pw.ground]) if (p.mat) assert.ok(MATERIALS[p.mat], `${place}: unknown material ${p.mat}`);
+  }
 });
