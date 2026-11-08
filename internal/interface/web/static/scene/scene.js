@@ -15,6 +15,7 @@
 import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
 import { runMove } from "../api.js";
 import { findView, on, registerView } from "../views.js";
+import { createPicture } from "./picture.js";
 
 const rootEl = document.getElementById("scene");
 const cardEl = document.getElementById("scene-card");
@@ -25,6 +26,8 @@ const notesEl = document.getElementById("scene-notes");
 const doorsEl = document.getElementById("scene-doors");
 const riftsEl = document.getElementById("scene-rifts");
 const peekEl = document.getElementById("scene-peek");
+const pictureEl = document.getElementById("scene-picture");
+const picture = pictureEl ? createPicture(pictureEl) : null;
 
 // ── Rendering ────────────────────────────────────────────────────────────────
 
@@ -54,6 +57,10 @@ function renderScene(s) {
 
   whereEl.textContent = sess.ShortOntoAddress || "";
   titleEl.textContent = placeName(here.Name) || sess.Location;
+  if (picture) {
+    picture.update(sess);
+    pictureEl.setAttribute("aria-label", [`A picture of ${titleEl.textContent}`, ...notes.map((n) => n.Text)].join(". "));
+  }
   descEl.textContent = here.Description || "";
   notesEl.innerHTML = notes
     .map((n) => `<li>${chip(n.Mode, n.Label)}<span>${escapeHtml(n.Text)}</span></li>`)
@@ -198,6 +205,6 @@ registerView({
   icon: "🏞",
   root: rootEl,
   secret: true,
-  show: () => minimap(true),
-  hide: () => minimap(false),
+  show: () => { minimap(true); picture?.start(); },
+  hide: () => { minimap(false); picture?.stop(); },
 });

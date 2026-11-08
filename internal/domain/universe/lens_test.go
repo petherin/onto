@@ -118,3 +118,55 @@ func TestPeek_TokenAxesInvite(t *testing.T) {
 	assert.Contains(t, ObserverAxis.Peek(DefaultCoordinateVO()), "perceiving")
 	assert.Contains(t, TimeAxis.Peek(DefaultCoordinateVO()), "moment")
 }
+
+// TestSceneNotes_OneVisualPerChange: each note names a visual for every change
+// it describes, so a picture of the scene can show what the words say.
+func TestSceneNotes_OneVisualPerChange(t *testing.T) {
+	c := DefaultCoordinateVO()
+	c.Location = "Station"
+	c.Quantum = "Q3"
+	c.HubbleVolume = "H2"
+	c.Simulation = 2
+	c.Observer = "Bat"
+	c.Time = time.Date(1850, 6, 1, 0, 0, 0, 0, time.UTC)
+
+	known := map[string]bool{}
+	for _, v := range Visuals() {
+		known[v] = true
+	}
+	notes := SceneNotes(c)
+	require.Len(t, notes, 5)
+	assert.Len(t, notes[0].Visuals, 3, "Q3 stacks three quantum changes")
+	assert.Len(t, notes[2].Visuals, 2, "sim:2 stacks two glitches")
+	assert.Equal(t, []string{"echo"}, notes[3].Visuals)
+	assert.Equal(t, []string{"era-gaslight"}, notes[4].Visuals)
+	for _, n := range notes {
+		for _, v := range n.Visuals {
+			assert.True(t, known[v], "%s: %q is listed in Visuals()", n.Mode, v)
+		}
+	}
+
+	c.Observer = "Ghost"
+	assert.Equal(t, []string{"other-senses"}, SceneNotes(c)[3].Visuals)
+}
+
+// TestVisuals_EachNamedOnce: every change has its own visual, so no two
+// sentences share a picture.
+func TestVisuals_EachNamedOnce(t *testing.T) {
+	seen := map[string]bool{}
+	for _, v := range Visuals() {
+		assert.NotEmpty(t, v)
+		assert.False(t, seen[v], "%q is used twice", v)
+		seen[v] = true
+	}
+}
+
+// TestEraOf_Boundaries: each era starts at its year.
+func TestEraOf_Boundaries(t *testing.T) {
+	year := func(y int) string { return eraOf(time.Date(y, 1, 1, 0, 0, 0, 0, time.UTC)).visual }
+	assert.Equal(t, "era-prehistory", year(999))
+	assert.Equal(t, "era-candlelight", year(1000))
+	assert.Equal(t, "era-present", year(2026))
+	assert.Equal(t, "era-green-future", year(2030))
+	assert.Equal(t, "era-far-future", year(3000))
+}

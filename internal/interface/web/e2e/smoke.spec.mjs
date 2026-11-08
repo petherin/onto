@@ -132,6 +132,10 @@ test("plays moves from the scene view", async ({ page }) => {
   await expect(page.locator("#view-mode")).toBeVisible();
   await expect(page.locator("#scene-title")).toHaveText("Home");
   await expect(page.locator("#scene-notes")).toBeHidden();
+  // The picture paints the place as it is in base reality: nothing changed.
+  const picture = page.locator("#scene-picture");
+  await expect(picture).toHaveAttribute("data-place", "home");
+  await expect(picture).toHaveAttribute("data-visuals", "");
 
   // Hovering a rift shows its peek; taking it lands in a reality that has
   // exactly what the peek promised.
@@ -144,6 +148,15 @@ test("plays moves from the scene view", async ({ page }) => {
   const note = page.locator("#scene-notes li").first();
   await expect(note).toContainText("quantum Q1");
   await expect(note).toContainText(peek);
+  // The picture shows the change the note describes, and is painted.
+  await expect(picture).toHaveAttribute("data-visuals", /\S/);
+  const painted = await picture.evaluate((c) => {
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let lit = 0;
+    for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 0) lit++;
+    return lit;
+  });
+  expect(painted).toBeGreaterThan(100);
   await expect(page.locator('.scene-rift.back[data-command="shift back"]')).toBeVisible();
 
   // A door is ordinary travel within this reality.
