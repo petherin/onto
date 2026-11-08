@@ -5,6 +5,7 @@ import (
 
 	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/navigation"
+	"github.com/petherin/onto/internal/domain/universe"
 )
 
 // SessionSnapshot is a read-only view of the current session state,
@@ -59,6 +60,35 @@ type SessionSnapshot struct {
 	Objectives         []ObjectiveSnapshot
 	Par                float64
 	Stars              int
+
+	// Scene is how the current place reads from inside its reality: one note
+	// per axis that has left base reality (universe.SceneNotes). Peeks gives,
+	// for each reality move by mode, a one-line glimpse of what that move
+	// would find (universe.AxisSpec.Peek).
+	Scene []SceneNoteSnapshot
+	Peeks map[string]string
+}
+
+// SceneNoteSnapshot is one note of the current scene: the reality it comes
+// from (Mode, Label such as "quantum Q2") and what is different there.
+type SceneNoteSnapshot struct {
+	Mode  string
+	Label string
+	Text  string
+}
+
+// sceneSnapshot builds the Scene and Peeks fields for coord.
+func sceneSnapshot(coord universe.CoordinateVO) ([]SceneNoteSnapshot, map[string]string) {
+	notes := universe.SceneNotes(coord)
+	scene := make([]SceneNoteSnapshot, len(notes))
+	for i, n := range notes {
+		scene[i] = SceneNoteSnapshot{Mode: string(n.Mode), Label: n.Label, Text: n.Text}
+	}
+	peeks := map[string]string{}
+	for _, a := range universe.Axes() {
+		peeks[string(a.Mode)] = a.Peek(coord)
+	}
+	return scene, peeks
 }
 
 // ObjectiveSnapshot is a read-only view of one objective in the quest chain.
@@ -80,6 +110,7 @@ func (a *App) Snapshot() SessionSnapshot {
 	}
 	targets := a.session.Targets()
 	done := a.session.ObjectiveIndex()
+	scene, peeks := sceneSnapshot(coord)
 	objectives := make([]ObjectiveSnapshot, len(targets))
 	for i, t := range targets {
 		objectives[i] = ObjectiveSnapshot{
@@ -120,6 +151,9 @@ func (a *App) Snapshot() SessionSnapshot {
 		Objectives:         objectives,
 		Par:                par,
 		Stars:              stars,
+
+		Scene: scene,
+		Peeks: peeks,
 	}
 }
 

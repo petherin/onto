@@ -2,13 +2,13 @@
 // transition, ringed around your node: syncing them from the state, laying them
 // out, drawing them, hit-testing them, their value popover and the moves toggle.
 
-import { forwardMoves, ghostHidden, labelsOverlap, layerZ, layoutTarget, modeStyle, project, shellKeys, shellOffsetX } from "./logic.js";
+import { forwardMoves, ghostHidden, labelsOverlap, layerZ, layoutTarget, modeStyle, project, shellKeys, shellOffsetX } from "../logic.js";
 import { S } from "./state.js";
 import { ctx, themeColors } from "./dom.js";
 import { graphNodes, nodes, shellOffsets } from "./graph.js";
-import { runMove, state } from "./api.js";
+import { runMove, state } from "../api.js";
 import { cam } from "./camera.js";
-import { renderInspector } from "./ui.js";
+import { renderInspector } from "./inspector.js";
 
 // Ghost moves: one dashed placeholder node per forward reality transition,
 // drawn where that transition's new reality would appear (forwardMoves). They

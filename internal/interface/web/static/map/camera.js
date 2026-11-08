@@ -2,10 +2,10 @@
 // following a move, the view presets), keyboard flight, smooth zoom, and
 // projecting world points with the live camera.
 
-import { angleLerp, clampDist, clampPitch, FIT_GROUP_MARGIN, FIT_GROUP_MIN_RADIUS, focalLength, frameSphere, LADDER_VIEW, moveFocus, project, zoomCamera } from "./logic.js";
+import { angleLerp, clampDist, clampPitch, FIT_GROUP_MARGIN, FIT_GROUP_MIN_RADIUS, focalLength, frameSphere, LADDER_VIEW, moveFocus, project, zoomCamera } from "../logic.js";
 import { canvas } from "./dom.js";
 import { nodes } from "./graph.js";
-import { state } from "./api.js";
+import { state } from "../api.js";
 
 // cam is the orbit camera (see the camera notes in logic.js): it looks at a
 // focus point (target) from dist away at a heading (yaw) and tilt (pitch).

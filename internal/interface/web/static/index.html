@@ -6,6 +6,9 @@
   <title>Onto — Reality Map</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="style.css" />
+  <!-- One stylesheet per view (see app.js). -->
+  <link rel="stylesheet" href="map/map.css" />
+  <link rel="stylesheet" href="scene/scene.css" />
 </head>
 <body>
   <header id="hud">
@@ -33,66 +36,73 @@
         <button data-cmd="save" id="save-btn" class="save" title="Persist the current universe graph to disk"><span class="btn-label">save</span><span class="btn-icon">💾</span><span class="save-dot"></span></button>
         <button id="reset-map" class="reset-map" title="Remove every explored reality and return to the original built-in map (replacing the saved one)"><span class="btn-label">reset map</span><span class="btn-icon">⌫</span></button>
         <span class="toolbar-sep"></span>
-        <button id="moves-btn" class="moves-btn" title="Show / hide the reality moves around you (M)"><span class="btn-label">moves</span><span class="btn-icon">✧</span></button>
-        <button id="view-fit" title="Keep the current angle but zoom and pan so every node fits on screen (.)"><span class="btn-label">fit</span><span class="btn-icon">⤢</span></button>
-        <button id="view-locate" title="Fly the camera back to where you are (C)"><span class="btn-label">find me</span><span class="btn-icon">⌖</span></button>
+        <!-- Switches to the next view when there is more than one (views.js). -->
+        <button id="view-mode" class="view-mode" title="Show the next view (V)" hidden><span class="btn-label">view</span><span class="btn-icon">👁</span></button>
+        <button id="moves-btn" data-view="map" class="moves-btn" title="Show / hide the reality moves around you (M)"><span class="btn-label">moves</span><span class="btn-icon">✧</span></button>
+        <button id="view-fit" data-view="map" title="Keep the current angle but zoom and pan so every node fits on screen (.)"><span class="btn-label">fit</span><span class="btn-icon">⤢</span></button>
+        <button id="view-locate" data-view="map" title="Fly the camera back to where you are (C)"><span class="btn-label">find me</span><span class="btn-icon">⌖</span></button>
       </div>
     </div>
   </header>
 
   <main>
     <section id="stage">
-      <canvas id="map"></canvas>
-      <div id="inspector" class="inspector"></div>
-      <div id="legend" class="legend">
-        <span class="legend-item"><i class="dot" style="background:#57e2a5"></i>you are here</span>
-        <span class="legend-item"><i class="dot" style="background:#6ea8ff"></i>travel here</span>
-        <span class="legend-item"><i class="dot" style="background:#ff5fb0"></i>quantum branch</span>
-        <span class="legend-item"><i class="dot" style="background:#535d82"></i>no route from here</span>
-        <span class="legend-item"><i class="dot ghost-dot"></i><span>new reality (<span class="say-mouse">double-click</span><span class="say-touch">double-tap</span>)</span></span>
+      <!-- The views (app.js): each is one block, shown while it is active. -->
+
+      <!-- Map view (map/): the 3D map of every reality explored. -->
+      <div id="map-view" class="map-view">
+        <canvas id="map"></canvas>
+        <button id="minimap-open" class="minimap-open" title="Open the full map (V)">open map ⤢</button>
+        <div id="inspector" class="inspector"></div>
+        <div id="legend" class="legend">
+          <span class="legend-item"><i class="dot" style="background:#57e2a5"></i>you are here</span>
+          <span class="legend-item"><i class="dot" style="background:#6ea8ff"></i>travel here</span>
+          <span class="legend-item"><i class="dot" style="background:#ff5fb0"></i>quantum branch</span>
+          <span class="legend-item"><i class="dot" style="background:#535d82"></i>no route from here</span>
+          <span class="legend-item"><i class="dot ghost-dot"></i><span>new reality (<span class="say-mouse">double-click</span><span class="say-touch">double-tap</span>)</span></span>
+        </div>
+        <div id="legend-transitions" class="legend legend-transitions"></div>
+        <div id="legend-shells" class="legend legend-shells"></div>
+        <div class="map-search-wrap">
+          <input id="map-search" class="map-search" list="map-search-list" placeholder="find a place…  ( / )" autocomplete="off" spellcheck="false" title="Search the map by name or ID; Enter flies there" />
+          <datalist id="map-search-list"></datalist>
+        </div>
+        <div id="move-pop" class="move-pop hidden">
+          <form id="move-pop-observe" class="move-pop-form" autocomplete="off">
+            <input id="observer-input" class="observer-input" list="observer-list" placeholder="observer, e.g. Bat" title="Type any observer perspective" />
+            <button id="observe-go" type="submit" title="Change to this observer perspective (cost 2)">observe 👁</button>
+          </form>
+          <form id="move-pop-time" class="move-pop-form" autocomplete="off">
+            <input id="time-input" class="time-input" type="datetime-local" step="1" title="Pick any date and time to move to" />
+            <button id="time-go" type="submit" title="Move to this date and time (cost 100)">time ⏱</button>
+          </form>
+        </div>
+        <div class="hint hint-touch">
+          <b>drag</b> orbit · <b>two-finger drag</b> pan · <b>pinch</b> zoom ·
+          <b>tap</b> select · <b>double-tap</b> go there · dashed <b>ghosts</b> are new realities
+        </div>
+        <div id="hint" class="hint">
+          <b>drag</b> orbit · <b>right-drag</b>/<b>Shift+drag</b> pan · <b>scroll</b> zoom ·
+          <b>click</b> select · <b>double-click</b>/<b>Enter</b> go there (travels or transitions) · dashed <b>ghosts</b> are new realities<br />
+          <b>WASD</b> move · <b>R/F</b> up/down realities · <b>Q/E</b> turn · <b>Z/X</b> tilt · <b>+/−</b> zoom ·
+          <b>C</b> find me · <b>.</b> fit · <b>M</b> moves · <b>/</b> search · <b>L</b> log · hold <b>Shift</b> for speed
+        </div>
       </div>
-      <div id="legend-transitions" class="legend legend-transitions"></div>
-      <div id="legend-shells" class="legend legend-shells"></div>
-      <div class="map-search-wrap">
-        <input id="map-search" class="map-search" list="map-search-list" placeholder="find a place…  ( / )" autocomplete="off" spellcheck="false" title="Search the map by name or ID; Enter flies there" />
-        <datalist id="map-search-list"></datalist>
-      </div>
-      <div id="move-pop" class="move-pop hidden">
-        <form id="move-pop-observe" class="move-pop-form" autocomplete="off">
-          <input id="observer-input" class="observer-input" list="observer-list" placeholder="observer, e.g. Bat" title="Type any observer perspective" />
-          <datalist id="observer-list">
-            <option value="Bat"></option>
-            <option value="Dog"></option>
-            <option value="Cat"></option>
-            <option value="Bee"></option>
-            <option value="Eagle"></option>
-            <option value="Owl"></option>
-            <option value="Snake"></option>
-            <option value="Octopus"></option>
-            <option value="Dolphin"></option>
-            <option value="Mantis Shrimp"></option>
-            <option value="Spider"></option>
-            <option value="Machine"></option>
-            <option value="Alien"></option>
-            <option value="Child"></option>
-          </datalist>
-          <button id="observe-go" type="submit" title="Change to this observer perspective (cost 2)">observe 👁</button>
-        </form>
-        <form id="move-pop-time" class="move-pop-form" autocomplete="off">
-          <input id="time-input" class="time-input" type="datetime-local" step="1" title="Pick any date and time to move to" />
-          <button id="time-go" type="submit" title="Move to this date and time (cost 100)">time ⏱</button>
-        </form>
-      </div>
-      <div class="hint hint-touch">
-        <b>drag</b> orbit · <b>two-finger drag</b> pan · <b>pinch</b> zoom ·
-        <b>tap</b> select · <b>double-tap</b> go there · dashed <b>ghosts</b> are new realities
-      </div>
-      <div id="hint" class="hint">
-        <b>drag</b> orbit · <b>right-drag</b>/<b>Shift+drag</b> pan · <b>scroll</b> zoom ·
-        <b>click</b> select · <b>double-click</b>/<b>Enter</b> go there (travels or transitions) · dashed <b>ghosts</b> are new realities<br />
-        <b>WASD</b> move · <b>R/F</b> up/down realities · <b>Q/E</b> turn · <b>Z/X</b> tilt · <b>+/−</b> zoom ·
-        <b>C</b> find me · <b>.</b> fit · <b>M</b> moves · <b>/</b> search · <b>L</b> log · hold <b>Shift</b> for speed
-      </div>
+
+      <!-- Scene view (scene/): the place you are in. -->
+      <section id="scene" class="scene" aria-live="polite">
+        <article id="scene-card" class="scene-card">
+          <div id="scene-where" class="scene-where"></div>
+          <h2 id="scene-title" class="scene-title"></h2>
+          <p id="scene-desc" class="scene-desc"></p>
+          <ul id="scene-notes" class="scene-notes" hidden></ul>
+          <div class="scene-heading">Ways on</div>
+          <div id="scene-doors" class="scene-doors"></div>
+        </article>
+        <div class="scene-heading">Rifts</div>
+        <div id="scene-rifts" class="scene-rifts"></div>
+        <div id="scene-peek" class="scene-peek"></div>
+      </section>
     </section>
 
     <section id="console" class="console collapsed">
@@ -177,6 +187,23 @@
     </div>
   </div>
 
+  <!-- Observer suggestions, shared by every view's observe input. -->
+    <datalist id="observer-list">
+      <option value="Bat"></option>
+      <option value="Dog"></option>
+      <option value="Cat"></option>
+      <option value="Bee"></option>
+      <option value="Eagle"></option>
+      <option value="Owl"></option>
+      <option value="Snake"></option>
+      <option value="Octopus"></option>
+      <option value="Dolphin"></option>
+      <option value="Mantis Shrimp"></option>
+      <option value="Spider"></option>
+      <option value="Machine"></option>
+      <option value="Alien"></option>
+      <option value="Child"></option>
+    </datalist>
   <script type="module" src="app.js"></script>
 </body>
 </html>

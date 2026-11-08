@@ -210,97 +210,6 @@ body { display: flex; flex-direction: column; }
 main { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
 #stage { position: relative; flex: 1; min-width: 0; min-height: 0; }
-#map { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-#map.orbiting { cursor: grabbing; }
-#map.panning { cursor: move; }
-
-/* Map search: a find-a-place box floating at the top centre of the stage. */
-.map-search-wrap {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(320px, 40%);
-}
-.map-search {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 7px 12px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--panel);
-  backdrop-filter: blur(6px);
-  color: var(--ink);
-  font: 12px ui-monospace, monospace;
-  outline: none;
-}
-.map-search:focus { border-color: var(--accent); }
-
-
-.hint b { color: var(--ink); font-weight: 600; }
-.hint {
-  position: absolute;
-  left: 16px;
-  bottom: 12px;
-  /* Cap the width and allow wrapping so the hint never runs off the stage (and
-     behind the legend) on a narrow map; half the stage keeps it clear of the
-     bottom-right legend. */
-  max-width: min(78ch, 55%);
-  line-height: 1.6;
-  font-size: 12px;
-  color: var(--dim);
-  white-space: normal;
-  overflow-wrap: break-word;
-  pointer-events: none;
-}
-
-.legend {
-  position: absolute;
-  right: 16px;
-  bottom: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px 12px;
-  max-width: 320px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  backdrop-filter: blur(6px);
-  font-size: 11px;
-  color: var(--dim);
-  pointer-events: none;
-}
-.legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.legend .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
-
-.legend-transitions,
-.legend-shells {
-  right: 16px;
-  top: 16px;
-  bottom: auto;
-  max-width: 240px;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 4px;
-}
-/* The reality-shell key stacks directly beneath the transitions key, which has a
-   fixed set of rows, so a static offset keeps the two clear of each other. */
-.legend-shells { top: 210px; }
-.legend-title { text-transform: uppercase; letter-spacing: 1px; font-size: 10px; opacity: 0.75; }
-.legend .line { width: 16px; height: 3px; border-radius: 2px; flex: 0 0 auto; }
-/* A hollow ring marks a reality-shell row, echoing the faint circles drawn on the
-   map, so a shell reads differently from a solid edge (.line) or node (.dot). */
-.legend .ring { width: 11px; height: 11px; border-radius: 50%; border: 2px solid; background: transparent; flex: 0 0 auto; }
-/* The traversal command for each transition, so every legend row consistently
-   shows how that reality shift is made (e.g. quantum · shift). */
-.legend-cmd { font-family: ui-monospace, monospace; opacity: 0.7; margin-left: 4px; }
-
-
-
-
 
 button {
   flex: 1;
@@ -348,22 +257,6 @@ button.reset-map:hover { border-color: var(--hot); background: rgba(255,95,176,0
 }
 button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
 
-.time-input, .observer-input {
-  flex: 2;
-  min-width: 0;
-  padding: 5px 6px;
-  font: inherit;
-  font-size: 12px;
-  color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color-scheme: var(--scheme);
-}
-.time-input:focus, .observer-input:focus { outline: none; border-color: var(--accent); }
-#time-go { flex: 0 0 auto; color: var(--warm); border-color: rgba(255, 206, 106, 0.4); }
-#observe-go { flex: 0 0 auto; color: var(--accent); border-color: rgba(110, 168, 255, 0.4); }
-
 .log {
   position: relative;
   flex: 1 1 auto;
@@ -380,34 +273,6 @@ button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
 .log .entry { white-space: pre-wrap; border-bottom: 1px dashed var(--line); padding: 8px 0; color: var(--dim); }
 .log .entry:last-child { color: var(--ink); }
 
-/* Node inspector: a floating panel over the top-left of the map. It describes
-   where you are (the current node) by default, and switches to the hovered
-   node's details while the pointer is over one. Non-interactive — travel and
-   transitions happen on the map itself. */
-.inspector {
-  position: absolute;
-  left: 16px;
-  top: 16px;
-  max-width: 340px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  backdrop-filter: blur(6px);
-  font-size: 12px;
-  line-height: 1.4;
-  pointer-events: none;
-}
-.inspector:empty { display: none; }
-.insp-title { font-weight: 700; color: var(--ink); font-size: 13px; }
-.insp-desc { color: var(--dim); margin-top: 4px; }
-.insp-addr { color: var(--accent); margin-top: 4px; overflow-wrap: anywhere; font-size: 11px; }
-.insp-foot { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.insp-status { color: var(--dim); }
-.insp-status.here { color: var(--good); font-weight: 600; }
-.insp-status.go { color: var(--accent); font-weight: 600; }
-.insp-status.blocked { color: var(--hot); }
-.insp-status.dim { opacity: 0.7; }
 .cmd-chip {
   font-family: ui-monospace, monospace;
   font-size: 11px;
@@ -454,8 +319,6 @@ button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
 .toolbar { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .toolbar button { flex: 0 0 auto; padding: 5px 9px; white-space: nowrap; }
 .toolbar-sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 2px; }
-.moves-btn.off { color: var(--dim); }
-.moves-btn:not(.off) { color: var(--accent); border-color: rgba(110, 168, 255, 0.45); }
 
 /* Console drawer along the foot of the map: the log, the home confirmation and
    the free-text command line. Collapsed (the default) it shows only the latest
@@ -480,27 +343,6 @@ button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
 .console-resizer:hover, .console-resizer.dragging { background: var(--accent); }
 .console-toggle { flex: 0 0 auto; color: var(--dim); }
 
-/* Ghost-move popover: opened by double-clicking the observe or time ghost
-   beside your node, it takes the one value those moves need. app.js pins it to
-   the ghost's screen position every frame. */
-.move-pop {
-  position: absolute;
-  z-index: 5;
-  transform: translate(-50%, 14px);
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-}
-.move-pop-form { display: flex; gap: 6px; align-items: center; }
-.move-pop-form.hidden { display: none; }
-.move-pop .observer-input, .move-pop .time-input { width: 200px; flex: 0 0 auto; }
-
-/* Legend swatch for a ghost (not-yet-created) reality: a dashed hollow dot. */
-.legend .ghost-dot { background: transparent; border: 1.5px dashed var(--dim); width: 8px; height: 8px; }
-
 /* On a narrow screen the toolbar drops to text-free icons so the header fits. */
 @media (max-width: 1000px) {
   .toolbar .btn-label { display: none; }
@@ -511,23 +353,15 @@ button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
    Taps on buttons fire immediately rather than waiting to see if they are the
    start of a double-tap page zoom. */
 html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-/* The touch hint replaces the keyboard one on a touch-only device. */
-.hint-touch { display: none; }
 /* Wording that differs by input: "double-click" with a mouse, "double-tap" on touch. */
 .say-touch { display: none; }
 @media (hover: none) and (pointer: coarse) {
-  .hint-touch { display: block; }
-  #hint { display: none; }
   .say-touch { display: inline; }
   .say-mouse { display: none; }
   /* Bigger targets for fingers. */
   .toolbar button, .mute, .theme, .labels, .help-btn, .console-toggle { min-height: 34px; }
 }
 
-/* Phone width: the reality badges get a full-width row of their own under the
-   address and chips (rather than being squeezed into a one-badge column), the
-   map keys fold away (the ? help explains every colour), and the floating
-   panels shrink so the map keeps most of the screen. */
 /* Medium width (a laptop or a narrowed window): the address, cost/energy chips
    and toggles can't share a row with all seven reality badges, which would
    squeeze the badges into a tall column. So the badges move to a full-width row
@@ -538,6 +372,7 @@ html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparen
   .brand { max-width: none; flex: 1 1 0; min-width: 0; }
 }
 
+/* Phone width: the header tightens so the view keeps most of the screen. */
 @media (max-width: 700px) {
   #hud { padding: 8px 10px; gap: 6px; }
   .hud-axes-row { gap: 6px 10px; }
@@ -550,20 +385,11 @@ html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparen
   .labels { display: none; }
   .objective { font-size: 11px; }
   .hud-tools-row .toolbar { margin-left: 0; flex-wrap: wrap; }
-  .legend-transitions, .legend-shells { display: none; }
-  .legend { right: 8px; bottom: 8px; max-width: 60%; font-size: 10px; padding: 6px 8px; }
-  .hint { left: 8px; bottom: 8px; max-width: 38%; font-size: 10px; }
-  /* The touch hint and colour key are a first-look aid on a small screen: they
-     fade out once you start using the map (app.js sets body.map-touched). The
-     colour key stays available in the ? help. */
-  .legend, .hint { transition: opacity 0.4s; }
-  body.map-touched .legend, body.map-touched .hint { opacity: 0; pointer-events: none; }
-  .inspector { left: 8px; top: 8px; max-width: calc(64% - 16px); padding: 8px 10px; font-size: 11px; }
-  .insp-addr { display: none; }
-  .map-search-wrap { top: 8px; left: auto; right: 8px; transform: none; width: 36%; }
   .console { height: 40vh; }
-  .move-pop .observer-input, .move-pop .time-input { width: 150px; }
 }
+
+/* A colour-key row, used by the ? help and by the views' own keys. */
+.legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
 /* The node-colour key inside the ? help (it mirrors the map's bottom-right
    legend, which a phone fades away). */

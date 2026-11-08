@@ -1,15 +1,15 @@
 // Onto Reality Map — drawing a frame: grid, reality shells, edges, the route
 // preview, nodes and labels, then the ghosts, effects and markers on top.
 
-import { abbreviateLabel, cameraAxes, clipSegment, colorFor, depthAlpha, edgeIndicator, edgeWeight, gridSpacing, labelsOverlap, modeStyle, project, projectCameraPoint, realityShells, rimPoint, SHELL_LABEL_ANGLE, SHELL_LABEL_KIND, shellSilhouette, shellStyle, spawnHalo, toCamera } from "./logic.js";
+import { abbreviateLabel, cameraAxes, clipSegment, colorFor, depthAlpha, edgeIndicator, edgeWeight, gridSpacing, labelsOverlap, modeStyle, project, projectCameraPoint, realityShells, rimPoint, SHELL_LABEL_ANGLE, SHELL_LABEL_KIND, shellSilhouette, shellStyle, spawnHalo, toCamera } from "../logic.js";
 import { S } from "./state.js";
 import { canvas, ctx, themeColors } from "./dom.js";
 import { edges, graphNodes, nodes } from "./graph.js";
-import { state } from "./api.js";
+import { state } from "../api.js";
 import { cam } from "./camera.js";
 import { drawGhostLabels, drawGhosts, ghosts, layoutGhosts, placeMovePop, planGhostLabels } from "./ghosts.js";
 import { drawEffects, shakeOffset } from "./effects.js";
-import { previewPath } from "./ui.js";
+import { previewPath } from "./inspector.js";
 
 // ── Drawing the map: sizes, reality shells, grid and markers ─────────────────
 

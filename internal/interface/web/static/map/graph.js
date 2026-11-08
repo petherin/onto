@@ -2,7 +2,7 @@
 // into it (positions persist, so the map stays stable) and layoutStep runs one
 // frame of the force layout that settles every node at its home.
 
-import { edgeRestLength, HUD_AXES, isPhysical, layerZ, layoutTarget, separateShells, shellKeys, shellOffsetX } from "./logic.js";
+import { edgeRestLength, HUD_AXES, isPhysical, layerZ, layoutTarget, separateShells, shellKeys, shellOffsetX } from "../logic.js";
 
 export let edges = [];
 export const nodes = new Map(); // id -> {id, name, x, y, z, vx, vy, vz}
