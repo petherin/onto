@@ -66,8 +66,24 @@ class Builder {
     this.colliders = [];
     this.anim = { windows: [], figures: [], lamps: [], roofs: [], walls: [], unobserved: [], clocks: [] };
     this.group = null;
+    this.keepClear = []; // where the portals stand: nothing else goes there
   }
   v(k) { return this.L.vis.has(k); }
+
+  // spot is the nearest place to (x, z) at least r from every portal, so a
+  // person, lamp or tree never stands in a gate or a rift.
+  spot(x, z, r = 2.2) {
+    const free = (px, pz) => this.keepClear.every((p) => Math.hypot(p.x - px, p.z - pz) >= r);
+    if (free(x, z)) return [x, z];
+    for (let d = 0.5; d <= 6; d += 0.5) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * TAU;
+        const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+        if (free(px, pz)) return [px, pz];
+      }
+    }
+    return [x, z];
+  }
 
   // face adds a polygon. A solid face (outside given) is culled when seen
   // from behind; its normal is turned to point away from outside.
@@ -154,15 +170,20 @@ class Builder {
 
   // label is a floating sign of text, sized in metres.
   label(x, y, z, text, { size = 0.5, bg = "rgba(10,14,24,0.78)", fg = "#fff", sub, range = 45 } = {}) {
-    return this.sprite([x, y, z], (ctx, sx, sy, sc, dist) => {
-      // Readable from afar, never filling the view close to; gone underfoot.
-      const px = Math.max(9, Math.min(28, size * sc));
-      if (dist < 3) ctx.globalAlpha *= Math.max(0, (dist - 1.2) / 1.8);
+    // Readable from afar, never filling the view close to.
+    const pxAt = (sc) => Math.max(9, Math.min(28, size * sc));
+    const measure = (ctx, px) => {
       ctx.font = `600 ${px}px ui-sans-serif, system-ui, sans-serif`;
       const w = ctx.measureText(text).width;
       let subW = 0;
       if (sub) { ctx.font = `${px * 0.62}px ui-monospace, monospace`; subW = ctx.measureText(sub).width; }
-      const bw = Math.max(w, subW) + px * 0.9, bh = px * (sub ? 2.1 : 1.45);
+      return [Math.max(w, subW) + px * 0.9, px * (sub ? 2.1 : 1.45)];
+    };
+    const s = this.sprite([x, y, z], (ctx, sx, sy, sc, dist) => {
+      const px = pxAt(sc);
+      // Gone underfoot.
+      if (dist < 3) ctx.globalAlpha *= Math.max(0, (dist - 1.2) / 1.8);
+      const [bw, bh] = measure(ctx, px);
       ctx.fillStyle = bg;
       ctx.beginPath();
       ctx.roundRect(sx - bw / 2, sy - bh / 2, bw, bh, px * 0.3);
@@ -173,6 +194,8 @@ class Builder {
       ctx.fillText(text, sx, sy - (sub ? px * 0.35 : 0));
       if (sub) { ctx.font = `${px * 0.62}px ui-monospace, monospace`; ctx.globalAlpha *= 0.8; ctx.fillText(sub, sx, sy + px * 0.55); }
     }, range);
+    s.box = (ctx, sc) => measure(ctx, pxAt(sc));
+    return s;
   }
 
   // window is a pane set just proud of a wall; z0 is the wall's south face.
@@ -238,6 +261,7 @@ class Builder {
 
   tree(x, z, s = 1) {
     const P = this.P;
+    [x, z] = this.spot(x, z, 1.4 + s);
     this.prism(x, z, 0.22 * s, 0, 2.2 * s, 5, P.wood);
     const crown = scale(P.ground, 0.75);
     this.cone(x, z, 1.6 * s, 1.6 * s, 4.6 * s, 7, crown);
@@ -255,6 +279,7 @@ class Builder {
   lamp(x, z) {
     const L = this.L, P = this.P;
     if (L.era === "prehistory") return;
+    [x, z] = this.spot(x, z, 2.4);
     const iron = L.era === "far-future" ? P.glass : [40, 40, 40];
     const glow = L.era === "candlelight" || L.era === "gaslight" ? P.lit : L.era === "far-future" ? P.glass : [245, 241, 216];
     let top;
@@ -280,6 +305,7 @@ class Builder {
 
   person(x, z, rgb, s = 1) {
     if (this.v("abandoned")) return;
+    [x, z] = this.spot(x, z);
     const L = this.L;
     const lift = this.v("low-gravity") && this.anim.figures.length === 0 ? 0.9 : 0;
     this.shadow(x, z, 0.35 * s);
@@ -294,6 +320,7 @@ class Builder {
 
   bench(x, z) {
     const P = this.P;
+    [x, z] = this.spot(x, z, 2.6);
     if (this.v("chairs-shifted")) { // Moved a little to the left; its outline stays.
       this.face([[x - 1, 0.45, z], [x + 1, 0.45, z], [x + 1, 0.45, z + 0.5], [x - 1, 0.45, z + 0.5]], [255, 255, 255], { wire: true }).wireRgb = [255, 255, 255];
       x -= 0.8;
@@ -554,7 +581,7 @@ function eraProps(B) {
 function reality(B) {
   const v = (k) => B.v(k), P = B.P, R = B.R;
   const d = B.doorAt || { x: 0, z: 13, h: 3 };
-  if (v("extra-tree")) B.tree(1.5, 9, 1.3);
+  if (v("extra-tree")) B.tree(1.5, 9.5, 1.3);
   if (v("strange-dog")) B.dog = true;
   if (v("shrine")) { // Candles at the door, lanterns overhead.
     for (let i = 0; i < 5; i++) B.sprite([d.x - 1.2 + i * 0.6, 0.3, d.z - 0.6], candle, 40);
@@ -571,22 +598,25 @@ function reality(B) {
     for (const x of [-3, 3]) B.ground.push({ pts: [[x - 0.15, 0.02, -20], [x + 0.15, 0.02, -20], [d.x + 0.05, 0.02, d.z - 1], [d.x - 0.05, 0.02, d.z - 1]], rgb: [240, 240, 240], depthBias: 0.3 });
   }
   if (v("placeholder")) { // A texture that never loaded.
+    const [px, pz] = B.spot(11, 5, 2.2);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
       const c = (i + j) % 2 ? [0, 0, 0] : [255, 0, 220];
-      B.face([[10 + i * 0.5, 0.2 + j * 0.5, 5], [10.5 + i * 0.5, 0.2 + j * 0.5, 5], [10.5 + i * 0.5, 0.7 + j * 0.5, 5], [10 + i * 0.5, 0.7 + j * 0.5, 5]], c, { double: true });
+      B.face([[px - 1 + i * 0.5, 0.2 + j * 0.5, pz], [px - 0.5 + i * 0.5, 0.2 + j * 0.5, pz], [px - 0.5 + i * 0.5, 0.7 + j * 0.5, pz], [px - 1 + i * 0.5, 0.7 + j * 0.5, pz]], c, { double: true });
     }
   }
   if (v("fountain")) { // There for you; not for them.
-    B.disc(-6, 4, 0.5, 2.2, scale(P.stone, 0.9), { alpha: 0.55 });
-    B.prism(-6, 4, 0.25, 0, 1.6, 6, scale(P.stone, 0.8), { alpha: 0.55 });
-    B.fountain = [-6, 1.6, 4];
+    const [fx, fz] = B.spot(-6, 4, 3.6);
+    B.disc(fx, fz, 0.5, 2.2, scale(P.stone, 0.9), { alpha: 0.55 });
+    B.prism(fx, fz, 0.25, 0, 1.6, 6, scale(P.stone, 0.8), { alpha: 0.55 });
+    B.fountain = [fx, 1.6, fz];
   }
   if (v("map-wrong")) { // A map that disagrees with the street.
-    B.box(11.9, 12.1, 0, 1.4, 1, 1.2, [50, 50, 50]);
-    B.sprite([12, 2, 1.1], wrongMap, 30);
+    const [mx, mz] = B.spot(12, 1, 2);
+    B.box(mx - 0.1, mx + 0.1, 0, 1.4, mz, mz + 0.2, [50, 50, 50]);
+    B.sprite([mx, 2, mz + 0.1], wrongMap, 30);
   }
   if (v("mismatched-exit")) { // A doorway onto somewhere else's night.
-    const x = 20, z = 2;
+    const [x, z] = B.spot(21, 2, 3);
     B.box(x - 1.3, x - 1.1, 0, 3, z, z + 0.3, [180, 160, 170]);
     B.box(x + 1.1, x + 1.3, 0, 3, z, z + 0.3, [180, 160, 170]);
     B.box(x - 1.3, x + 1.3, 3, 3.2, z, z + 0.3, [180, 160, 170]);
@@ -594,7 +624,8 @@ function reality(B) {
     for (let i = 0; i < 12; i++) B.sprite([x - 1 + R() * 2, 0.2 + R() * 2.6, z + 0.1], dot([255, 255, 255], 0.02), 25);
   }
   if (v("always-been")) { // A monolith nobody else finds strange.
-    B.box(-17, -15.6, 0, 5.5, 2, 2.6, [21, 21, 21], { solid: true });
+    const [mx, mz] = B.spot(-16.3, 2.3, 2.5);
+    B.box(mx - 0.7, mx + 0.7, 0, 5.5, mz - 0.3, mz + 0.3, [21, 21, 21], { solid: true });
   }
   if (v("plaque") && B.anim.walls.length) {
     const w = B.anim.walls[0];
@@ -602,9 +633,10 @@ function reality(B) {
   }
   if (v("unobserved")) { // Only there while someone else is looking.
     const start = B.polys.length;
-    B.prism(9, -2, 0.35, 0, 2.6, 6, [138, 138, 138]);
-    B.box(8.6, 9.4, 2.6, 3.2, -2.4, -1.6, [150, 150, 150]);
-    B.anim.unobserved.push({ x: 9, z: -2, polys: B.polys.slice(start) });
+    const [ux, uz] = B.spot(9, -2, 2);
+    B.prism(ux, uz, 0.35, 0, 2.6, 6, [138, 138, 138]);
+    B.box(ux - 0.4, ux + 0.4, 2.6, 3.2, uz - 0.4, uz + 0.4, [150, 150, 150]);
+    B.anim.unobserved.push({ x: ux, z: uz, polys: B.polys.slice(start) });
   }
   if (v("flooded")) { // Water to the knees, the place reflected, a boat.
     B.ground.length = 0;
@@ -784,12 +816,16 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   };
   const B = new Builder(look, P, rng(look.seed));
 
+  // Where the portals will stand, first, so nothing else is put there.
+  const small = look.place === "well";
+  const at = layout(rifts.filter((r) => !r.back).length, rifts.filter((r) => r.back).length, doors.length, small);
+  B.keepClear = [...at.rifts, ...at.back, ...at.doors];
+
   // The place itself, as its era and its history left it.
   let groundAt;
   if (look.place !== "well" && (look.vis.has("never-built") || look.era === "prehistory")) groundAt = wilderness(B);
   else if (look.place !== "well" && look.era === "far-future") groundAt = farFuture(B);
   else groundAt = PLACES[look.place](B);
-  const small = !!B.small;
 
   // People and lamps in the plaza.
   if (!small && !look.vis.has("never-built")) {
@@ -808,7 +844,6 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   if (!small) hills(B);
 
   // The portals.
-  const at = layout(rifts.filter((r) => !r.back).length, rifts.filter((r) => r.back).length, doors.length, small);
   const portals = [];
   let ri = 0, bi = 0;
   for (const r of rifts) {
@@ -859,12 +894,20 @@ function groundTiles(B, groundAt, small) {
   }
 }
 
-// floodPlane puts everything under knee-deep water.
+// floodPlane puts everything under knee-deep water. The surface near you is
+// in tiles sorted with everything else, so it covers what stands in it up
+// to the knee; further out it lies over the ground.
 function floodPlane(B) {
-  const far = 160;
-  B.ground.push({ pts: [[-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far]], rgb: [40, 82, 112] });
-  for (let x = -36; x < 36; x += 6) for (let z = -36; z < 36; z += 6) {
-    B.ground.push({ pts: [[x, 0.05, z], [x + 6, 0.05, z], [x + 6, 0.05, z + 6], [x, 0.05, z + 6]], rgb: (x + z) % 12 ? [60, 110, 150] : [70, 122, 160], alpha: 0.85 });
+  const far = 160, span = 36, step = 3, y = 0.45;
+  B.ground.push({ pts: [[-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far]], rgb: [30, 62, 84] });
+  for (const [x0, z0, x1, z1] of [[-far, -far, far, -span], [-far, span, far, far], [-far, -span, -span, span], [span, -span, far, span]]) {
+    B.ground.push({ pts: [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], rgb: [60, 110, 150] });
+  }
+  for (let x = -span; x < span; x += step) {
+    for (let z = -span; z < span; z += step) {
+      const ripple = ((x * 7 + z * 13) & 7) / 7;
+      B.polys.push({ pts: [[x, y, z], [x + step, y, z], [x + step, y, z + step], [x, y, z + step]], rgb: blend([60, 110, 150], [78, 130, 168], ripple), alpha: 0.78, water: true });
+    }
   }
 }
 
@@ -877,6 +920,37 @@ function hills(B) {
     const h0 = 14 + Math.sin(i * 1.7) * 6 + Math.sin(i * 0.6) * 5, h1 = 14 + Math.sin((i + 1) * 1.7) * 6 + Math.sin((i + 1) * 0.6) * 5;
     B.polys.push({ pts: [[Math.cos(a0) * r, 0, Math.sin(a0) * r], [Math.cos(a1) * r, 0, Math.sin(a1) * r], [Math.cos(a1) * r, h1, Math.sin(a1) * r], [Math.cos(a0) * r, h0, Math.sin(a0) * r]], rgb: c, depthBias: 400, horizon: true });
   }
+}
+
+// routeAround plans a walk from `from` to `to` ({x, z}) that keeps at least
+// `clear` metres from every point in `avoid` (the other portals), so walking
+// to a gate never walks you through a rift on the way. It returns the
+// waypoints after `from`, ending at `to`.
+export function routeAround(from, to, avoid, clear = 1.5) {
+  const path = [from, to];
+  for (let pass = 0; pass < 8; pass++) {
+    let fix = null;
+    for (let i = 0; i < path.length - 1 && !fix; i++) {
+      const a = path[i], b = path[i + 1];
+      const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
+      for (const o of avoid) {
+        const t = ((o.x - a.x) * dx + (o.z - a.z) * dz) / len2;
+        if (t <= 0 || t >= 1) continue;
+        const px = a.x + dx * t, pz = a.z + dz * t;
+        const d = Math.hypot(o.x - px, o.z - pz);
+        if (d >= clear) continue;
+        // Step round it, on the side the line already passes.
+        let nx = px - o.x, nz = pz - o.z;
+        if (Math.hypot(nx, nz) < 1e-6) { nx = -dz; nz = dx; }
+        const n = Math.hypot(nx, nz);
+        fix = { i, at: { x: o.x + (nx / n) * (clear + 0.6), z: o.z + (nz / n) * (clear + 0.6) } };
+        break;
+      }
+    }
+    if (!fix) break;
+    path.splice(fix.i + 1, 0, fix.at);
+  }
+  return path.slice(1);
 }
 
 // spawnFor is where you stand on arriving: by the gate that leads back where

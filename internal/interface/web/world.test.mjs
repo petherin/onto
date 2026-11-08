@@ -6,8 +6,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { buildWorld, doorsFor, layout, placeName, riftsFor, spawnFor } from "./static/world/build.js";
-import { camera, clipNear, NEAR, pointInPolygon, project, toCamera } from "./static/world/engine.js";
+import { buildWorld, doorsFor, layout, placeName, riftsFor, routeAround, spawnFor } from "./static/world/build.js";
+import { camera, clipNear, declutter, NEAR, pointInPolygon, project, toCamera } from "./static/world/engine.js";
 import { PLACES, VISUALS } from "./static/look.js";
 
 // A session in base reality at place, with the given scene notes.
@@ -65,6 +65,69 @@ test("portals stand apart, inside the place and clear of its buildings", () => {
       if (w.bounds.half) assert.ok(Math.abs(p.x) < w.bounds.half && Math.abs(p.z) < w.bounds.half, `${place}: ${p.title} outside`);
       else assert.ok(Math.hypot(p.x, p.z) < w.bounds.r, `${place}: ${p.title} outside`);
       for (const c of w.colliders) assert.ok(!(p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1), `${place}: ${p.title} inside a building`);
+    }
+  }
+});
+
+test("people, lamps and props keep out of the gates and rifts", () => {
+  const notes = [{ Mode: "consensus", Visuals: ["fountain", "unobserved", "always-been"] }];
+  for (const place of [...PLACES.filter((p) => p !== "well"), "home-1"]) {
+    const w = buildWorld(session(place, notes), graph(place, "a", "b", "c", "d"));
+    const things = [...w.anim.figures, ...w.anim.lamps.map(([x, , z]) => ({ x, z })),
+      ...w.anim.unobserved, ...(w.anim.fountain ? [{ x: w.anim.fountain[0], z: w.anim.fountain[2] }] : [])];
+    for (const t of things) {
+      for (const p of w.portals) {
+        assert.ok(Math.hypot(t.x - p.x, t.z - p.z) >= 1.9, `${place}: something at ${t.x.toFixed(1)},${t.z.toFixed(1)} stands in ${p.title}`);
+      }
+    }
+  }
+});
+
+test("flood water is sorted with everything else, so it covers what stands in it", () => {
+  const w = buildWorld(session("home", [{ Mode: "hubble", Visuals: ["flooded"] }]), graph("home"));
+  const water = w.polys.filter((p) => p.water);
+  assert.ok(water.length > 100);
+  assert.ok(water.every((p) => p.alpha < 1 && p.pts.every((q) => q[1] > 0.3)));
+});
+
+test("labels that would cover a nearer one are hidden, but never the one ahead", () => {
+  const box = (bw, bh) => ({ box: () => [bw, bh] });
+  const sprites = [
+    { s: box(100, 30), x: 500, y: 200, dist: 20 },  // ahead, far
+    { s: box(100, 30), x: 580, y: 205, dist: 5 },   // nearer, overlapping it from the side
+    { s: box(100, 30), x: 200, y: 200, dist: 8 },   // off to the side, clear
+    { s: box(100, 30), x: 230, y: 210, dist: 12 },  // behind the side one
+    { s: {}, x: 230, y: 210, dist: 1 },             // can't be measured: always drawn
+  ];
+  declutter(null, sprites, 1000, 400);
+  assert.deepEqual(sprites.map((s) => !!s.skip), [false, true, false, true, false]);
+});
+
+test("a walk to a portal goes round the others in the way", () => {
+  // Straight through a rift standing in the way: the route steps round it.
+  const route = routeAround({ x: 0, z: 0 }, { x: 0, z: 10 }, [{ x: 0.2, z: 5 }], 1.5);
+  assert.deepEqual(route[route.length - 1], { x: 0, z: 10 });
+  assert.ok(route.length > 1);
+  const segs = [{ x: 0, z: 0 }, ...route];
+  for (let i = 0; i < segs.length - 1; i++) {
+    for (let t = 0; t <= 1; t += 0.05) {
+      const x = segs[i].x + (segs[i + 1].x - segs[i].x) * t, z = segs[i].z + (segs[i + 1].z - segs[i].z) * t;
+      assert.ok(Math.hypot(x - 0.2, z - 5) >= 1.49, "kept clear of the rift");
+    }
+  }
+  // Nothing in the way: straight there.
+  assert.deepEqual(routeAround({ x: 0, z: 0 }, { x: 0, z: 10 }, [{ x: 5, z: 5 }]), [{ x: 0, z: 10 }]);
+
+  // In a real plaza, from beyond the rifts to a gate behind them.
+  const w = buildWorld(session("home"), graph("home", "station"));
+  const gate = w.portals.find((p) => p.kind === "door");
+  const others = w.portals.filter((p) => p !== gate);
+  const from = { x: 2, z: 9 };
+  const path = [from, ...routeAround(from, gate, others, 1.5)];
+  for (let i = 0; i < path.length - 1; i++) {
+    for (let t = 0; t <= 1; t += 0.02) {
+      const x = path[i].x + (path[i + 1].x - path[i].x) * t, z = path[i].z + (path[i + 1].z - path[i].z) * t;
+      for (const o of others) assert.ok(Math.hypot(x - o.x, z - o.z) > 0.9, `walks through ${o.title}`);
     }
   }
 });
