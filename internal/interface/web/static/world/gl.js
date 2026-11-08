@@ -25,7 +25,7 @@ export const MATERIALS = {
   wood: 9, leaf: 10, glow: 11, portal: 12, metal: 13, gate: 14,
 };
 const NEAR = 0.05, FAR = 420;
-const SHADOW_SIZE = 2048, SHADOW_SPAN = 46;
+const SHADOW_SPAN = 46;
 
 import { WARP_GLSL } from "./warp.js";
 
@@ -50,7 +50,7 @@ precision highp sampler2DShadow;
 in vec3 vWorld; in vec3 vNrm; in vec3 vCol; in float vAlpha; in vec3 vBary; in vec3 vMask; in float vFlags; in vec4 vLight; in float vMat;
 uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uSkyAmb; uniform vec3 uGroundAmb;
 uniform vec3 uFog; uniform float uFogNear; uniform float uFogFar; uniform vec3 uEye;
-uniform float uWireFar; uniform float uFlatFar; uniform sampler2DShadow uShadow;
+uniform float uWireFar; uniform float uFlatFar; uniform sampler2DShadow uShadow; uniform float uShadowSize;
 uniform float uTime; uniform float uNight; uniform vec3 uSkyTop; uniform vec3 uSkyBottom;
 uniform vec4 uLamp[${LAMPS}]; uniform int uLamps; uniform vec3 uLampCol;
 uniform float uClipOn; uniform float uClipY; uniform float uHasReflect; uniform sampler2D uReflect; uniform vec2 uViewport;
@@ -71,11 +71,12 @@ float line(float x, float w) {
 }
 
 float lightAt(vec3 n) {
+  if (uShadowSize < 1.0) return 1.0; // shadows off (a slow device)
   vec3 l = vLight.xyz / vLight.w * 0.5 + 0.5;
   if (l.x < 0.0 || l.x > 1.0 || l.y < 0.0 || l.y > 1.0 || l.z > 1.0) return 1.0;
   float bias = 0.0015 + 0.002 * (1.0 - abs(dot(n, uSun)));
   float s = 0.0;
-  vec2 texel = vec2(1.0 / ${SHADOW_SIZE}.0);
+  vec2 texel = vec2(1.0 / uShadowSize);
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++)
     s += texture(uShadow, vec3(l.xy + vec2(x, y) * texel, l.z - bias));
   return s / 9.0;
@@ -361,7 +362,10 @@ export function fan(polys, { maxEdge = 0 } = {}) {
       const emit = (v, b, depth) => {
         if (split && depth < 6) {
           const e = [len(v[0], v[1]), len(v[1], v[2]), len(v[2], v[0])];
-          if (Math.max(...e) > maxEdge) {
+          // Finely near the middle of the place, coarser far out, where the
+          // bend is smooth and every triangle costs the same.
+          const far = Math.hypot((v[0][0] + v[1][0] + v[2][0]) / 3, (v[0][2] + v[1][2] + v[2][2]) / 3);
+          if (Math.max(...e) > maxEdge * Math.max(1, far / 12)) {
             const m01 = mid(v[0], v[1]), m12 = mid(v[1], v[2]), m20 = mid(v[2], v[0]);
             const b01 = mid(b[0], b[1]), b12 = mid(b[1], b[2]), b20 = mid(b[2], b[0]);
             emit([v[0], m01, m20], [b[0], b01, b20], depth + 1);
@@ -409,7 +413,7 @@ function compile(gl, vs, fs) {
 // createRenderer sets up WebGL2 on canvas, or returns null if it can't.
 export function createRenderer(canvas) {
   let gl;
-  try { gl = canvas.getContext("webgl2", { antialias: true, preserveDrawingBuffer: true, premultipliedAlpha: false }); } catch { gl = null; }
+  try { gl = canvas.getContext("webgl2", { antialias: true, premultipliedAlpha: false }); } catch { gl = null; }
   if (!gl) return null;
   let world, shadow, sky, depthTex, depthFb;
   try {
@@ -420,20 +424,28 @@ export function createRenderer(canvas) {
     console.warn("WebGL world unavailable:", err);
     return null;
   }
-  // The shadow map: a depth texture the sun's view is drawn into.
-  depthTex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, depthTex);
-  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW_SIZE, SHADOW_SIZE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  depthFb = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, depthFb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  // The shadow map: a depth texture the sun's view is drawn into, as big as
+  // the quality asks (made again when that changes; none with shadows off).
+  let shadowSize = 0;
+  function shadowMap(size) {
+    if (size === shadowSize) return;
+    if (depthTex) gl.deleteTexture(depthTex);
+    shadowSize = size;
+    depthTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, depthTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, Math.max(1, size), Math.max(1, size));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (!depthFb) depthFb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, depthFb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depthTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  shadowMap(2048);
 
   const skyBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
@@ -441,7 +453,7 @@ export function createRenderer(canvas) {
 
   // Vertex arrays for the world's solid, translucent and shadow-casting
   // triangles, rebuilt when the world (or what is hidden in it) changes.
-  const layers = { solid: mkLayer(), clear: mkLayer(), cast: mkLayer() };
+  const layers = { solid: mkLayer(), clear: mkLayer(), cast: mkLayer(), toggle: mkLayer() };
   function mkLayer() { return { buf: gl.createBuffer(), count: 0, vao: null, svao: null }; }
   function upload(layer, data) {
     gl.bindBuffer(gl.ARRAY_BUFFER, layer.buf);
@@ -467,22 +479,29 @@ export function createRenderer(canvas) {
   }
 
   let current = null, signature = "";
+  // prepare uploads a world's triangles once; the few things that come and
+  // go (counted windows, the unobserved statue) are a small layer of their
+  // own, uploaded again only when one of them does.
+  let toggles = new Set();
   function prepare(w) {
-    // What can come and go: counted windows, the unobserved statue.
-    const sig = w.anim.windows.map((p) => (p.hidden ? 1 : 0)).join("") + "|" + w.anim.unobserved.map((u) => (u.polys[0] && u.polys[0].hidden ? 1 : 0)).join("");
-    if (current === w && sig === signature) return;
-    current = w; signature = sig;
-    // Bent space needs walls and ground in pieces small enough to bend.
-    const maxEdge = w.warped ? 2.5 : 0;
     // Painted shadows are for the canvas renderer: here the sun casts them.
     const visible = (p) => !p.hidden && !p.painted;
-    const all = [...w.ground, ...w.polys].filter(visible);
-    const solid = all.filter((p) => (p.alpha ?? 1) >= 1);
-    const clear = all.filter((p) => (p.alpha ?? 1) < 1);
-    upload(layers.solid, fan(solid, { maxEdge }));
-    upload(layers.clear, fan(clear, { maxEdge }));
-    // Only standing things cast shadows: not the ground, the water or the hills.
-    upload(layers.cast, fan(w.polys.filter((p) => visible(p) && (p.alpha ?? 1) >= 1 && !p.horizon && !p.wire)));
+    if (current !== w) {
+      current = w;
+      signature = null;
+      toggles = new Set([...w.anim.windows, ...w.anim.unobserved.flatMap((u) => u.polys)]);
+      // Bent space needs walls and ground in pieces small enough to bend.
+      const maxEdge = w.warped ? 2.5 : 0;
+      const all = [...w.ground, ...w.polys].filter((p) => !p.painted && !toggles.has(p));
+      upload(layers.solid, fan(all.filter((p) => (p.alpha ?? 1) >= 1), { maxEdge }));
+      upload(layers.clear, fan(all.filter((p) => (p.alpha ?? 1) < 1), { maxEdge }));
+      // Only standing things cast shadows: not the ground, the water or the hills.
+      upload(layers.cast, fan(w.polys.filter((p) => !p.painted && (p.alpha ?? 1) >= 1 && !p.horizon && !p.wire)));
+    }
+    const sig = [...toggles].map((p) => (p.hidden ? 1 : 0)).join("");
+    if (sig === signature) return;
+    signature = sig;
+    upload(layers.toggle, fan([...toggles].filter(visible), { maxEdge: w.warped ? 2.5 : 0 }));
   }
 
   // The reflection's target: a colour texture with a depth buffer, half the
@@ -584,14 +603,18 @@ export function createRenderer(canvas) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, depthTex);
     gl.uniform1i(u.uShadow, 0);
+    gl.uniform1f(u.uShadowSize, shadowSize);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, as.reflect && reflTex ? reflTex : dummy);
     gl.uniform1i(u.uReflect, 1);
     gl.activeTexture(gl.TEXTURE0);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
-    gl.bindVertexArray(layers.solid.vao);
-    for (const off of offsets) { gl.uniform3f(u.uOffset, off[0], 0, off[1]); gl.drawArrays(gl.TRIANGLES, 0, layers.solid.count); }
+    for (const layer of [layers.solid, layers.toggle]) {
+      if (!layer.count) continue;
+      gl.bindVertexArray(layer.vao);
+      for (const off of offsets) { gl.uniform3f(u.uOffset, off[0], 0, off[1]); gl.drawArrays(gl.TRIANGLES, 0, layer.count); }
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -613,9 +636,14 @@ export function createRenderer(canvas) {
       const sunDir = norm(w.sun || [-0.5, 0.55, -0.62]);
       const light = lightProj(sunDir, [cam.pos[0], 0, cam.pos[2]]);
 
+      // How much the device can afford (world.js lowers it when frames are
+      // slow): the shadow map's size (0: none) and whether water reflects.
+      const quality = opts.quality || { shadows: 2048, reflections: true };
+      shadowMap(quality.shadows || 0);
+
       // 1. The shadow map, from the sun.
       gl.bindFramebuffer(gl.FRAMEBUFFER, depthFb);
-      gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
+      gl.viewport(0, 0, Math.max(1, shadowSize), Math.max(1, shadowSize));
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
@@ -624,17 +652,19 @@ export function createRenderer(canvas) {
       gl.colorMask(false, false, false, false);
       gl.useProgram(shadow.prog);
       gl.uniformMatrix4fv(shadow.u.uLight, false, light);
-      gl.bindVertexArray(layers.cast.svao);
-      for (const off of offsets) {
-        gl.uniform3f(shadow.u.uOffset, off[0], 0, off[1]);
-        gl.drawArrays(gl.TRIANGLES, 0, layers.cast.count);
+      if (shadowSize) {
+        gl.bindVertexArray(layers.cast.svao);
+        for (const off of offsets) {
+          gl.uniform3f(shadow.u.uOffset, off[0], 0, off[1]);
+          gl.drawArrays(gl.TRIANGLES, 0, layers.cast.count);
+        }
       }
       gl.colorMask(true, true, true, true);
 
       // 2. Water mirrors what stands over it: the world drawn upside down in
       // the water's surface, into a texture the water samples.
       const vp = viewProj(cam);
-      const waterY = w.waterY;
+      const waterY = quality.reflections ? w.waterY : null;
       if (waterY !== undefined && waterY !== null) {
         const rw = Math.max(2, Math.round(canvas.width / 2)), rh = Math.max(2, Math.round(canvas.height / 2));
         reflectionTarget(rw, rh);

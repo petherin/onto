@@ -5,7 +5,13 @@
    naming what is ahead, the walking pad and, when a rift needs a value, a
    small form. Room is left at the bottom right for the map's minimap. */
 .world-view { position: absolute; inset: 0; overflow: hidden; background: #0b0f17; }
+/* The GPU draws the world on .world-gl, underneath; signs, effects and the
+   way you see are drawn on .world-canvas over it, which also takes the
+   pointer. */
+.world-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.world-gl[hidden] { display: none; }
 .world-canvas {
+  position: absolute; inset: 0;
   display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none;
   image-rendering: auto;
 }

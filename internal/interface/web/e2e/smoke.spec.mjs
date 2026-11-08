@@ -242,9 +242,14 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   await expect(view).toBeVisible();
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
 
-  // The world is drawn: sky above, ground below.
-  const canvas = page.locator("#world-canvas");
-  await expect.poll(() => canvas.evaluate((c) => {
+  // The world is drawn: by WebGL on its own canvas underneath (sized to the
+  // view), or on the 2D canvas, with sky above and ground below.
+  await expect.poll(() => view.evaluate((v) => {
+    const c = v.querySelector("#world-canvas");
+    if (v.walkState().renderer === "webgl") {
+      const g = v.querySelector(".world-gl");
+      return !!g && !g.hidden && g.width === c.width && g.height === c.height && g.width > 0;
+    }
     const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
     const at = (x, y) => d.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 3).join(",");
     return at(4, 4) !== at(4, c.height - 4) && d[3] > 0;

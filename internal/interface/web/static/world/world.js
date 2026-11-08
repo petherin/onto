@@ -348,6 +348,7 @@ function frame(t) {
   raf = 0;
   if (!active || !world || !ctx) return;
   const dt = Math.min(0.1, last ? (t - last) / 1000 : 0);
+  if (last) govern(t - last);
   last = t;
   // Whatever goes wrong in one frame, the next one comes: an error must
   // never stop the view (it would freeze, deaf to every key and drag).
@@ -366,6 +367,7 @@ function frame(t) {
 let reported = false;
 function failed(err) {
   if (gl3d && drawingOnGPU) {
+    gl3d.canvas.hidden = true;
     gl3d = null;
     console.error("The 3D view's WebGL drawing failed; drawing on the canvas instead.", err);
     say(`WebGL failed (${err && err.message}); switched to the simple renderer.`);
@@ -395,12 +397,16 @@ function draw(t) {
   if (S.consensus && Math.sin(t / 900) > 0.985 - S.consensus * 0.004) ctx.translate((Math.sin(t) * 6) | 0, 0);
   const g = renderer();
   drawingOnGPU = !!g;
-  const drawn = g && g.draw(world, cam, { ...opts, time: t, skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours") });
+  const drawn = g && g.draw(world, cam, { ...opts, time: t, quality: QUALITY[quality], skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours") });
   drawingOnGPU = false;
+  if (g) g.canvas.hidden = !drawn;
   if (drawn) {
-    // The GPU draws the world; the sprites go over it here, on the 2D canvas
-    // the observers' ways of seeing and the transitions work on.
-    ctx.drawImage(g.canvas, 0, 0);
+    // The GPU's picture shows through from underneath, with the signs and
+    // effects drawn over it on this canvas. Only when an effect needs the
+    // picture's own pixels (an observer's eyes, a ghost, a glitch) is it
+    // copied up here, which is slow on phones.
+    if (needsPixels(t)) ctx.drawImage(g.canvas, 0, 0);
+    else ctx.clearRect(0, 0, W, H);
     hits = pickables(world, cam, opts.offsets, opts.warp);
     drawSprites(ctx, world, cam, opts.offsets, opts.warp);
   } else {
@@ -421,12 +427,55 @@ function draw(t) {
 // (engine.js) draws instead.
 let gl3d, drawingOnGPU = false;
 function renderer() {
-  if (gl3d === undefined) gl3d = createRenderer(document.createElement("canvas"));
+  if (gl3d === undefined) {
+    const c = document.createElement("canvas");
+    c.className = "world-gl";
+    c.setAttribute("aria-hidden", "true");
+    gl3d = createRenderer(c);
+    if (gl3d) root.insertBefore(c, canvas);
+  }
   if (gl3d && (gl3d.canvas.width !== canvas.width || gl3d.canvas.height !== canvas.height)) {
     gl3d.canvas.width = canvas.width;
     gl3d.canvas.height = canvas.height;
   }
   return gl3d;
+}
+
+// needsPixels reports whether this frame's effects work on the picture's own
+// pixels, so the GPU's picture must be copied into the 2D canvas first.
+function needsPixels(t) {
+  const v = (k) => world.look.vis.has(k);
+  const S = world.look.strength;
+  const o = world.look.observer;
+  return !!(S.quantum || S.simulation >= 3 || v("heat-shimmer") || v("extra-direction") || v("reflection-lag") ||
+    (o && (SEEING[o] || o === "child" || o === "far-sight")) ||
+    (effect && (effect.kind === "superposition" || effect.kind === "glitch") && t - effect.start < effect.duration));
+}
+
+// ── Quality ──────────────────────────────────────────────────────────────────
+
+// QUALITY is what each level of detail draws: the share of the view's
+// pixels, the shadow map's size (0: no shadows) and whether water reflects.
+// The view starts at 0 (one step down on a touch screen) and steps down
+// while frames are slow, back up while they are quick, so a phone stays
+// responsive in the costliest realities.
+export const QUALITY = [
+  { scale: 1, shadows: 2048, reflections: true },
+  { scale: 0.85, shadows: 1024, reflections: true },
+  { scale: 0.7, shadows: 1024, reflections: false },
+  { scale: 0.55, shadows: 0, reflections: false },
+];
+const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+let quality = coarse ? 1 : 0;
+let frameMs = 16, slowFor = 0, quickFor = 0;
+
+// govern takes each frame's time and steps the quality down after a second
+// and a half of slow frames, or up after five seconds of quick ones.
+function govern(ms) {
+  frameMs += (Math.min(ms, 500) - frameMs) * 0.1;
+  if (frameMs > 45) { slowFor += ms; quickFor = 0; } else if (frameMs < 22) { quickFor += ms; slowFor = 0; } else { slowFor = quickFor = 0; }
+  if (slowFor > 1500 && quality < QUALITY.length - 1) { quality++; slowFor = 0; frameMs = 30; resize(); }
+  if (quickFor > 5000 && quality > 0) { quality--; quickFor = 0; resize(); }
 }
 
 // skyLife draws what moves in the sky: a grid for an instant, impossible
@@ -790,7 +839,7 @@ function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   const heavy = world && world.look.observer && SEEING[world.look.observer];
-  const k = Math.min(1, (heavy ? 640 : 1100) / w);
+  const k = Math.min(1, (heavy ? 640 : 1100) / w) * QUALITY[quality].scale;
   const cw = Math.max(2, Math.round(w * k)), ch = Math.max(2, Math.round(h * k));
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
 }
@@ -831,7 +880,7 @@ if (root) {
     portals: world ? world.portals.map(({ title, command, x, z, kind }) => ({ title, command, x, z, kind })) : [],
     visuals: world ? [...world.look.vis] : [],
     beacon: way && way.portal ? way.portal.command : null,
-    pending, armed, keys: [...keys], renderer: gl3d ? "webgl" : "canvas",
+    pending, armed, keys: [...keys], renderer: gl3d ? "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
   });
   root.walkInto = (command) => {
     const p = world && world.portals.find((q) => q.command === command);
