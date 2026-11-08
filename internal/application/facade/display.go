@@ -106,7 +106,7 @@ func (a *App) formatShiftResult(r *commands.ShiftResult) string {
 		verb = "Quantum branch exited"
 	}
 	return fmt.Sprintf("Shifting...\n\n%s: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.NextQuantum, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+		verb, r.NextQuantum, a.describe(r.Location), a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
@@ -116,7 +116,7 @@ func (a *App) formatHubbleResult(r *commands.HubbleResult) string {
 		verb = "Returned from the distant Hubble volume"
 	}
 	return fmt.Sprintf("Travelling to a farther Hubble volume...\n\n%s: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.NextHubbleVolume, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+		verb, r.NextHubbleVolume, a.describe(r.Location), a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
@@ -126,7 +126,7 @@ func (a *App) formatUniverseResult(r *commands.UniverseResult) string {
 		verb = "Bubble universe exited"
 	}
 	return fmt.Sprintf("Shifting universes...\n\n%s: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.NextUniverse, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+		verb, r.NextUniverse, a.describe(r.Location), a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
@@ -136,7 +136,7 @@ func (a *App) formatMathematicalResult(r *commands.MathematicalResult) string {
 		verb = "Mathematical structure exited"
 	}
 	return fmt.Sprintf("Crossing formal systems...\n\n%s: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.NextMathematics, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+		verb, r.NextMathematics, a.describe(r.Location), a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
@@ -146,7 +146,7 @@ func (a *App) formatSimulateResult(r *commands.SimulateResult) string {
 		verb = "Simulation layer exited"
 	}
 	return fmt.Sprintf("Crossing the simulation boundary...\n\n%s: depth %d\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.Simulation, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+		verb, r.Simulation, a.describe(r.Location), a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
@@ -156,7 +156,7 @@ func (a *App) formatDriftResult(r *commands.DriftResult) string {
 		verb = "Shared consensus approached"
 	}
 	return fmt.Sprintf("Drifting...\n\n%s: level %d\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.Consensus, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+		verb, r.Consensus, a.describe(r.Location), a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
@@ -166,13 +166,13 @@ func (a *App) formatObserveResult(r *commands.ObserveResult) string {
 		verb = "Observer perspective restored"
 	}
 	return fmt.Sprintf("Observing...\n\n%s: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		verb, r.Observer, r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+		verb, r.Observer, a.describe(r.Location), a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
 func (a *App) formatTimeResult(r *commands.TimeResult) string {
 	return fmt.Sprintf("Time shifting...\n\nTemporal location: %s\n\n%s\n\nCumulative journey cost\n%.0f\n\nPossible journeys\n%s",
-		r.Time.Format(time.RFC3339), r.Location.Description, a.session.CumulativeCost(), a.formatEdges(r.Edges),
+		r.Time.Format(time.RFC3339), a.describe(r.Location), a.session.CumulativeCost(), a.formatEdges(r.Edges),
 	)
 }
 
@@ -256,4 +256,9 @@ func travelVerb(path []universe.EdgeVO) string {
 		}
 	}
 	return "Travelling..."
+}
+
+// describe is how loc reads at its coordinate (universe.Describe).
+func (a *App) describe(loc universe.LocationEntity) string {
+	return universe.Describe(a.univ, loc)
 }

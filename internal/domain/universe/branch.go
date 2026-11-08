@@ -197,6 +197,7 @@ func mirrorPhysicalNeighbors(
 
 			if target, ok := u.GetLocation(edge.To); ok {
 				if _, alreadyExists := u.GetLocation(targetID); !alreadyExists {
+					target.Description = PhysicalDescription(u, target)
 					target.ID = targetID
 					target.Coordinate = withRealityContext(target.Coordinate, destCoord)
 					target.Name = BranchName(target.Name, target.Coordinate)

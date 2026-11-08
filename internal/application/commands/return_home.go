@@ -127,19 +127,14 @@ func (c *ReturnHomeCommand) planOneTransition(st *returnPlanState, t exploration
 	c.planLoweredReturn(st, t.Mode, fromCoord, toCoord)
 }
 
-// planEdgeDefinedReturn plans a return whose destination is defined by a graph
-// edge. It prefers an existing return edge; otherwise it self-heals the
-// enclosing counterpart from the recorded origin (the same repair Execute does)
-// so the plan matches a trip that will actually succeed.
+// planEdgeDefinedReturn plans a return whose destination is not encoded in the
+// ID (the observer axis): the counterpart at the recorded origin's value,
+// found or self-healed the same way Execute's step back finds it, so the plan
+// matches the trip that will actually be taken.
 func (c *ReturnHomeCommand) planEdgeDefinedReturn(st *returnPlanState, t exploration.ContextTransition, fromCoord universe.CoordinateVO) {
 	mode := t.Mode
-	id, found := c.returnDestination(st.plannedID, mode)
-	if !found {
-		if healed, err := universe.EnsureContextualReturn(c.Universe, st.plannedID, t.OriginID, mode); err == nil {
-			id, found = healed, true
-		}
-	}
-	if !found {
+	id, err := universe.EnsureContextualReturn(c.Universe, st.plannedID, t.OriginID, mode)
+	if err != nil {
 		st.steps = append(st.steps, ReturnHomeStep{Action: returnAction(mode), Detail: "return path unavailable"})
 		return
 	}
@@ -222,9 +217,6 @@ func planDetailCoords(mode universe.TravelModeVO, from, to universe.CoordinateVO
 }
 
 func (c *ReturnHomeCommand) returnDestination(from string, mode universe.TravelModeVO) (string, bool) {
-	if mode == universe.ObserverShift {
-		return c.observerReturn(from)
-	}
 	if a, ok := universe.AxisFor(mode); ok && a.IsLevel() {
 		return c.lowerContext(from, mode)
 	}
@@ -239,18 +231,6 @@ func (c *ReturnHomeCommand) unwindRecordedTransitions() ([]ReturnHomeStep, error
 		mode := transition.Mode
 		current, _ := c.Universe.GetLocation(c.Session.Location())
 		origin, _ := c.Universe.GetLocation(transition.OriginID)
-		// Observer returns are edge-defined and cannot self-heal by ID
-		// arithmetic the way the numeric axes do inside EnsureLowerContext. A
-		// node spawned inside such a branch (e.g. a nearby dead-end) has no
-		// return edge, so reconstruct the enclosing counterpart from the
-		// recorded origin before unwinding.
-		if mode == universe.ObserverShift {
-			if _, found := c.returnDestination(c.Session.Location(), mode); !found {
-				if _, err := universe.EnsureContextualReturn(c.Universe, c.Session.Location(), transition.OriginID, mode); err != nil {
-					return steps, err
-				}
-			}
-		}
 		if err := c.unwind(mode); err != nil {
 			return steps, err
 		}
@@ -439,13 +419,4 @@ func (c *ReturnHomeCommand) lowerContext(from string, mode universe.TravelModeVO
 	// spawned inside a branch without reverse contextual links.
 	id, err := universe.EnsureLowerContext(c.Universe, from, mode)
 	return id, err == nil
-}
-
-func (c *ReturnHomeCommand) observerReturn(from string) (string, bool) {
-	for _, edge := range c.Universe.EdgesFrom(from) {
-		if edge.IsObserverReturn() {
-			return edge.To, true
-		}
-	}
-	return "", false
 }
