@@ -50,8 +50,6 @@ test("loads the map and plays a move from the command line", async ({ page }) =>
 
 test("plays a move by picking a ghost on the map", async ({ page }) => {
   const errors = watchErrors(page);
-  // The map view, not the scene view the page opens in by default.
-  await page.addInitScript(() => localStorage.setItem("onto.view", "map"));
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
   // The axis badges show the reality you are in; a ghost move changes one.
@@ -94,12 +92,36 @@ test("plays a move by picking a ghost on the map", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("plays moves from the scene view", async ({ page }) => {
+test("the scene view stays hidden until unlocked", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
+  await expect(page.locator("#axes .badge")).toHaveCount(7);
 
-  // The page opens on the scene: where you are, with no reality notes at home.
+  // Everyone gets the map, with no sign of the scene and no way to it.
+  await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
+  await expect(page.locator("#view-mode")).toBeHidden();
+  await page.locator("#map").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("KeyV");
+  await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
+
+  // ?scene=0 after an unlock locks it again.
+  await page.goto("/?scene");
   await expect(page.locator("#stage")).toHaveClass(/scene-mode/);
+  await page.goto("/?scene=0");
+  await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
+  await expect(page.locator("#view-mode")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("plays moves from the scene view", async ({ page }) => {
+  const errors = watchErrors(page);
+  // ?scene unlocks the scene view and opens it; the parameter leaves the address.
+  await page.goto("/?scene");
+  await expect(page).toHaveURL(/\/$/);
+
+  // It opens on the scene: where you are, with no reality notes at home.
+  await expect(page.locator("#stage")).toHaveClass(/scene-mode/);
+  await expect(page.locator("#view-mode")).toBeVisible();
   await expect(page.locator("#scene-title")).toHaveText("Home");
   await expect(page.locator("#scene-notes")).toBeHidden();
 
@@ -122,10 +144,14 @@ test("plays moves from the scene view", async ({ page }) => {
   await door.click();
   await expect(page.locator("#scene-title")).toHaveText(dest);
 
-  // V switches to the full map and back.
+  // V switches to the full map and back, and the choice survives a reload.
   await page.locator("body").click({ position: { x: 5, y: 200 } });
   await page.keyboard.press("KeyV");
   await expect(page.locator("#stage")).not.toHaveClass(/scene-mode/);
+  await page.reload();
+  await expect(page.locator("#view-mode")).toBeVisible();
+  await page.keyboard.press("KeyV");
+  await expect(page.locator("#stage")).toHaveClass(/scene-mode/);
 
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);

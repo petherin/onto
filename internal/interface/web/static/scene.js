@@ -3,10 +3,15 @@
 // this reality has changed it (the server's scene notes); doors are the
 // physical ways on; rifts are the reality moves, each with a peek at what it
 // would find, and the way back down every axis you have left. The map shrinks
-// to a minimap in the corner. "scene" / "map" (or V) switches between the two,
-// remembered per browser.
+// to a minimap in the corner.
+//
+// The scene view is a hidden prototype: everyone gets the map, and nothing on
+// the page offers the scene. Opening the site with ?scene unlocks it in that
+// browser (remembered), showing the "scene" / "map" button and the V key;
+// ?scene=0 locks it again. The parameter is removed from the address bar once
+// read, so a shared link never passes the switch on.
 
-import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS, TRANSITIONS_BY_COST } from "./logic.js";
+import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "./logic.js";
 import { runMove } from "./api.js";
 import { edges, graphNodes } from "./graph.js";
 import { setFitView } from "./camera.js";
@@ -25,14 +30,34 @@ const minimapBtn = document.getElementById("minimap-open");
 
 // ── Scene / map toggle ───────────────────────────────────────────────────────
 
-let sceneMode = true;
-try { sceneMode = localStorage.getItem("onto.view") !== "map"; } catch { /* storage blocked */ }
+// readUnlock applies a ?scene / ?scene=0 in the address (unlocking or locking
+// the scene view, and opening it on unlock), strips it from the address bar,
+// and returns whether the scene view is unlocked in this browser.
+function readUnlock() {
+  const store = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
+  let unlocked = false;
+  try { unlocked = localStorage.getItem("onto.scene") === "1"; } catch { /* storage blocked */ }
+  const url = new URL(location.href);
+  if (url.searchParams.has("scene")) {
+    unlocked = url.searchParams.get("scene") !== "0";
+    store("onto.scene", unlocked ? "1" : "0");
+    if (unlocked) store("onto.view", "scene");
+    url.searchParams.delete("scene");
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+  return unlocked;
+}
+const unlocked = readUnlock();
+
+let sceneMode = false;
+try { sceneMode = unlocked && localStorage.getItem("onto.view") !== "map"; } catch { /* storage blocked */ }
 
 export function isSceneMode() { return sceneMode; }
 
 function applyMode() {
   stageEl.classList.toggle("scene-mode", sceneMode);
   if (viewBtn) {
+    viewBtn.hidden = !unlocked;
     viewBtn.querySelector(".btn-label").textContent = sceneMode ? "map" : "scene";
     viewBtn.querySelector(".btn-icon").textContent = sceneMode ? "🗺" : "🏞";
     viewBtn.title = sceneMode ? "Show the full map (V)" : "Show the scene: where you are (V)";
@@ -40,6 +65,7 @@ function applyMode() {
 }
 
 export function toggleSceneMode() {
+  if (!unlocked) return;
   sceneMode = !sceneMode;
   try { localStorage.setItem("onto.view", sceneMode ? "scene" : "map"); } catch { /* storage blocked */ }
   applyMode();

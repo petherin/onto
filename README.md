@@ -42,19 +42,8 @@ To use a different address for the browser version, set `ONTO_WEB_ADDR`
 
 ### Reality Map (browser)
 
-The browser version opens on the **scene**: the place you are in. A card shows
-where you are and how each reality you have moved along has changed it ("quantum
-Q2: every clock runs a minute fast"; "observer Bat: you see by echo…"). These
-notes come from the game itself (`look` shows them in the terminal too), are the
-same every time you return to a reality, and pile up the further out you go.
-Below the card, **doors** are the physical ways on and **rifts** are the reality
-moves; hover a rift for a glimpse of what lies through it (the first change you
-will find there), or take a rift back down an axis you have left. The map sits
-in the corner as a minimap: click it, the header's map button, or press **V**
-for the full map described below.
-
-The map draws the universe as a 3D graph. Both views are only a display: they
-send your commands to the same game code the terminal version uses (via a
+The browser version draws the universe as a 3D graph. It is only a display:
+it sends your commands to the same game code the terminal version uses (via a
 small JSON API, `/api/state` and `/api/execute`).
 
 **Reading the map** — nodes and edges are colour-coded so it answers "where can
