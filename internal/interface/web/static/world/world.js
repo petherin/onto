@@ -20,7 +20,8 @@ import { runMove, state } from "../api.js";
 import { findView, isActive, on, registerView } from "../views.js";
 import { SEEING, seePixels } from "../seeing.js";
 import { buildWorld, routeAround, spawnFor } from "./build.js";
-import { camera, pointInPolygon, project, render, toCamera } from "./engine.js";
+import { camera, drawSprites, pickables, pointInPolygon, project, render, toCamera } from "./engine.js";
+import { createRenderer } from "./gl.js";
 
 const root = document.getElementById("world-view");
 const canvas = document.getElementById("world-canvas");
@@ -349,13 +350,35 @@ function draw(t) {
   opts.sky = (c, cm, horizon) => skyLife(c, cm, horizon, t);
   ctx.save();
   if (S.consensus && Math.sin(t / 900) > 0.985 - S.consensus * 0.004) ctx.translate((Math.sin(t) * 6) | 0, 0);
-  hits = render(ctx, world, cam, opts);
+  const g = renderer();
+  if (g && g.draw(world, cam, { ...opts, time: t, skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours") })) {
+    // The GPU draws the world; the sprites go over it here, on the 2D canvas
+    // the observers' ways of seeing and the transitions work on.
+    ctx.drawImage(g.canvas, 0, 0);
+    hits = pickables(world, cam, opts.offsets);
+    drawSprites(ctx, world, cam, opts.offsets);
+  } else {
+    hits = render(ctx, world, cam, opts);
+  }
   ctx.restore();
   footRings(cam, t);
   post(cam, t);
   drawEffect(t);
   showPeek();
   if (notice && t < notice.until) drawNotice(notice.text);
+}
+
+// renderer is the WebGL renderer (gl.js) on a canvas the size of the view's,
+// made on first use; null where WebGL2 is missing, and the canvas renderer
+// (engine.js) draws instead.
+let gl3d;
+function renderer() {
+  if (gl3d === undefined) gl3d = createRenderer(document.createElement("canvas"));
+  if (gl3d && (gl3d.canvas.width !== canvas.width || gl3d.canvas.height !== canvas.height)) {
+    gl3d.canvas.width = canvas.width;
+    gl3d.canvas.height = canvas.height;
+  }
+  return gl3d;
 }
 
 // skyLife draws what moves in the sky: a grid for an instant, impossible

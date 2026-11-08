@@ -1,6 +1,8 @@
 // Onto Reality Map — a small 3D renderer for the walkable world (world/),
 // drawing flat-shaded low-poly worlds on a 2D canvas, so the page still needs
-// no libraries and no build step.
+// no libraries and no build step. The world is normally drawn by WebGL
+// (gl.js); this renderer draws it where WebGL2 is missing, and its camera
+// maths, sprites and picking serve both.
 //
 // A world is a list of polygons, each a few points in metres (x east, y up,
 // z north) with a colour already lit by the sun (build.js does the lighting).
@@ -163,8 +165,25 @@ export function render(ctx, world, cam, opts = {}) {
     drawItem(ctx, item, fog, opts);
     if (item.poly.tag) hits.push({ tag: item.poly.tag, screen: item.screen, dist: item.dist });
   }
+  drawSprites(ctx, world, cam, offsets);
+  return hits;
+}
 
-  // Sprites, nearest last.
+// pickables projects just the tagged polygons (the portals' surfaces) for
+// picking, nearest last, for a renderer that draws everything else itself
+// (gl.js).
+export function pickables(world, cam, offsets = [[0, 0]]) {
+  const items = prepare(cam, world.polys.filter((p) => p.tag), world.fog, offsets, {}, []);
+  items.sort((a, b) => b.depth - a.depth);
+  return items.map((item) => ({ tag: item.poly.tag, screen: item.screen, dist: item.dist }));
+}
+
+// drawSprites draws the world's sprites (signs, clocks, lamps' glow) over
+// whatever is drawn, the farthest first, leaving out labels that would cover
+// a nearer one.
+export function drawSprites(ctx, world, cam, offsets = [[0, 0]]) {
+  const { w, h } = cam;
+  const fog = world.fog;
   const sprites = [];
   for (const s of world.sprites) {
     if (s.hidden) continue;
@@ -186,7 +205,6 @@ export function render(ctx, world, cam, opts = {}) {
     sp.s.draw(ctx, sp.x, sp.y, sp.scale, sp.dist);
     ctx.restore();
   }
-  return hits;
 }
 
 // declutter hides labels that would cover a nearer one, so a row of signs

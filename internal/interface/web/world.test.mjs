@@ -221,3 +221,45 @@ test("the world draws every visual and place look.js lists", () => {
     }
   }
 });
+
+// ── The WebGL renderer's maths (gl.js) ───────────────────────────────────────
+
+import { colour, fan, invert, mul, viewProj } from "./static/world/gl.js";
+
+test("the WebGL camera puts every point where the canvas renderer does", () => {
+  const cam = camera([3, 1.6, -7], 0.7, 0.2, 1.15, 640, 360);
+  const vp = viewProj(cam);
+  for (const p of [[0, 0, 0], [5, 2, 10], [-8, 0.5, 4], [2, 9, 20]]) {
+    const c = toCamera(cam, ...p);
+    if (c[2] <= 0) continue;
+    const [sx, sy] = project(cam, c);
+    const clip = [0, 1, 2, 3].map((r) => vp[r] * p[0] + vp[4 + r] * p[1] + vp[8 + r] * p[2] + vp[12 + r]);
+    const gx = (clip[0] / clip[3] * 0.5 + 0.5) * 640, gy = (0.5 - clip[1] / clip[3] * 0.5) * 360;
+    assert.ok(Math.abs(gx - sx) < 1e-3 && Math.abs(gy - sy) < 1e-3, `${p}: canvas ${sx},${sy} vs GL ${gx},${gy}`);
+    assert.ok(Math.abs(clip[2] / clip[3]) <= 1, "inside the depth range");
+  }
+  const id = mul(vp, invert(vp));
+  for (let i = 0; i < 16; i++) assert.ok(Math.abs(id[i] - (i % 5 === 0 ? 1 : 0)) < 1e-4);
+});
+
+test("fan turns polygons into triangles, marking only the polygon's own edges", () => {
+  const quad = { pts: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], rgb: [10, 20, 30], alpha: 0.5 };
+  const tri = { pts: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], base: [1, 2, 3], wire: true };
+  const v = fan([quad, tri], { solid: true });
+  const F = 17;
+  assert.equal(v.length, (2 + 1) * 3 * F, "a quad is two triangles, a triangle one");
+  // Each fan triangle's inner diagonal is not an edge of the quad.
+  const mask = (k) => [...v.slice(k * F + 13, k * F + 16)];
+  assert.deepEqual(mask(0), [1, 0, 1]);
+  assert.deepEqual(mask(3), [1, 1, 0]);
+  assert.deepEqual(mask(6), [1, 1, 1], "a triangle's edges are all its own");
+  assert.deepEqual([...v.slice(6, 10)], [10, 20, 30, 0.5], "the quad's colour and alpha");
+  assert.deepEqual([...v.slice(6 * F + 6, 6 * F + 9)], [1, 2, 3], "base colour wins over the lit one");
+  assert.equal(v[6 * F + 16], 1, "flagged as wire");
+});
+
+test("colour reads the colours the worlds use", () => {
+  assert.deepEqual(colour("#ff0080").map((x) => +x.toFixed(3)), [1, 0, 0.502, 1]);
+  assert.deepEqual(colour("rgba(255,250,225,0.95)").map((x) => +x.toFixed(3)), [1, 0.98, 0.882, 0.95]);
+  assert.deepEqual(colour([255, 0, 0]), [1, 0, 0, 1]);
+});
