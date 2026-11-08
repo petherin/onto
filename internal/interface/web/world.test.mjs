@@ -204,7 +204,7 @@ test("clipNear cuts a polygon at the near plane", () => {
 test("the world draws every visual and place look.js lists", () => {
   const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
   const shared = read("./static/look.js");
-  const src = [read("./static/world/build.js"), read("./static/world/world.js"), read("./static/seeing.js"),
+  const src = [read("./static/world/build.js"), read("./static/world/world.js"), read("./static/world/warp.js"), read("./static/seeing.js"),
     shared.slice(shared.indexOf("// ── Shared by the views"))].join("\n");
   const drawn = (name) => src.includes(`"${name}"`) || src.includes(`${name}(B`) || new RegExp(`\\b${name}:`).test(src);
   for (const [axis, names] of Object.entries(VISUALS)) {
@@ -320,4 +320,82 @@ test("water knows its height, for the reflection", () => {
   assert.equal(buildWorld(session("home", [{ Mode: "hubble", Visuals: ["flooded"] }]), graph("home")).waterY, 0.45);
   assert.equal(buildWorld(session("park"), graph("park")).waterY, 0.02, "the pond");
   assert.equal(buildWorld(session("kirkstall-abbey"), graph("kirkstall-abbey")).waterY, 0.02, "the river");
+});
+
+// ── Bent space (warp.js) and the pieces it bends (gl.js fan) ─────────────────
+
+import { warpParams, warpPoint } from "./static/world/warp.js";
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+
+test("only a mathematical reality bends space, each in its own way", () => {
+  const lookOf = (visuals) => ({ vis: new Set(visuals), strength: visuals.length ? { math: visuals.length } : {} });
+  assert.equal(warpParams(lookOf([])), null);
+  assert.ok(warpParams(lookOf(["window-count"])).curve > 0, "a bowl");
+  assert.ok(warpParams(lookOf(["five-angles"])).twist > 0);
+  assert.ok(warpParams(lookOf(["long-corridor"])).stretch > 0);
+  assert.ok(warpParams(lookOf(["near-far"])).stretch < 0);
+  assert.ok(warpParams(lookOf(["parallel-meet"])).curve < 0, "a small planet");
+  assert.ok(warpParams(lookOf(["loop"])).bend > 0);
+  assert.notEqual(warpParams(lookOf(["extra-direction"]), 1000).breath, 0);
+});
+
+test("warpPoint bends space round the eye, leaving the eye where it is", () => {
+  const eye = [3, 1.6, -2];
+  const none = { curve: 0, twist: 0, stretch: 0, bend: 0, breath: 0 };
+  const close = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  assert.ok(close(warpPoint(none, eye, [10, 2, 7]), [10, 2, 7]), "flat space is unbent");
+  for (const w of [{ ...none, curve: 0.01 }, { ...none, twist: 0.1 }, { ...none, stretch: 0.02 }, { ...none, bend: 0.03 }, { ...none, breath: 0.2 }]) {
+    assert.ok(close(warpPoint(w, eye, [3, 0, -2]), [3, 0, -2]), `the ground under you stays put: ${JSON.stringify(w)}`);
+  }
+  const far = [3, 0, 28]; // 30 m north, on the ground
+  assert.ok(warpPoint({ ...none, curve: 0.01 }, eye, far)[1] > 8, "a bowl lifts what is far");
+  assert.ok(warpPoint({ ...none, curve: -0.01 }, eye, far)[1] < -8, "a small planet drops it");
+  const dist = (p) => Math.hypot(p[0] - eye[0], p[2] - eye[2]);
+  assert.ok(dist(warpPoint({ ...none, stretch: 0.02 }, eye, far)) > 40, "stretched further");
+  assert.ok(dist(warpPoint({ ...none, stretch: -0.011 }, eye, far)) < 25, "folded nearer");
+  const tw = warpPoint({ ...none, twist: 0.1 }, eye, [3, 10, 28]);
+  assert.ok(Math.abs(dist(tw) - 30) < 1e-9 && Math.abs(tw[0] - 3) > 1, "a twist turns, at the same distance");
+  // Rolled into a cylinder: half way round, a thing on the ground is overhead.
+  const b = 1 / 34;
+  const over = warpPoint({ ...none, bend: b }, eye, [3 + Math.PI / b, 0, -2]);
+  assert.ok(Math.abs(over[0] - 3) < 1e-6 && Math.abs(over[1] - 2 / b) < 1e-6);
+});
+
+test("fan cuts big faces small enough to bend, still drawing only their own edges", () => {
+  const quad = { pts: [[0, 0, 0], [10, 0, 0], [10, 0, 10], [0, 0, 10]], rgb: [1, 2, 3] };
+  const F = 18;
+  const v = fan([quad], { maxEdge: 2.5 });
+  const n = v.length / F;
+  assert.ok(n / 3 > 2 * 16, "split into many pieces");
+  for (let t = 0; t < n; t += 3) {
+    const p = [0, 1, 2].map((k) => [...v.slice((t + k) * F, (t + k) * F + 3)]);
+    for (let k = 0; k < 3; k++) assert.ok(Math.hypot(p[k][0] - p[(k + 1) % 3][0], p[k][2] - p[(k + 1) % 3][2]) <= 2.5 + 1e-9);
+  }
+  // A corner on the quad's own boundary lies on a masked edge; one inside
+  // the quad does not.
+  for (let i = 0; i < n; i++) {
+    const at = v.slice(i * F, i * F + 3), bary = v.slice(i * F + 10, i * F + 13), mask = v.slice(i * F + 13, i * F + 16);
+    const edge = Math.min(...[0, 1, 2].map((k) => (mask[k] > 0.5 ? bary[k] : 1)));
+    const onBoundary = at[0] === 0 || at[0] === 10 || at[2] === 0 || at[2] === 10;
+    if (onBoundary) assert.ok(edge < 1e-6, `${[...at]} is on the quad's edge`);
+    else assert.ok(edge > 1e-6, `${[...at]} is inside the quad`);
+  }
+  assert.equal(fan([quad]).length / F, 6, "unbent, a quad is two triangles");
+});
+
+test("every front-end module parses", () => {
+  // The Node tests can't load the modules that need a page, so check that
+  // each one at least parses (a slip there would only show in a browser).
+  const dir = new URL("./static/", import.meta.url);
+  const files = [];
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(new URL(e.name + "/", d));
+      else if (e.name.endsWith(".js")) files.push(new URL(e.name, d));
+    }
+  };
+  walk(dir);
+  assert.ok(files.length > 10);
+  for (const f of files) execFileSync(process.execPath, ["--check", f.pathname]);
 });

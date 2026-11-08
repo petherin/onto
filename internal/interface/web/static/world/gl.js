@@ -27,15 +27,21 @@ export const MATERIALS = {
 const NEAR = 0.05, FAR = 420;
 const SHADOW_SIZE = 2048, SHADOW_SPAN = 46;
 
+import { WARP_GLSL } from "./warp.js";
+
 const WORLD_VS = `#version 300 es
 in vec3 aPos; in vec3 aNrm; in vec3 aCol; in float aAlpha; in vec3 aBary; in vec3 aMask; in float aFlags; in float aMat;
 uniform mat4 uViewProj; uniform mat4 uLight; uniform vec3 uOffset;
 out vec3 vWorld; out vec3 vNrm; out vec3 vCol; out float vAlpha; out vec3 vBary; out vec3 vMask; out float vFlags; out vec4 vLight; out float vMat;
+${WARP_GLSL}
 void main() {
   vec3 p = aPos + uOffset;
   vWorld = p; vNrm = aNrm; vCol = aCol; vAlpha = aAlpha; vBary = aBary; vMask = aMask; vFlags = aFlags; vMat = aMat;
   vLight = uLight * vec4(p, 1.0);
-  gl_Position = uViewProj * vec4(p, 1.0);
+  // Space as this reality's mathematics bends it (warp.js); everything else
+  // (light, shadow, pattern) stays in the place's own, unbent space.
+  // The far hills stay where they are, a still horizon to the bent world.
+  gl_Position = uViewProj * vec4((int(aFlags + 0.5) & ${HORIZON}) != 0 ? p : warp(p), 1.0);
 }`;
 
 const WORLD_FS = `#version 300 es
@@ -331,13 +337,16 @@ export function colour(css) {
 
 // fan turns polygons into triangles in one vertex array, each corner with its
 // barycentric coordinate and which of the triangle's edges are the
-// polygon's own (so a wireframe shows the polygon, not the fan).
-export function fan(polys, { solid }) {
-  let count = 0;
-  for (const p of polys) count += Math.max(0, p.pts.length - 2) * 3;
-  const out = new Float32Array(count * FLOATS);
-  let o = 0;
-  const bary = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+// polygon's own (so a wireframe shows the polygon, not the fan). With
+// maxEdge, triangles are split until no edge is longer, so bent space bends
+// walls and ground smoothly rather than only at their corners; the pieces
+// keep their place in the original triangle, so the wireframe still shows
+// only the polygon's edges.
+export function fan(polys, { maxEdge = 0 } = {}) {
+  const tris = [];
+  const corner = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const len = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
   for (const p of polys) {
     const pts = p.pts, n = pts.length;
     if (n < 3) continue;
@@ -346,17 +355,35 @@ export function fan(polys, { solid }) {
     const alpha = p.alpha ?? 1;
     const flags = (p.wire ? WIRE : 0) | (p.horizon ? HORIZON : 0);
     const mat = MATERIALS[p.mat] || 0;
+    const split = maxEdge > 0 && !p.horizon;
     for (let i = 1; i < n - 1; i++) {
-      const tri = [pts[0], pts[i], pts[i + 1]];
       const mask = [1, i + 1 === n - 1 ? 1 : 0, i === 1 ? 1 : 0];
-      for (let k = 0; k < 3; k++) {
-        const v = tri[k];
-        out.set([v[0], v[1], v[2], nrm[0], nrm[1], nrm[2], c[0], c[1], c[2], alpha, ...bary[k], ...mask, flags, mat], o);
-        o += FLOATS;
-      }
+      const emit = (v, b, depth) => {
+        if (split && depth < 6) {
+          const e = [len(v[0], v[1]), len(v[1], v[2]), len(v[2], v[0])];
+          if (Math.max(...e) > maxEdge) {
+            const m01 = mid(v[0], v[1]), m12 = mid(v[1], v[2]), m20 = mid(v[2], v[0]);
+            const b01 = mid(b[0], b[1]), b12 = mid(b[1], b[2]), b20 = mid(b[2], b[0]);
+            emit([v[0], m01, m20], [b[0], b01, b20], depth + 1);
+            emit([m01, v[1], m12], [b01, b[1], b12], depth + 1);
+            emit([m20, m12, v[2]], [b20, b12, b[2]], depth + 1);
+            emit([m01, m12, m20], [b01, b12, b20], depth + 1);
+            return;
+          }
+        }
+        tris.push([v, b, nrm, c, alpha, mask, flags, mat]);
+      };
+      emit([pts[0], pts[i], pts[i + 1]], corner, 0);
     }
   }
-  void solid;
+  const out = new Float32Array(tris.length * 3 * FLOATS);
+  let o = 0;
+  for (const [v, b, nrm, c, alpha, mask, flags, mat] of tris) {
+    for (let k = 0; k < 3; k++) {
+      out.set([v[k][0], v[k][1], v[k][2], nrm[0], nrm[1], nrm[2], c[0], c[1], c[2], alpha, ...b[k], ...mask, flags, mat], o);
+      o += FLOATS;
+    }
+  }
   return out;
 }
 
@@ -445,15 +472,17 @@ export function createRenderer(canvas) {
     const sig = w.anim.windows.map((p) => (p.hidden ? 1 : 0)).join("") + "|" + w.anim.unobserved.map((u) => (u.polys[0] && u.polys[0].hidden ? 1 : 0)).join("");
     if (current === w && sig === signature) return;
     current = w; signature = sig;
+    // Bent space needs walls and ground in pieces small enough to bend.
+    const maxEdge = w.warped ? 2.5 : 0;
     // Painted shadows are for the canvas renderer: here the sun casts them.
     const visible = (p) => !p.hidden && !p.painted;
     const all = [...w.ground, ...w.polys].filter(visible);
     const solid = all.filter((p) => (p.alpha ?? 1) >= 1);
     const clear = all.filter((p) => (p.alpha ?? 1) < 1);
-    upload(layers.solid, fan(solid, { solid: true }));
-    upload(layers.clear, fan(clear, { solid: false }));
+    upload(layers.solid, fan(solid, { maxEdge }));
+    upload(layers.clear, fan(clear, { maxEdge }));
     // Only standing things cast shadows: not the ground, the water or the hills.
-    upload(layers.cast, fan(w.polys.filter((p) => visible(p) && (p.alpha ?? 1) >= 1 && !p.horizon && !p.wire), { solid: true }));
+    upload(layers.cast, fan(w.polys.filter((p) => visible(p) && (p.alpha ?? 1) >= 1 && !p.horizon && !p.wire)));
   }
 
   // The reflection's target: a colour texture with a depth buffer, half the
@@ -547,6 +576,11 @@ export function createRenderer(canvas) {
     gl.uniform1f(u.uClipY, mirrored ? as.clipY : 0);
     gl.uniform1f(u.uHasReflect, as.reflect ? 1 : 0);
     gl.uniform2f(u.uViewport, canvas.width, canvas.height);
+    // Bent space, round where you stand (the real eye, in the reflection too).
+    const W = opts.warpParams;
+    gl.uniform4f(u.uWarp, W ? W.curve : 0, W ? W.twist : 0, W ? W.stretch : 0, W ? W.bend : 0);
+    gl.uniform1f(u.uBreath, W ? W.breath : 0);
+    gl.uniform3fv(u.uWarpEye, cam.pos);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, depthTex);
     gl.uniform1i(u.uShadow, 0);

@@ -22,6 +22,7 @@ import { SEEING, seePixels } from "../seeing.js";
 import { buildWorld, routeAround, spawnFor } from "./build.js";
 import { camera, drawSprites, pickables, pointInPolygon, project, render, toCamera } from "./engine.js";
 import { createRenderer } from "./gl.js";
+import { warpParams, warpPoint } from "./warp.js";
 
 const root = document.getElementById("world-view");
 const canvas = document.getElementById("world-canvas");
@@ -348,6 +349,9 @@ function draw(t) {
   if (S.simulation >= 2) opts.wireFar = 34 - S.simulation * 3;
   if (v("texture-pop") && (t / 1600) % 1 < 0.45) opts.flatFar = 16;
   opts.sky = (c, cm, horizon) => skyLife(c, cm, horizon, t);
+  // Bent space, round where you stand.
+  const bend = warpParams(world.look, t);
+  if (bend) { opts.warpParams = bend; opts.warp = (p) => warpPoint(bend, cam.pos, p); }
   ctx.save();
   if (S.consensus && Math.sin(t / 900) > 0.985 - S.consensus * 0.004) ctx.translate((Math.sin(t) * 6) | 0, 0);
   const g = renderer();
@@ -355,8 +359,8 @@ function draw(t) {
     // The GPU draws the world; the sprites go over it here, on the 2D canvas
     // the observers' ways of seeing and the transitions work on.
     ctx.drawImage(g.canvas, 0, 0);
-    hits = pickables(world, cam, opts.offsets);
-    drawSprites(ctx, world, cam, opts.offsets);
+    hits = pickables(world, cam, opts.offsets, opts.warp);
+    drawSprites(ctx, world, cam, opts.offsets, opts.warp);
   } else {
     hits = render(ctx, world, cam, opts);
   }
