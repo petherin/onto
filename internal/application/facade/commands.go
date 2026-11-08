@@ -464,6 +464,12 @@ func (a *App) GoHomeConfirm() string {
 			lines = append(lines, fmt.Sprintf("%s %s", step.Action, step.Detail))
 		}
 	}
-	return fmt.Sprintf("Heading home...\n\nSteps taken\n%s\n\nYou are home.\n\nCumulative journey cost\n%.0f",
-		strings.Join(lines, "\n"), a.session.CumulativeCost()) + a.goalBanner(doneBefore, reachedBefore, wonBefore)
+	// Say where the journey ended, never just that it worked: if any step
+	// went astray, the traveller must not be told they are home.
+	arrived := "You are home."
+	if a.session.Location() != a.homeID {
+		arrived = fmt.Sprintf("The journey stopped at %s, short of %s.", a.locationName(a.session.Location()), a.locationName(a.homeID))
+	}
+	return fmt.Sprintf("Heading home...\n\nSteps taken\n%s\n\n%s\n\nCumulative journey cost\n%.0f",
+		strings.Join(lines, "\n"), arrived, a.session.CumulativeCost()) + a.goalBanner(doneBefore, reachedBefore, wonBefore)
 }

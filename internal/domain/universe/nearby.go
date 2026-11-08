@@ -72,7 +72,7 @@ func NewNearbyCluster(u *Aggregate, originID string, coordinate CoordinateVO) ([
 		locations = append(locations, LocationEntity{
 			ID:          id,
 			Name:        name,
-			Description: GenerateDescription(nodeCoord),
+			Description: GenerateDescription(baseRealityOf(nodeCoord)),
 			Coordinate:  nodeCoord,
 			Generated:   true,
 		})

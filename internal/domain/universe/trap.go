@@ -125,7 +125,7 @@ func trapNode(id string, coord CoordinateVO, name string, trap TrapType) Locatio
 	return LocationEntity{
 		ID:          id,
 		Name:        name,
-		Description: GenerateDescription(c),
+		Description: GenerateDescription(baseRealityOf(c)),
 		Coordinate:  c,
 		Generated:   true,
 		Trap:        trap,

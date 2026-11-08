@@ -51,7 +51,7 @@ func (q *LookupQuery) Look() (*LookResult, bool) {
 	if !ok {
 		return nil, false
 	}
-	return &LookResult{Name: loc.Name, Description: loc.Description}, true
+	return &LookResult{Name: loc.Name, Description: universe.Describe(q.Universe, loc)}, true
 }
 
 // List returns the outgoing edges from the current location.

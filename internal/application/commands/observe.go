@@ -52,25 +52,27 @@ func (c *ObserveCommand) Execute() (*ObserveResult, error) {
 }
 
 func (c *ObserveCommand) observeBack() (*ObserveResult, error) {
-	for _, edge := range c.Universe.EdgesFrom(c.Session.Location()) {
-		if !edge.IsObserverReturn() {
-			continue
-		}
-		dest, ok := c.Universe.GetLocation(edge.To)
-		if ok {
-			return c.completeObserve(dest.ID, dest.Coordinate.Observer, true)
-		}
-	}
-	// No return edge here — e.g. another axis was stepped back (align, shift
-	// back) after the observer change, landing on a node the observer branch
-	// never reached. Like the numeric *back commands, rebuild the way back from
-	// the session's record of where the observer change was made.
+	// The way back is to the observer the most recent outstanding observe was
+	// made from, at the place you are now. A place can have several observer
+	// return edges (from observes made there in different orders), so the
+	// session's record decides which perspective is the previous one, not
+	// whichever edge comes first.
 	if originID, ok := ObserverReturnOrigin(c.Session); ok {
 		destID, err := universe.EnsureContextualReturn(c.Universe, c.Session.Location(), originID, universe.ObserverShift)
 		if err == nil {
 			if dest, ok := c.Universe.GetLocation(destID); ok {
 				return c.completeObserve(dest.ID, dest.Coordinate.Observer, true)
 			}
+		}
+	}
+	// No record (a session saved before observer changes were recorded):
+	// follow the return edge, if there is one.
+	for _, edge := range c.Universe.EdgesFrom(c.Session.Location()) {
+		if !edge.IsObserverReturn() {
+			continue
+		}
+		if dest, ok := c.Universe.GetLocation(edge.To); ok {
+			return c.completeObserve(dest.ID, dest.Coordinate.Observer, true)
 		}
 	}
 	return nil, ErrNoObserverPathBack

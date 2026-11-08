@@ -56,6 +56,32 @@ func TestObserveCommand_ReturnsToPreviousPerspective(t *testing.T) {
 	assert.Equal(t, "Human", sess.Coordinate().Observer)
 }
 
+// TestObserveCommand_BackFollowsTheRecord: a place can carry several observer
+// return edges, made by observes in different orders; observe back returns to
+// the perspective the last observe was made from, whichever edge comes first.
+func TestObserveCommand_BackFollowsTheRecord(t *testing.T) {
+	u := mocks.NewTestUniverse()
+	base, _ := u.GetLocation("home")
+	bat := base.Coordinate
+	bat.Observer = "Bat"
+	// An earlier observe made home-o-bat straight from Human, so its first
+	// return edge leads there.
+	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "home-o-bat", Name: "Home", Coordinate: bat}))
+	require.NoError(t, u.AddEdge(universe.EdgeVO{From: "home-o-bat", To: "home", Mode: universe.ObserverShift,
+		Cost: universe.ObserverShiftCost, Description: "Observer shift back to Human"}))
+	sess := exploration.NewEntity("home", base.Coordinate)
+
+	for _, o := range []string{"Machine", "Bat"} {
+		_, err := (&commands.ObserveCommand{Universe: u, Session: sess, Observer: o}).Execute()
+		require.NoError(t, err)
+	}
+	result, err := (&commands.ObserveCommand{Universe: u, Session: sess, Back: true}).Execute()
+
+	require.NoError(t, err)
+	assert.Equal(t, "Machine", result.Observer, "back to the perspective Bat was taken from")
+	assert.Equal(t, "home-o-machine", sess.Location())
+}
+
 func TestObserveCommand_SamePerspectiveReturnsError(t *testing.T) {
 	u := mocks.NewTestUniverse()
 	loc, _ := u.GetLocation("home")

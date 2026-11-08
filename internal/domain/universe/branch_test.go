@@ -21,7 +21,7 @@ func newBaseUniverse(t *testing.T) (*universe.Aggregate, universe.CoordinateVO) 
 	t.Helper()
 	u := universe.NewAggregate()
 	coord := universe.DefaultCoordinateVO()
-	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "home", Name: "Home", Coordinate: coord}))
+	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "home", Name: "Home", Description: "A quiet residential location.", Coordinate: coord}))
 	return u, coord
 }
 
@@ -139,6 +139,9 @@ func TestBranch_CreatesThePlace(t *testing.T) {
 			assert.True(t, s.axis.Differs(base, dest.Coordinate), "the axis moved")
 			assert.Equal(t, s.next(base, 0), dest.Coordinate)
 			assert.Equal(t, "Home ("+s.axis.Shell(dest.Coordinate)+")", dest.Name)
+			// It stores what the place physically is, never a sentence about
+			// the move, so the stored text can't contradict the coordinate.
+			assert.Equal(t, "A quiet residential location.", dest.Description)
 		})
 	}
 }

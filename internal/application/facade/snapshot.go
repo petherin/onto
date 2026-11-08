@@ -223,7 +223,7 @@ func (a *App) GraphSnapshot() GraphSnapshot {
 		nodes = append(nodes, NodeSnapshot{
 			ID:           loc.ID,
 			Name:         loc.Name,
-			Description:  loc.Description,
+			Description:  universe.Describe(a.univ, loc),
 			Mathematics:  loc.Coordinate.Mathematics,
 			Universe:     loc.Coordinate.Universe,
 			HubbleVolume: loc.Coordinate.HubbleVolume,

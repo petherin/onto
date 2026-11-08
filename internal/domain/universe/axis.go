@@ -60,8 +60,6 @@ type AxisSpec struct {
 	// forwardDesc / reverseDesc format the descriptions of the forward and
 	// return transition edges, given the value being moved to.
 	forwardDesc, reverseDesc string
-	// describe writes the description of a newly branched place.
-	describe func(fromName string, dest CoordinateVO) string
 	// lens describes how a place reads from inside the axis's reality at a
 	// coordinate (see SceneNotes and lens.go); peekPrompt stands in for a
 	// glimpse on the token axes, whose next value the traveller chooses.
@@ -82,9 +80,6 @@ var (
 		strField: func(c *CoordinateVO) *string { return &c.Mathematics },
 		prefix:   "M", base: "Classical", shellFormat: "M%d",
 		forwardDesc: "Mathematical structure shift to %s", reverseDesc: "Mathematical structure shift back to %s",
-		describe: func(fromName string, _ CoordinateVO) string {
-			return fmt.Sprintf("A neighbouring mathematical structure of %s. The formal rules of existence here are different — dimensions, logic, or physical law may not match the Classical frame.", fromName)
-		},
 	}
 
 	// UniverseAxis is the bubble universe (Tegmark Level II): a parallel
@@ -96,9 +91,6 @@ var (
 		strField: func(c *CoordinateVO) *string { return &c.Universe },
 		prefix:   "U", base: "Origin", shellFormat: "U%d",
 		forwardDesc: "Universe shift to %s", reverseDesc: "Universe shift back to %s",
-		describe: func(fromName string, _ CoordinateVO) string {
-			return fmt.Sprintf("A parallel bubble universe of %s. The physical constants here are subtly or radically different.", fromName)
-		},
 	}
 
 	// QuantumAxis is the quantum branch (Tegmark Level III): an almost
@@ -110,9 +102,6 @@ var (
 		strField: func(c *CoordinateVO) *string { return &c.Quantum },
 		prefix:   "Q", base: "Q0", shellFormat: "Q%d",
 		forwardDesc: "Quantum shift to %s", reverseDesc: "Quantum shift back to %s",
-		describe: func(fromName string, _ CoordinateVO) string {
-			return fmt.Sprintf("A neighbouring quantum branch of %s. The surroundings are almost identical, but something is subtly different.", fromName)
-		},
 	}
 
 	// HubbleAxis is the Hubble volume (Tegmark Level I). Unlike the quantum,
@@ -130,9 +119,6 @@ var (
 		strField: func(c *CoordinateVO) *string { return &c.HubbleVolume },
 		prefix:   "H", base: "Local", shellFormat: "H%d",
 		forwardDesc: "Hubble volume shift to %s", reverseDesc: "Hubble volume shift back to %s",
-		describe: func(fromName string, _ CoordinateVO) string {
-			return fmt.Sprintf("A distant Hubble volume where a place like %s exists too: the same physics, but different initial conditions gave it a different history — the differences may be subtle or catastrophic.", fromName)
-		},
 	}
 
 	// ConsensusAxis is divergence from shared consensus reality.
@@ -143,9 +129,6 @@ var (
 		intField:    func(c *CoordinateVO) *int { return &c.Consensus },
 		shellFormat: "consensus %d",
 		forwardDesc: "Drift to consensus divergence %s", reverseDesc: "Align with consensus divergence %s",
-		describe: func(_ string, dest CoordinateVO) string {
-			return fmt.Sprintf("A reality diverged from shared consensus at depth %d. Its rules may no longer match the world you left behind.", dest.Consensus)
-		},
 	}
 
 	// SimulationAxis is simulation depth. Entering a layer is cheaper than
@@ -157,9 +140,6 @@ var (
 		intField:    func(c *CoordinateVO) *int { return &c.Simulation },
 		shellFormat: "sim:%d",
 		forwardDesc: "Simulation entry to depth %s", reverseDesc: "Simulation exit to depth %s",
-		describe: func(fromName string, _ CoordinateVO) string {
-			return fmt.Sprintf("A nested simulation of %s. The world here is computed — its rules can be rewritten, and the base layer is no longer directly reachable without finding an exit.", fromName)
-		},
 	}
 
 	// TimeAxis is the temporal coordinate. Time is a location, not a branch:
@@ -179,9 +159,6 @@ var (
 		tokenCopy:    func(dst *CoordinateVO, src CoordinateVO) { dst.Time = src.Time },
 		tokenValue:   func(c CoordinateVO) string { return c.Time.UTC().Format(time.RFC3339) },
 		forwardDesc:  "Time shift to %s", reverseDesc: "Time shift back to %s",
-		describe: func(_ string, dest CoordinateVO) string {
-			return fmt.Sprintf("The same reality at %s.", dest.Time.UTC().Format(time.RFC3339))
-		},
 	}
 
 	// ObserverAxis is the observer perspective the reality is perceived
@@ -201,9 +178,6 @@ var (
 		tokenCopy:    func(dst *CoordinateVO, src CoordinateVO) { dst.Observer = src.Observer },
 		tokenValue:   func(c CoordinateVO) string { return c.Observer },
 		forwardDesc:  "Observer shift to %s", reverseDesc: "Observer shift back to %s",
-		describe: func(_ string, dest CoordinateVO) string {
-			return fmt.Sprintf("The same reality as perceived through %s.", dest.Observer)
-		},
 	}
 )
 
@@ -369,8 +343,9 @@ func (a *AxisSpec) ReverseDescription(from CoordinateVO) string {
 // fromID, with its transition edges and a coordinate-matched copy of the
 // physical graph reachable from fromID (see BranchContextual).
 func (a *AxisSpec) Branch(u *Aggregate, fromID string, fromCoord CoordinateVO, fromName, destID string, destCoord CoordinateVO) error {
+	from, _ := u.GetLocation(fromID)
 	return BranchContextual(u, fromID, destCoord, fromName, destID,
-		a.describe(fromName, destCoord),
+		PhysicalDescription(u, from),
 		ContextualTransitionSpec{
 			Mode:               a.Mode,
 			Cost:               a.ForwardCost,

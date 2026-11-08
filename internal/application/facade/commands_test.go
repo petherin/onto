@@ -1,6 +1,7 @@
 package facade
 
 import (
+	"math/rand"
 	"strings"
 	"testing"
 
@@ -201,4 +202,41 @@ func TestNonPhysicalMove_Back_DoesNotGenerateEscape(t *testing.T) {
 
 	assert.NotContains(t, out, "A way out:", "aligning back does not generate an escape")
 	assert.NotContains(t, out, "No way out:", "aligning back does not report escape status")
+}
+
+// TestGoHome_AlwaysEndsAtHome plays many seeded sessions of reality moves,
+// observer changes and travel, then goes home: every one must end at home,
+// in base reality, and say so. Observer changes made at different places
+// leave places with several observer return edges, which once sent the walk
+// home to the wrong perspective while it still announced "You are home."
+func TestGoHome_AlwaysEndsAtHome(t *testing.T) {
+	moves := []string{"observe Cat", "observe Dog", "observe Child", "observe Bat", "observe back",
+		"shift", "shift back", "hubble", "drift", "align", "simulate", "time 1970-03-08T12:27:42Z",
+		"TRAVEL", "TRAVEL", "TRAVEL"}
+	for seed := int64(0); seed < 300; seed++ {
+		app := newGameApp(t)
+		r := rand.New(rand.NewSource(seed))
+		var played []string
+		for i := 0; i < 4+r.Intn(14); i++ {
+			m := moves[r.Intn(len(moves))]
+			if m == "TRAVEL" {
+				var ways []string
+				for _, e := range app.GraphSnapshot().Edges {
+					if e.From == app.Snapshot().Location && universe.TravelModeVO(e.Mode).IsPhysical() {
+						ways = append(ways, e.To)
+					}
+				}
+				if len(ways) == 0 {
+					continue
+				}
+				m = "travel " + ways[r.Intn(len(ways))]
+			}
+			app.Execute(m)
+			played = append(played, m)
+		}
+		require.True(t, NeedsHomeConfirm(app.GoHome()) || app.Snapshot().Location == "home", "seed %d", seed)
+		out := app.GoHomeConfirm()
+		require.Equal(t, "home", app.Snapshot().Location, "seed %d after %v:\n%s", seed, played, out)
+		require.Contains(t, out, "You are home.", "seed %d", seed)
+	}
 }

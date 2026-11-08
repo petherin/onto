@@ -43,6 +43,54 @@ func GenerateDescription(coord CoordinateVO) string {
 	return strings.Join(sentences, " ")
 }
 
+// Describe is how a place reads at its own coordinate: what the place
+// physically is, then one sentence for each reality axis it has left base
+// reality on. It is worked out from the coordinate each time rather than
+// stored, so it always matches where the place is: a place copied into a new
+// reality, or reached by stepping back down an axis, never keeps a sentence
+// from the reality it was copied from. The same place and coordinate always
+// read the same.
+func Describe(u *Aggregate, loc LocationEntity) string {
+	sentences := []string{PhysicalDescription(u, loc)}
+	rng := rand.New(rand.NewSource(coordinateSeed(loc.Coordinate)))
+	pick := func(options []string) string { return options[rng.Intn(len(options))] }
+	sentences = append(sentences, axisClauses(loc.Coordinate, pick)...)
+	return strings.Join(sentences, " ")
+}
+
+// PhysicalDescription is what a place is in base reality, before any reality
+// changes it: its own description if it is in base reality, else the
+// description of its base-reality counterpart (the same physical place), else
+// one generated for that place in base reality.
+func PhysicalDescription(u *Aggregate, loc LocationEntity) string {
+	if inBaseReality(loc.Coordinate) {
+		return loc.Description
+	}
+	if u != nil {
+		if base, ok := u.GetLocation(physicalAnchor(loc.ID)); ok && inBaseReality(base.Coordinate) {
+			return base.Description
+		}
+	}
+	return GenerateDescription(baseRealityOf(loc.Coordinate))
+}
+
+// baseRealityOf is coord with every reality axis back at base: the same
+// physical place in our own reality.
+func baseRealityOf(coord CoordinateVO) CoordinateVO {
+	return withRealityContext(coord, DefaultCoordinateVO())
+}
+
+// inBaseReality reports whether coord is on no reality axis away from base.
+func inBaseReality(coord CoordinateVO) bool {
+	base := baseRealityOf(coord)
+	for _, a := range Axes() {
+		if a.Differs(coord, base) {
+			return false
+		}
+	}
+	return true
+}
+
 // axisClauses returns one atmospheric sentence for each reality axis that
 // departs from base reality, in outermost-to-innermost order, choosing phrasing
 // via pick so the result varies deterministically with the coordinate.

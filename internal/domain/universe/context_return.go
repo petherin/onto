@@ -182,26 +182,33 @@ func EnsureContextualReturn(u *Aggregate, fromID, originID string, mode TravelMo
 	if !ok {
 		return "", fmt.Errorf("%w: %s", ErrUnknownEdgeEndpoint, fromID)
 	}
-	if destID, found := FindLowerContext(u, fromID, mode); found {
-		if err := ensureContextualReturnPair(u, destID, from, mode); err != nil {
-			return "", err
-		}
-		return destID, nil
-	}
-
-	origin, ok := u.GetLocation(originID)
-	if !ok {
-		return "", fmt.Errorf("%w: %s", ErrUnknownEdgeEndpoint, originID)
-	}
 	a, ok := AxisFor(mode)
 	if !ok || a.IsLevel() {
 		return "", fmt.Errorf("EnsureContextualReturn only handles observer/time, got %s", mode)
 	}
+	found, hasEdge := FindLowerContext(u, fromID, mode)
+	origin, ok := u.GetLocation(originID)
+	if !ok {
+		// Without the origin there is no value to return to but the one an
+		// existing edge leads to.
+		if hasEdge {
+			return found, ensureContextualReturnPair(u, found, from, mode)
+		}
+		return "", fmt.Errorf("%w: %s", ErrUnknownEdgeEndpoint, originID)
+	}
+	lowerCoord := from.Coordinate
+	a.tokenCopy(&lowerCoord, origin.Coordinate)
+	// A place can carry several edges on this axis, from different moves made
+	// there, so an existing edge is only the way back if it leads to the
+	// origin's value; otherwise the counterpart is the one at that value.
+	if hasEdge {
+		if dest, ok := u.GetLocation(found); ok && !a.Differs(dest.Coordinate, lowerCoord) {
+			return found, ensureContextualReturnPair(u, found, from, mode)
+		}
+	}
 	base, ax := parseLocationID(fromID)
 	_, originAx := parseLocationID(originID)
 	a.copySuffix(&ax, originAx)
-	lowerCoord := from.Coordinate
-	a.tokenCopy(&lowerCoord, origin.Coordinate)
 	lowerID := buildLocationID(base, ax)
 
 	newlyCreated := false
@@ -211,7 +218,7 @@ func EnsureContextualReturn(u *Aggregate, fromID, originID string, mode TravelMo
 		if err := u.AddLocation(LocationEntity{
 			ID:          lowerID,
 			Name:        BranchName(from.Name, lowerCoord),
-			Description: from.Description,
+			Description: PhysicalDescription(u, from),
 			Coordinate:  lowerCoord,
 		}); err != nil {
 			return "", err
