@@ -67,14 +67,27 @@ type SessionSnapshot struct {
 	// would find (universe.AxisSpec.Peek).
 	Scene []SceneNoteSnapshot
 	Peeks map[string]string
+	// Place is the physical place the session is at: its location ID without
+	// the reality-branch suffixes ("station" for "station-q2-s1"), so a
+	// picture of the scene knows which place to draw.
+	Place string
 }
 
 // SceneNoteSnapshot is one note of the current scene: the reality it comes
-// from (Mode, Label such as "quantum Q2") and what is different there.
+// from (Mode, Label such as "quantum Q2"), what is different there, and the
+// visual a picture of the scene shows for each change (universe.RealityNoteVO).
 type SceneNoteSnapshot struct {
-	Mode  string
-	Label string
-	Text  string
+	Mode    string
+	Label   string
+	Text    string
+	Visuals []string
+}
+
+// placeOf is the physical place of a location ID: the ID without its
+// reality-branch suffixes.
+func placeOf(id string) string {
+	base, _, _, _, _, _, _, _, _ := universe.ParseLocationID(id)
+	return base
 }
 
 // sceneSnapshot builds the Scene and Peeks fields for coord.
@@ -82,7 +95,7 @@ func sceneSnapshot(coord universe.CoordinateVO) ([]SceneNoteSnapshot, map[string
 	notes := universe.SceneNotes(coord)
 	scene := make([]SceneNoteSnapshot, len(notes))
 	for i, n := range notes {
-		scene[i] = SceneNoteSnapshot{Mode: string(n.Mode), Label: n.Label, Text: n.Text}
+		scene[i] = SceneNoteSnapshot{Mode: string(n.Mode), Label: n.Label, Text: n.Text, Visuals: n.Visuals}
 	}
 	peeks := map[string]string{}
 	for _, a := range universe.Axes() {
@@ -154,6 +167,7 @@ func (a *App) Snapshot() SessionSnapshot {
 
 		Scene: scene,
 		Peeks: peeks,
+		Place: placeOf(a.session.Location()),
 	}
 }
 

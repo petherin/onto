@@ -255,7 +255,7 @@ func TestState_JSONKeysMatchFrontend(t *testing.T) {
 	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&payload))
 
-	for _, key := range []string{"Location", "Quantum", "ShortOntoAddress"} {
+	for _, key := range []string{"Location", "Quantum", "ShortOntoAddress", "Place", "Scene", "Peeks"} {
 		assert.Containsf(t, payload.Session, key, "session JSON must expose %q for the HUD", key)
 	}
 	require.NotEmpty(t, payload.Graph.Nodes, "graph must expose nodes")
@@ -265,6 +265,24 @@ func TestState_JSONKeysMatchFrontend(t *testing.T) {
 	require.NotEmpty(t, payload.Graph.Edges, "graph must expose edges")
 	for _, key := range []string{"From", "To", "Mode"} {
 		assert.Containsf(t, payload.Graph.Edges[0], key, "edge JSON must expose %q for mode styling", key)
+	}
+}
+
+// TestScenePicture_DrawsEveryVisual: the scene picture (static/scene/look.js)
+// knows every visual a scene note can carry and has a drawing for every place
+// on the starting map, so no change the words describe is missing from the
+// picture.
+func TestScenePicture_DrawsEveryVisual(t *testing.T) {
+	src, err := staticFS.ReadFile("static/scene/look.js")
+	require.NoError(t, err)
+	look := string(src)
+	for _, v := range universe.Visuals() {
+		assert.Truef(t, strings.Contains(look, `"`+v+`"`), "look.js VISUALS must list %q", v)
+	}
+
+	s := newTestServer(t)
+	for _, n := range s.app.GraphSnapshot().Nodes {
+		assert.Truef(t, strings.Contains(look, `"`+n.ID+`"`), "look.js PLACES must have a drawing for %q", n.ID)
 	}
 }
 
