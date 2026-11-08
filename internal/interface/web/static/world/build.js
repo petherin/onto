@@ -946,6 +946,9 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     portals,
     anim: { ...B.anim, fountain: B.fountain, dog: !!B.dog, flood: !!B.flood },
     ...lighting(B, sunNow, hour, small),
+    // The height of the water that mirrors what stands over it: the flood,
+    // or a pond or river at ground level; null where there is none.
+    waterY: B.flood ? 0.45 : [...B.ground, ...B.polys].some((p) => p.mat === "water") ? 0.02 : null,
     bounds: small ? { r: 2.9 } : { half: 28 },
     eye: look.observer === "child" ? 1.05 : 1.65,
   };

@@ -314,3 +314,10 @@ test("surfaces are named for what they are made of, and the shader knows every n
     for (const p of [...pw.polys, ...pw.ground]) if (p.mat) assert.ok(MATERIALS[p.mat], `${place}: unknown material ${p.mat}`);
   }
 });
+
+test("water knows its height, for the reflection", () => {
+  assert.equal(buildWorld(session("home"), graph("home")).waterY, null, "no water at home");
+  assert.equal(buildWorld(session("home", [{ Mode: "hubble", Visuals: ["flooded"] }]), graph("home")).waterY, 0.45);
+  assert.equal(buildWorld(session("park"), graph("park")).waterY, 0.02, "the pond");
+  assert.equal(buildWorld(session("kirkstall-abbey"), graph("kirkstall-abbey")).waterY, 0.02, "the river");
+});

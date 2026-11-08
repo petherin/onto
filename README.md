@@ -68,7 +68,8 @@ The light follows the reality's time: the hour and season set the sun (as in
 Leeds), dusk turns the sky gold, and at night the stars come out, windows glow
 and the street lamps light the paving; each era has its own haze, thickest in
 the coal smoke of the 1800s. Walls are brick or stone, roofs slate, and water
-ripples and mirrors the sky.
+ripples and mirrors what stands over it: the houses and rifts in a flooded
+street, the trees in the park pond, the dusk sky in the river.
 
 **Map** — the universe as a 3D graph, described below.
 
