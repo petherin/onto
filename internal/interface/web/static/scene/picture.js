@@ -14,7 +14,8 @@
 // scene.js calls update on every state and start/stop as the view shows and
 // hides, so nothing animates while the scene is out of sight.
 
-import { lookFor, rng } from "./look.js";
+import { lookFor, PALETTES, rng, signText } from "../look.js";
+import { SEEING, seePixels } from "../seeing.js";
 
 const W = 960, H = 400;
 const G = 300; // the ground line: where buildings stand
@@ -36,19 +37,6 @@ function scratch(w, h) {
   c.getContext("2d").clearRect(0, 0, w, h);
   return c;
 }
-
-// ── Palettes ─────────────────────────────────────────────────────────────────
-
-// Each era has its own light; the rest of the picture is drawn in it.
-const PALETTES = {
-  prehistory: { sky: ["#88bde6", "#eef3dc"], hills: "#557a4f", ground: "#5d7f3e", stone: "#9b8f78", brick: "#7d6a55", road: "#7a6a4f", glass: "#9cc3d8", wood: "#6b4a2f", ink: "#2a2a2a", lit: "#ffd27a" },
-  candlelight: { sky: ["#e49a5e", "#f8dcaf"], hills: "#6f6a4a", ground: "#6b6a3c", stone: "#a89678", brick: "#7f5a42", road: "#6e5a3e", glass: "#4a3a2c", wood: "#5b3e26", ink: "#2b2118", lit: "#ffb347" },
-  gaslight: { sky: ["#a99d82", "#ddd2b4"], hills: "#6c6a58", ground: "#5f5e48", stone: "#968b76", brick: "#6e4a3a", road: "#4c4740", glass: "#3c3a34", wood: "#4a3626", ink: "#221d18", lit: "#ffcf73" },
-  trams: { sky: ["#a3b7c7", "#e3e7e3"], hills: "#6d8170", ground: "#66755a", stone: "#aca394", brick: "#85574a", road: "#55585c", glass: "#7f95a3", wood: "#6a4e38", ink: "#25282b", lit: "#ffe39a" },
-  present: { sky: ["#7fb8ea", "#dcecf8"], hills: "#6b8e66", ground: "#6a8a4b", stone: "#b8a88e", brick: "#9b5945", road: "#5a5e66", glass: "#a6cbe3", wood: "#7a5236", ink: "#1f2329", lit: "#fff2b0" },
-  "green-future": { sky: ["#73cdf0", "#e9fbf4"], hills: "#5f9a6a", ground: "#5fa257", stone: "#d6d1c4", brick: "#b8866c", road: "#7d8b8a", glass: "#b9ecff", wood: "#7d6a4a", ink: "#1d2a28", lit: "#e8fff6" },
-  "far-future": { sky: ["#2a1b5a", "#f08cb8"], hills: "#4b3b6e", ground: "#3d4a63", stone: "#c9c3e6", brick: "#8a7ab8", road: "#2f3550", glass: "#8ff2ff", wood: "#5b4f80", ink: "#f2eeff", lit: "#9ff7ff" },
-};
 
 // ── Small drawing helpers ────────────────────────────────────────────────────
 
@@ -78,22 +66,6 @@ function newAnchors() {
 }
 
 // ── The parts of a place ─────────────────────────────────────────────────────
-
-// Text on a sign as this reality spells it.
-const OTHER_NAMES = { home: "HEARTH ROW", station: "LOIDIS CENTRAL", park: "THE GREEN", "city-centre": "MIDDLETON", "kirkstall-abbey": "KIRKSTEAD PRIORY", well: "THE DEEP" };
-function signText(L, text) {
-  if (L.vis.has("placeholder")) return "PLACEHOLDER";
-  if (L.vis.has("renamed")) text = OTHER_NAMES[L.name] || "ELSEWHERE";
-  if (L.vis.has("sign-misspelt") && text.length > 3) {
-    const i = 1 + (L.seed % (text.length - 2));
-    text = text.slice(0, i) + text[i + 1] + text[i] + text.slice(i + 2);
-  }
-  if (L.vis.has("foreign-script")) {
-    const glyphs = "ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ";
-    text = [...text].reverse().map((ch, i) => (ch === " " ? " " : glyphs[(ch.charCodeAt(0) + i) % glyphs.length])).join("");
-  }
-  return text;
-}
 
 function sign(c, L, A, x, y, text, { bg = "#1d3b6e", fg = "#fff", size = 18 } = {}) {
   const t = signText(L, text);
@@ -583,48 +555,6 @@ function flood(c, L, A, P) {
 
 // ── Ways of seeing ───────────────────────────────────────────────────────────
 
-// eachPixel runs fn over every pixel of the picture, with luminance l and an
-// edge strength e (how sharply the brightness changes), for the observers
-// who see the world differently.
-function eachPixel(c, fn) {
-  const img = c.getImageData(0, 0, W, H);
-  const d = img.data;
-  const lum = new Float32Array(W * H);
-  for (let i = 0, p = 0; p < lum.length; i += 4, p++) lum[p] = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
-  for (let y = 0, p = 0; y < H; y++) {
-    for (let x = 0; x < W; x++, p++) {
-      const e = x < W - 1 && y < H - 1 ? Math.abs(lum[p] - lum[p + 1]) + Math.abs(lum[p] - lum[p + W]) : 0;
-      const i = p * 4;
-      const out = fn(d[i], d[i + 1], d[i + 2], lum[p], e, x, y);
-      d[i] = out[0]; d[i + 1] = out[1]; d[i + 2] = out[2];
-    }
-  }
-  c.putImageData(img, 0, 0);
-}
-
-const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
-function thermalRamp(t) { // black → purple → red → yellow → white
-  const stops = [[0, 0, 20], [90, 0, 140], [230, 30, 40], [255, 210, 0], [255, 255, 240]];
-  const f = Math.min(0.999, Math.max(0, t)) * (stops.length - 1);
-  const i = Math.floor(f), k = f - i, a = stops[i], b = stops[i + 1];
-  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-}
-
-const SEEING = {
-  echo: (r, g, b, l, e) => { const v = clamp(e * 3); return [v * 0.5, v * 0.7, clamp(v + 18)]; },
-  smell: (r, g, b) => { const y = (r + g) / 2; return [y, y, b * 0.9 + 20]; },
-  ultraviolet: (r, g, b, l) => [clamp(r * 0.5 + b * 0.5 + 30), g * 0.35, clamp(b * 1.2 + 50 + (g > 120 && r < 140 ? 60 : 0))],
-  "night-sight": (r, g, b, l) => { const v = clamp(l * 1.5 + 25); return [v * 0.55, v, v * 0.6]; },
-  thermal: (r, g, b, l) => thermalRamp(l / 400),
-  touch: (r, g, b, l, e, x, y) => { const n = ((x * 73856093) ^ (y * 19349663)) & 31; const v = clamp(l * 0.8 + n + e); return [v, v * 0.9, v * 0.8]; },
-  sonar: (r, g, b, l, e) => [clamp(l * 0.15 + e * 1.5), clamp(l * 0.4 + e * 2), clamp(l * 0.7 + 60 + e * 2)],
-  "hyper-colour": (r, g, b, l, e, x) => { const q = (v) => Math.round(v / 64) * 64; const s = Math.sin(x / 40) * 60; return [clamp(q(r) + s), clamp(q(g) - s), clamp(q(b) + s * 0.5)]; },
-  vibration: (r, g, b, l) => { const v = l * 0.5 + 60; return [v, v, v]; },
-  signals: (r, g, b, l, e) => { const v = clamp(e * 3); return [v * 0.2, v, v * 0.45]; },
-  alien: (r, g, b) => [255 - g, 255 - b, 255 - r],
-  "other-senses": (r, g, b, l, e, x, y) => { const dx = x / W - 0.5, dy = y / H - 0.5; const vig = 1 - (dx * dx + dy * dy) * 1.4; return [clamp(g * vig), clamp(b * vig + 20), clamp(r * vig)]; },
-};
-
 function see(c, L, A) {
   const o = L.observer;
   if (!o) return;
@@ -653,7 +583,7 @@ function see(c, L, A) {
     c.strokeStyle = "#fff"; c.lineWidth = 3; c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke();
     return;
   }
-  if (SEEING[o]) eachPixel(c, SEEING[o]);
+  if (SEEING[o]) seePixels(c, SEEING[o]);
   if (o === "thermal") for (const f of A.figures) { c.save(); c.globalCompositeOperation = "lighter"; circle(c, f.x, f.y - 26 * f.s, 18 * f.s, "rgba(255,200,60,0.5)"); c.restore(); }
   if (o === "smell") { // Scent trails: who passed, and which way.
     c.strokeStyle = "rgba(230,220,90,0.55)"; c.lineWidth = 3;

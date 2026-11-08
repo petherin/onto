@@ -9,6 +9,7 @@
   <!-- One stylesheet per view (see app.js). -->
   <link rel="stylesheet" href="map/map.css" />
   <link rel="stylesheet" href="scene/scene.css" />
+  <link rel="stylesheet" href="world/world.css" />
 </head>
 <body>
   <header id="hud">
@@ -49,6 +50,21 @@
   <main>
     <section id="stage">
       <!-- The views (app.js): each is one block, shown while it is active. -->
+
+      <!-- World view (world/): walk about the place you are in, in 3D. -->
+      <div id="world-view" class="world-view">
+        <canvas id="world-canvas" class="world-canvas" tabindex="0" aria-label="The place you are in, in 3D: walk with W A S D or the arrow keys, drag to look"></canvas>
+        <div class="world-reticle" aria-hidden="true"></div>
+        <div id="world-title" class="world-title"></div>
+        <div id="world-peek" class="world-peek"></div>
+        <form id="world-ask" class="world-ask" hidden autocomplete="off"></form>
+        <div id="world-pad" class="world-pad" aria-label="Walk">
+          <button type="button" data-pad="fwd" title="Walk forward (W, ↑)">▲</button>
+          <button type="button" data-pad="left" title="Turn left (←)">◀</button>
+          <button type="button" data-pad="back" title="Walk back (S, ↓)">▼</button>
+          <button type="button" data-pad="right" title="Turn right (→)">▶</button>
+        </div>
+      </div>
 
       <!-- Map view (map/): the 3D map of every reality explored. -->
       <div id="map-view" class="map-view">
@@ -166,6 +182,12 @@
           would create, each tethered toward where it will appear.
           Colours match the transition links on the map, and costs are what each hop
           spends against your energy pool when a game is in force (each move then regains a flat amount).</p>
+        <h3>Walking about</h3>
+        <p>The view button (or <b>V</b>) switches between the scene, a walkable 3D version of
+          the place, and the map. To walk, use <b>W A S D</b> or the arrow keys (shift to hurry)
+          and drag to look around; on a phone, drag to look and use the pad. Click the ground to
+          walk there. The ways on stand round the plaza as gates and the reality moves hang in
+          it as rifts: walk into one, or click it, to take it.</p>
         <h3>Reading the map</h3>
         <div class="help-key">
           <span class="legend-item"><i class="dot" style="background:#57e2a5"></i>you are here</span>

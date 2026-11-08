@@ -1,0 +1,160 @@
+// Unit tests for the walkable world (static/world/): building a world from a
+// session (build.js) and the camera maths that draws it (engine.js). Run with
+// `node --test` from this directory, or `make test-js` from the repo root.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+import { buildWorld, doorsFor, layout, placeName, riftsFor, spawnFor } from "./static/world/build.js";
+import { camera, clipNear, NEAR, pointInPolygon, project, toCamera } from "./static/world/engine.js";
+import { PLACES, VISUALS } from "./static/look.js";
+
+// A session in base reality at place, with the given scene notes.
+const session = (place, scene = [], extra = {}) => ({
+  Place: place, Location: place, OntoAddress: "onto://Leeds/" + place, Scene: scene, Peeks: { quantum: "A tree stands where there was none." },
+  Mathematics: "Classical", Universe: "Origin", HubbleVolume: "Local", Quantum: "Q0", Simulation: 0, Consensus: 0, Observer: "Human",
+  ...extra,
+});
+const graph = (from, ...to) => ({
+  Nodes: [{ ID: from, Name: "Here", Reachable: true }, ...to.map((t) => ({ ID: t, Name: t[0].toUpperCase() + t.slice(1) + " (Q1)", Reachable: true }))],
+  Edges: to.map((t) => ({ From: from, To: t, Mode: "walk", Cost: 1.4 })),
+});
+
+test("doorsFor lists the ways on by ordinary travel, named without shells", () => {
+  const g = graph("home", "station", "park");
+  g.Nodes.push({ ID: "far", Name: "Far", Reachable: false });
+  g.Edges.push({ From: "home", To: "far", Mode: "walk", Cost: 1 }, { From: "home", To: "home-q1", Mode: "quantum", Cost: 20 });
+  assert.deepEqual(doorsFor(session("home"), g), [
+    { to: "station", name: "Station", mode: "walk", cost: 1 },
+    { to: "park", name: "Park", mode: "walk", cost: 1 },
+  ]);
+  assert.equal(placeName("Station (Q2) (sim:1)"), "Station");
+  assert.equal(placeName("The Oak (old)"), "The Oak (old)");
+});
+
+test("riftsFor has every reality move, then a step back down each axis left", () => {
+  const base = riftsFor(session("home"));
+  assert.equal(base.length, 8);
+  assert.ok(base.every((r) => !r.back));
+  assert.equal(base.find((r) => r.mode === "quantum").peek, "A tree stands where there was none.");
+  assert.ok(base.find((r) => r.mode === "observer").ask, "observe needs someone to see as");
+
+  const away = riftsFor(session("home", [], { Quantum: "Q2", Simulation: 1 }));
+  assert.deepEqual(away.filter((r) => r.back).map((r) => r.command).sort(), ["shift back", "simulate back"]);
+});
+
+test("buildWorld has a portal for every move, each making that move", () => {
+  const w = buildWorld(session("home"), graph("home", "station", "park"));
+  const commands = w.portals.map((p) => p.command);
+  assert.deepEqual(commands.filter((c) => c.startsWith("travel ")).sort(), ["travel park", "travel station"]);
+  for (const r of riftsFor(session("home"))) assert.ok(commands.includes(r.command), r.command);
+  // Every portal has a surface to see and pick, tagged with its index.
+  w.portals.forEach((p, i) => assert.ok(w.polys.some((poly) => poly.tag === "portal:" + i && poly.surface)));
+});
+
+test("portals stand apart, inside the place and clear of its buildings", () => {
+  for (const place of [...PLACES, "home-1"]) {
+    const w = buildWorld(session(place), graph(place, "a", "b", "c"));
+    const ps = w.portals;
+    for (let i = 0; i < ps.length; i++) {
+      for (let j = i + 1; j < ps.length; j++) {
+        assert.ok(Math.hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z) > (w.bounds.r ? 0.6 : 1.8), `${place}: ${ps[i].title} and ${ps[j].title} overlap`);
+      }
+      const p = ps[i];
+      if (w.bounds.half) assert.ok(Math.abs(p.x) < w.bounds.half && Math.abs(p.z) < w.bounds.half, `${place}: ${p.title} outside`);
+      else assert.ok(Math.hypot(p.x, p.z) < w.bounds.r, `${place}: ${p.title} outside`);
+      for (const c of w.colliders) assert.ok(!(p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1), `${place}: ${p.title} inside a building`);
+    }
+  }
+});
+
+test("you arrive by the gate back to where you came from, facing in", () => {
+  const w = buildWorld(session("station"), graph("station", "home", "city-centre"));
+  const gate = w.portals.find((p) => p.to === "home");
+  const at = spawnFor(w, "home");
+  const d = Math.hypot(at.x - gate.x, at.z - gate.z);
+  assert.ok(d > 2 && d < 4, "a few steps in from the gate");
+  assert.ok(Math.hypot(at.x, at.z + 4) < Math.hypot(gate.x, gate.z + 4), "further into the plaza than the gate");
+  assert.deepEqual(spawnFor(w, "nowhere"), { x: 0, z: -14, yaw: 0 });
+  const well = buildWorld(session("well"), graph("well"));
+  assert.ok(Math.hypot(spawnFor(well, null).x, spawnFor(well, null).z) < well.bounds.r);
+});
+
+test("the same reality is built the same way; another is not", () => {
+  const notes = [{ Mode: "quantum", Visuals: ["door-colour", "extra-tree"] }];
+  const a = buildWorld(session("home", notes), graph("home", "station"));
+  const b = buildWorld(session("home", notes), graph("home", "station"));
+  assert.deepEqual(a.polys.map((p) => p.rgb), b.polys.map((p) => p.rgb));
+  const other = buildWorld(session("home", notes, { OntoAddress: "onto://Q2/Leeds/Home" }), graph("home", "station"));
+  assert.notDeepEqual(a.polys.map((p) => p.rgb), other.polys.map((p) => p.rgb));
+});
+
+test("realities change the world: eras, history, and how you see it", () => {
+  const plain = buildWorld(session("city-centre"), graph("city-centre"));
+  const never = buildWorld(session("city-centre", [{ Mode: "hubble", Visuals: ["never-built"] }]), graph("city-centre"));
+  assert.equal(never.colliders.length, 0, "where it was never built there is nothing to bump into");
+  assert.ok(plain.colliders.length > 0);
+  const flooded = buildWorld(session("home", [{ Mode: "hubble", Visuals: ["flooded"] }]), graph("home"));
+  assert.ok(flooded.anim.flood);
+  const moons = buildWorld(session("home", [{ Mode: "hubble", Visuals: ["two-moons"] }]), graph("home"));
+  assert.equal(moons.sky.bodies.length, plain.sky.bodies.length + 2);
+  const child = buildWorld(session("home", [{ Mode: "observer", Visuals: ["child"] }]), graph("home"));
+  assert.ok(child.eye < plain.eye, "a child sees from lower down");
+  const future = buildWorld(session("station", [{ Mode: "time", Visuals: ["era-far-future"] }]), graph("station"));
+  assert.notEqual(future.sky.top, plain.sky.top);
+});
+
+test("layout keeps the arcs apart and the well's ring inside the shaft", () => {
+  const out = layout(8, 3, 4, false);
+  assert.equal(out.rifts.length, 8);
+  assert.equal(out.back.length, 3);
+  assert.equal(out.doors.length, 4);
+  for (const p of [...out.rifts, ...out.back, ...out.doors]) {
+    // Each faces the middle of the plaza.
+    const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+    assert.ok(fx * (0 - p.x) + fz * (-4 - p.z) > 0);
+  }
+  const small = layout(8, 2, 1, true);
+  for (const p of [...small.rifts, ...small.back, ...small.doors]) assert.ok(Math.hypot(p.x, p.z) < 2.5);
+});
+
+test("the camera looks north at yaw 0 and turns east as yaw grows", () => {
+  const cam = camera([0, 1.6, 0], 0, 0, Math.PI / 2, 200, 100);
+  assert.deepEqual(toCamera(cam, 0, 1.6, 5).map((v) => +v.toFixed(6)), [0, 0, 5]);
+  assert.deepEqual(project(cam, [0, 0, 5]), [100, 50]);
+  const east = camera([0, 1.6, 0], Math.PI / 2, 0, Math.PI / 2, 200, 100);
+  assert.ok(Math.abs(toCamera(east, 5, 1.6, 0)[0]) < 1e-9 && toCamera(east, 5, 1.6, 0)[2] > 4.99);
+  const up = camera([0, 1.6, 0], 0, 0.3, Math.PI / 2, 200, 100);
+  assert.ok(project(up, toCamera(up, 0, 1.6, 5))[1] > 50, "looking up, the horizon drops");
+});
+
+test("clipNear cuts a polygon at the near plane", () => {
+  const clipped = clipNear([[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]);
+  assert.equal(clipped.length, 4);
+  assert.ok(clipped.every((p) => p[2] >= NEAR - 1e-12));
+  assert.equal(clipNear([[0, 0, -1], [1, 0, -1], [0, 1, -1]]).length, 0);
+  assert.ok(pointInPolygon(5, 5, [[0, 0], [10, 0], [10, 10], [0, 10]]));
+  assert.ok(!pointInPolygon(15, 5, [[0, 0], [10, 0], [10, 10], [0, 10]]));
+});
+
+test("the world draws every visual and place look.js lists", () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const shared = read("./static/look.js");
+  const src = [read("./static/world/build.js"), read("./static/world/world.js"), read("./static/seeing.js"),
+    shared.slice(shared.indexOf("// ── Shared by the views"))].join("\n");
+  const drawn = (name) => src.includes(`"${name}"`) || src.includes(`${name}(B`) || new RegExp(`\\b${name}:`).test(src);
+  for (const [axis, names] of Object.entries(VISUALS)) {
+    for (const v of names) {
+      const name = axis === "time" ? v.replace(/^era-/, "") : v;
+      assert.ok(drawn(name), `the world has nothing for ${axis} visual "${v}"`);
+    }
+  }
+  for (const p of [...PLACES, "street"]) assert.ok(drawn(p), `the world has no builder for "${p}"`);
+  // And every place and visual builds without error.
+  for (const p of [...PLACES, "home-1"]) {
+    for (const [axis, names] of Object.entries(VISUALS)) {
+      for (const v of names) buildWorld(session(p, [{ Mode: axis, Visuals: [v] }]), graph(p, "x"));
+    }
+  }
+});
