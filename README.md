@@ -56,7 +56,8 @@ with a glimpse of what it would find. The map sits in the corner as a minimap.
 
 **Walk** (the default) — the same place in 3D, to walk about. W A S D or the arrow keys walk
 (shift hurries), dragging looks around, and clicking the ground walks you
-there; on a phone, drag to look and use the pad. The ways on stand round the
+there; on a phone, drag to look (the view swings the opposite way to your
+finger, as if pushing the scene) and use the pad. The ways on stand round the
 plaza as gates and the reality moves hang in it as rifts, each labelled with
 its cost: walk into one (or click it) to take it. Through a gate you arrive at
 the next place by the gate back; through a rift the place changes around you,
