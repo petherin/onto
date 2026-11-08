@@ -176,8 +176,10 @@ export function render(ctx, world, cam, opts = {}) {
       sprites.push({ s, x, y, scale: cam.f / p[2], dist: p[2] });
     }
   }
+  declutter(ctx, sprites, w, h);
   sprites.sort((a, b) => b.dist - a.dist);
   for (const sp of sprites) {
+    if (sp.skip) continue;
     ctx.save();
     const fade = Math.max(0, Math.min(1, ((sp.s.range || fog.far) - sp.dist) / 6));
     ctx.globalAlpha = fade;
@@ -185,6 +187,29 @@ export function render(ctx, world, cam, opts = {}) {
     ctx.restore();
   }
   return hits;
+}
+
+// declutter hides labels that would cover a nearer one, so a row of signs
+// seen end on doesn't become a pile of text. The label in the middle of the
+// view (what you are looking at) always shows; then the nearest win. Sprites
+// that can be measured (s.box) take part; others always draw.
+export function declutter(ctx, sprites, w, h) {
+  const boxes = [];
+  for (const sp of sprites) {
+    if (!sp.s.box) continue;
+    const [bw, bh] = sp.s.box(ctx, sp.scale, sp.dist);
+    const r = { x0: sp.x - bw / 2, x1: sp.x + bw / 2, y0: sp.y - bh / 2, y1: sp.y + bh / 2 };
+    const centred = w / 2 >= r.x0 && w / 2 <= r.x1 && Math.abs(sp.y - h / 2) < h * 0.25;
+    boxes.push({ sp, r, rank: (centred ? 0 : 1e6) + sp.dist });
+  }
+  boxes.sort((a, b) => a.rank - b.rank);
+  const kept = [];
+  for (const b of boxes) {
+    const pad = 3;
+    const hit = kept.some((k) => b.r.x0 < k.x1 + pad && b.r.x1 > k.x0 - pad && b.r.y0 < k.y1 + pad && b.r.y1 > k.y0 - pad);
+    b.sp.skip = hit;
+    if (!hit) kept.push(b.r);
+  }
 }
 
 // drawBody draws a sun or moon at its direction in the sky.

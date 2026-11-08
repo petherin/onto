@@ -19,7 +19,7 @@ import { effectSpec, modeStyle, sessionMoved } from "../logic.js";
 import { runMove, state } from "../api.js";
 import { findView, isActive, on, registerView } from "../views.js";
 import { SEEING, seePixels } from "../seeing.js";
-import { buildWorld, spawnFor } from "./build.js";
+import { buildWorld, routeAround, spawnFor } from "./build.js";
 import { camera, pointInPolygon, project, render, toCamera } from "./engine.js";
 
 const root = document.getElementById("world-view");
@@ -41,7 +41,7 @@ let placed = false;
 let armed = false;      // portals only trigger once you have stepped clear of them
 let pending = false;    // a move is on its way to the server
 let through = null;     // the portal being walked through, to come out beyond it
-let target = null;      // where a click asked to walk to: { x, z, portal? }
+let target = null;      // where a click asked to walk to: { x, z, portal?, via: [{x, z}] }
 let effect = null;      // the transition playing: { kind, rgb, start, duration }
 let notice = null;      // a short message over the view: { text, until }
 let hits = [];          // tagged screen polygons from the last frame, for picking
@@ -192,7 +192,9 @@ function angleDiff(a, b) {
 
 function step(dt, t) {
   if (!world) return;
-  const fast = keys.has("ShiftLeft") || keys.has("ShiftRight");
+  // Shift hurries, and so does a walk to somewhere clicked that is still far off.
+  const far = target && Math.hypot(target.x - player.x, target.z - player.z) > 5;
+  const fast = keys.has("ShiftLeft") || keys.has("ShiftRight") || far;
   const speed = (fast ? 8 : 4.2) * (world.bounds.r ? 0.5 : 1);
   let fwd = 0, side = 0, turn = 0;
   if (keys.has("KeyW") || keys.has("ArrowUp") || pad.has("fwd")) fwd += 1;
@@ -205,9 +207,12 @@ function step(dt, t) {
 
   if (fwd || side) target = null;
   if (target) { // Walk toward what was clicked, turning to face it.
-    const dx = target.x - player.x, dz = target.z - player.z;
+    // Round any portal in the way first.
+    while (target.via && target.via.length > 1 && Math.hypot(target.via[0].x - player.x, target.via[0].z - player.z) < 0.6) target.via.shift();
+    const goal = target.via && target.via.length ? target.via[0] : target;
+    const dx = goal.x - player.x, dz = goal.z - player.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 0.25) target = null;
+    if (dist < 0.25 && (!target.via || target.via.length <= 1)) target = null;
     else {
       const want = Math.atan2(dx, dz);
       player.yaw += angleDiff(want, player.yaw) * Math.min(1, dt * 6);
@@ -251,7 +256,9 @@ function moveTo(x, z) {
 // they wait until you have stepped clear of them all.
 function checkPortals() {
   let nearest = Infinity, hit = null;
-  for (const p of world.portals) {
+  // On a walk to a portal, only that one takes you.
+  const candidates = target && target.portal ? [target.portal] : world.portals;
+  for (const p of candidates) {
     const d = Math.hypot(p.x - player.x, p.z - player.z);
     if (d < nearest) { nearest = d; hit = p; }
   }
@@ -574,6 +581,13 @@ if (canvas) {
   canvas.addEventListener("pointercancel", () => { drag = null; });
 }
 
+// walkTo sets off for a portal, round any other portal in the way.
+function walkTo(p) {
+  const others = world.portals.filter((q) => q !== p);
+  target = { x: p.x, z: p.z, portal: p, via: routeAround(player, p, others, world.bounds.r ? 0.5 : 1.5) };
+  armed = true;
+}
+
 // pick walks you to what you clicked: into a portal, or to a spot on the
 // ground.
 function pick(e) {
@@ -584,8 +598,7 @@ function pick(e) {
     if (!pointInPolygon(x, y, hits[i].screen)) continue;
     if (hits[i].tag.startsWith("portal:")) {
       const p = world.portals[+hits[i].tag.slice(7)];
-      target = { x: p.x, z: p.z, portal: p };
-      armed = true;
+      walkTo(p);
       return;
     }
     break;
@@ -656,8 +669,7 @@ if (root) {
   root.walkInto = (command) => {
     const p = world && world.portals.find((q) => q.command === command);
     if (!p) return false;
-    target = { x: p.x, z: p.z, portal: p };
-    armed = true;
+    walkTo(p);
     return true;
   };
 }
