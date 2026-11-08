@@ -15,26 +15,20 @@
 //   on("theme", () => …)      the light/dark theme changed.
 //
 // A view is registered with registerView({ id, label, icon, root, show,
-// hide, secret, minimap }):
-//   id      a short name ("map"), also its ?<id> unlock parameter if secret
+// hide, minimap }):
+//   id      a short name ("map")
 //   label   what the view button says when it offers this view ("map")
 //   icon    the button's icon in icon-only mode
 //   root    the view's element: shown while it is active, hidden otherwise
 //   show / hide   optional, called as the view becomes active or inactive
-//   secret  hidden from everyone until unlocked (see below)
 //   minimap optional: minimap(on) shows the view as a small inset while
 //           another view is active (the map offers this; the scene uses it)
 //
 // The first view registered is the default. When more than one view is
-// available the header's view button and the V key switch to the next one,
+// registered the header's view button and the V key switch to the next one,
 // and the choice is remembered per browser. Elements tagged
 // data-view="<id>" (for example the map's fit and find-me buttons) are only
 // shown while that view is active.
-//
-// A secret view is offered to nobody until this browser opens the site with
-// ?<id> in the address, which unlocks it (remembered) and switches to it;
-// ?<id>=0 locks it again. The parameter is removed from the address bar once
-// read, so a copied link never passes the switch on.
 
 const listeners = new Map();
 
@@ -56,33 +50,18 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } },
 };
 
-// unlocked reports whether a secret view has been unlocked in this browser,
-// applying (and then stripping) a ?<id> or ?<id>=0 in the address.
-function unlocked(view) {
-  const url = new URL(location.href);
-  if (url.searchParams.has(view.id)) {
-    const on = url.searchParams.get(view.id) !== "0";
-    store.set("onto.unlock." + view.id, on ? "1" : "0");
-    if (on) store.set("onto.view", view.id);
-    url.searchParams.delete(view.id);
-    history.replaceState(null, "", url.pathname + url.search + url.hash);
-  }
-  return store.get("onto.unlock." + view.id) === "1";
-}
-
 export function registerView(view) {
-  view.available = !view.secret || unlocked(view);
   views.push(view);
 }
 
-// availableViews lists the views this browser can switch between.
-export function availableViews() { return views.filter((v) => v.available); }
+// availableViews lists the views to switch between, in registration order.
+export function availableViews() { return views.slice(); }
 export function activeView() { return active; }
 export function isActive(id) { return !!active && active.id === id; }
 // findView returns the registered view with the given id, if any.
 export function findView(id) { return views.find((v) => v.id === id) || null; }
 
-// switchTo makes the view with the given id active (if it is available),
+// switchTo makes the view with the given id active (if it is registered),
 // remembering the choice.
 export function switchTo(id, remember = true) {
   const next = availableViews().find((v) => v.id === id);

@@ -6,7 +6,7 @@
 import { detectTransition, sessionMoved, transitionIntensity } from "./logic.js";
 import { playSound } from "./audio.js";
 import { emit } from "./views.js";
-import { renderConfirm, renderDirty, renderHUD, renderLog, renderQuestButton } from "./ui.js";
+import { renderConfirm, renderDirty, renderGameButton, renderHUD, renderLog, renderQuestButton } from "./ui.js";
 
 export let state = null;
 
@@ -67,6 +67,7 @@ function apply(s) {
   renderLog(s);
   renderDirty(s);
   renderQuestButton(s);
+  renderGameButton(s);
   renderConfirm(s);
   const mode = detectTransition(prev, s.session);
   const intensity = mode ? transitionIntensity(mode) : 0;

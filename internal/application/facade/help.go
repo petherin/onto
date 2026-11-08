@@ -31,6 +31,7 @@ func (a *App) Help() string {
 		"mathematical back      Return to the previous mathematical structure",
 		"save                   Persist the current universe graph to disk",
 		"quest                  Roll a new random quest (needs an objective pool: ONTO_OBJECTIVES)",
+		"game on|off            Turn the energy limit and objectives on or off",
 		"<number>               Take a numbered possible journey",
 		"help                   Show this list",
 		"exit                   Leave the app",
@@ -83,6 +84,7 @@ func (a *App) Commands() []CommandInfo {
 		{Name: "mathematical", Description: "Shift to the next mathematical structure of your current location"},
 		{Name: "save", Description: "Persist the current universe graph to disk"},
 		{Name: "quest", Description: "Roll a new random quest (needs an objective pool: ONTO_OBJECTIVES)"},
+		{Name: "game", Description: "Turn game mode (the energy limit and objectives) on or off"},
 		{Name: "exit", Description: "Exit the app"},
 	}
 }

@@ -5,12 +5,7 @@
 // would find, and the way back down every axis you have left. If a map view
 // is present it sits in the corner as a minimap.
 //
-// The scene view is a hidden prototype (secret: see views.js): everyone gets
-// the map, and the scene is only offered in a browser that has opened the
-// site with ?scene (?scene=0 hides it again).
-//
-// It reads only the state the core sends it ("state" event); its markup is
-// the #scene block in index.html and its styles are scene.css.
+// It is the default view; the header's view button and V switch to the map.
 
 import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
 import { runMove } from "../api.js";
@@ -204,7 +199,6 @@ registerView({
   label: "scene",
   icon: "🏞",
   root: rootEl,
-  secret: true,
   show: () => { minimap(true); picture?.start(); },
   hide: () => { minimap(false); picture?.stop(); },
 });

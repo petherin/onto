@@ -19,6 +19,7 @@ const cmdInput = document.getElementById("cmd");
 const confirmEl = document.getElementById("confirm");
 const saveBtn = document.getElementById("save-btn");
 const questBtn = document.getElementById("quest-btn");
+const gameBtn = document.getElementById("game-btn");
 
 let logCount = 0;
 // Mirrors stateDTO.Dirty: true when the session has unsaved mutations. Drives
@@ -143,6 +144,20 @@ function scrollLog() {
 export function renderQuestButton(s) {
   if (questBtn) questBtn.hidden = !(s && s.canRollQuest);
 }
+
+// renderGameButton shows whether game mode (the energy limit and objectives)
+// is on; the button turns it the other way.
+export function renderGameButton(s) {
+  if (!gameBtn || !s) return;
+  const on = !!s.game;
+  gameBtn.classList.toggle("on", on);
+  gameBtn.setAttribute("aria-pressed", String(on));
+  gameBtn.querySelector(".btn-label").textContent = on ? "game on" : "game off";
+  gameBtn.title = on
+    ? "Game mode is on: energy limit and objectives. Click to turn it off and explore freely."
+    : "Game mode is off: no energy limit or objectives. Click to start a fresh game from here.";
+}
+if (gameBtn) gameBtn.addEventListener("click", () => run(`game ${state && state.game ? "off" : "on"}`));
 
 // renderDirty mirrors stateDTO.Dirty onto the save button (a dot appears when
 // there are unsaved mutations) and keeps the module `dirty` flag the

@@ -86,6 +86,9 @@ type App struct {
 	// chain is built when no explicit targets are configured, and re-rolled by
 	// NewQuest. Empty means quests are fixed (targets or the default chain).
 	objectivePool []universe.CoordinateVO
+	// gameOff is set by 'game off' (SetGameMode): the configured rules above
+	// are kept but not applied, to the session or to a reset one.
+	gameOff bool
 
 	// initialLocations/initialEdges are the map Reset rebuilds: by default
 	// the universe as it was at construction (startup), or the built-in base
