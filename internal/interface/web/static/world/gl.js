@@ -47,6 +47,7 @@ uniform vec3 uFog; uniform float uFogNear; uniform float uFogFar; uniform vec3 u
 uniform float uWireFar; uniform float uFlatFar; uniform sampler2DShadow uShadow;
 uniform float uTime; uniform float uNight; uniform vec3 uSkyTop; uniform vec3 uSkyBottom;
 uniform vec4 uLamp[${LAMPS}]; uniform int uLamps; uniform vec3 uLampCol;
+uniform float uClipOn; uniform float uClipY; uniform float uHasReflect; uniform sampler2D uReflect; uniform vec2 uViewport;
 out vec4 outColour;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -78,6 +79,9 @@ void main() {
   float dist = distance(vWorld, uEye);
   int flags = int(vFlags + 0.5);
   int mat = int(vMat + 0.5);
+  // Drawing the reflection: only what stands above the water, and never the
+  // water itself.
+  if (uClipOn > 0.5 && (vWorld.y <= uClipY + 0.005 || mat == 6)) discard;
   bool wire = (flags & ${WIRE}) != 0 || (uWireFar > 0.0 && dist > uWireFar);
   if (wire) {
     // Only the polygon's own edges, as lines.
@@ -133,7 +137,9 @@ void main() {
       0.06 * cos(w.y * 1.9 + t * 1.7) + 0.04 * cos(w.x * 2.9 + t)));
     vec3 r = reflect(-view, rn);
     vec3 skyC = mix(uSkyBottom, uSkyTop, clamp(r.y * 1.6, 0.0, 1.0));
-    float fres = 0.25 + 0.75 * pow(1.0 - max(dot(view, rn), 0.0), 3.0);
+    // What stands over the water, mirrored in it and broken up by the ripples.
+    if (uHasReflect > 0.5) skyC = texture(uReflect, gl_FragCoord.xy / uViewport + rn.xz * 0.35).rgb;
+    float fres = 0.3 + 0.7 * pow(1.0 - max(dot(view, rn), 0.0), 3.0);
     vec3 c = mix(base * 0.7, skyC, fres);
     float spec = pow(max(dot(r, uSun), 0.0), 120.0) * (1.0 - uNight);
     outColour = vec4(mix(c + spec * vec3(1.0, 0.95, 0.85), uFog, clamp((dist - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0)), max(alpha, 0.85));
@@ -450,6 +456,118 @@ export function createRenderer(canvas) {
     upload(layers.cast, fan(w.polys.filter((p) => visible(p) && (p.alpha ?? 1) >= 1 && !p.horizon && !p.wire), { solid: true }));
   }
 
+  // The reflection's target: a colour texture with a depth buffer, half the
+  // view's size, made (or resized) as needed.
+  let reflTex = null, reflDepth = null, reflFb = null, reflW = 0, reflH = 0;
+  const dummy = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, dummy);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
+  function reflectionTarget(rw, rh) {
+    if (reflFb && reflW === rw && reflH === rh) return;
+    if (!reflFb) { reflFb = gl.createFramebuffer(); reflTex = gl.createTexture(); reflDepth = gl.createRenderbuffer(); }
+    gl.bindTexture(gl.TEXTURE_2D, reflTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, rw, rh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, reflDepth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, rw, rh);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, reflFb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, reflTex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, reflDepth);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    reflW = rw; reflH = rh;
+  }
+
+  // scene draws the sky and the world through the view-projection vp into
+  // whatever framebuffer is bound, with the eye at eye. as.clipY draws only
+  // what stands above that height, mirrored (the reflection pass); as.reflect
+  // lets the water sample the reflection.
+  function scene(w, vp, eye, offsets, opts, light, sunDir, cam, as) {
+    const mirrored = as.clipY !== undefined;
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(sky.prog);
+    gl.uniformMatrix4fv(sky.u.uInvViewProj, false, invert(vp));
+    gl.uniform3fv(sky.u.uTop, colour(w.sky.top).slice(0, 3));
+    gl.uniform3fv(sky.u.uBottom, colour(w.sky.bottom).slice(0, 3));
+    gl.uniform3fv(sky.u.uFog, w.fog.rgb.map((v) => v / 255));
+    const bodies = (w.sky.bodies || []).slice(0, 4);
+    const bd = new Float32Array(16), bc = new Float32Array(16);
+    bodies.forEach((b, i) => { bd.set([...b.dir, b.size], i * 4); const c = colour(b.colour); bc.set([c[0], c[1], c[2], b.glow ? 1 : c[3] * 0.98], i * 4); });
+    gl.uniform4fv(sky.u.uBody, bd);
+    gl.uniform4fv(sky.u.uBodyCol, bc);
+    gl.uniform1i(sky.u.uBodies, bodies.length);
+    gl.uniform1f(sky.u.uTime, opts.time || 0);
+    gl.uniform1f(sky.u.uWeird, opts.skyWeird ? 1 : 0);
+    gl.uniform1f(sky.u.uGrid, opts.skyGrid ? 1 : 0);
+    gl.uniform1f(sky.u.uStars, w.sky.stars || 0);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
+    const sl = gl.getAttribLocation(sky.prog, "aPos");
+    gl.enableVertexAttribArray(sl);
+    gl.vertexAttribPointer(sl, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(sl);
+
+    // The world: solid, then translucent over it. The camera looks along +z
+    // with y up, which mirrors the screen, so faces turned to the camera wind
+    // clockwise there; in the mirrored pass, anticlockwise again.
+    gl.frontFace(mirrored ? gl.CCW : gl.CW);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(world.prog);
+    const u = world.u;
+    gl.uniformMatrix4fv(u.uViewProj, false, vp);
+    gl.uniformMatrix4fv(u.uLight, false, light);
+    gl.uniform3fv(u.uSun, sunDir);
+    const L = w.light || { day: 1, dusk: 0, sunCol: [0.62, 0.6, 0.55], ambient: [0.55, 0.58, 0.64], lamps: 0 };
+    gl.uniform3fv(u.uSunCol, L.sunCol);
+    gl.uniform3fv(u.uSkyAmb, L.ambient);
+    gl.uniform3fv(u.uGroundAmb, L.ambient.map((c) => c * 0.62));
+    gl.uniform1f(u.uNight, 1 - L.day);
+    gl.uniform1f(u.uTime, opts.time || 0);
+    gl.uniform3fv(u.uSkyTop, colour(w.sky.top).slice(0, 3));
+    gl.uniform3fv(u.uSkyBottom, colour(w.sky.bottom).slice(0, 3));
+    // The nearest lamps light the street as it gets dark.
+    const lamps = (w.anim.lamps || []).slice().sort((a, b) => Math.hypot(a[0] - cam.pos[0], a[2] - cam.pos[2]) - Math.hypot(b[0] - cam.pos[0], b[2] - cam.pos[2])).slice(0, LAMPS);
+    const ld = new Float32Array(LAMPS * 4);
+    lamps.forEach((l, i) => ld.set([l[0], l[1] - 0.2, l[2], 2.4 * L.lamps], i * 4));
+    gl.uniform4fv(u.uLamp, ld);
+    gl.uniform1i(u.uLamps, L.lamps > 0.02 ? lamps.length : 0);
+    gl.uniform3f(u.uLampCol, 1.0, 0.78, 0.45);
+    gl.uniform3fv(u.uFog, w.fog.rgb.map((v) => v / 255));
+    gl.uniform1f(u.uFogNear, w.fog.near);
+    gl.uniform1f(u.uFogFar, w.fog.far);
+    gl.uniform3fv(u.uEye, eye);
+    gl.uniform1f(u.uWireFar, opts.wireFar || 0);
+    gl.uniform1f(u.uFlatFar, opts.flatFar || 0);
+    gl.uniform1f(u.uClipOn, mirrored ? 1 : 0);
+    gl.uniform1f(u.uClipY, mirrored ? as.clipY : 0);
+    gl.uniform1f(u.uHasReflect, as.reflect ? 1 : 0);
+    gl.uniform2f(u.uViewport, canvas.width, canvas.height);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, depthTex);
+    gl.uniform1i(u.uShadow, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, as.reflect && reflTex ? reflTex : dummy);
+    gl.uniform1i(u.uReflect, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(layers.solid.vao);
+    for (const off of offsets) { gl.uniform3f(u.uOffset, off[0], 0, off[1]); gl.drawArrays(gl.TRIANGLES, 0, layers.solid.count); }
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.bindVertexArray(layers.clear.vao);
+    for (const off of offsets) { gl.uniform3f(u.uOffset, off[0], 0, off[1]); gl.drawArrays(gl.TRIANGLES, 0, layers.clear.count); }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(null);
+  }
+
   return {
     canvas,
     // draw renders w from cam (engine.camera) at time t. opts as engine.render:
@@ -479,82 +597,24 @@ export function createRenderer(canvas) {
       }
       gl.colorMask(true, true, true, true);
 
-      // 2. The sky.
+      // 2. Water mirrors what stands over it: the world drawn upside down in
+      // the water's surface, into a texture the water samples.
+      const vp = viewProj(cam);
+      const waterY = w.waterY;
+      if (waterY !== undefined && waterY !== null) {
+        const rw = Math.max(2, Math.round(canvas.width / 2)), rh = Math.max(2, Math.round(canvas.height / 2));
+        reflectionTarget(rw, rh);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, reflFb);
+        gl.viewport(0, 0, rw, rh);
+        const mirror = fromRows([[1, 0, 0, 0], [0, -1, 0, 2 * waterY], [0, 0, 1, 0], [0, 0, 0, 1]]);
+        const eye = [cam.pos[0], 2 * waterY - cam.pos[1], cam.pos[2]];
+        scene(w, mul(vp, mirror), eye, offsets, opts, light, sunDir, cam, { clipY: waterY });
+      }
+
+      // 3. The view itself.
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      const vp = viewProj(cam);
-      gl.disable(gl.DEPTH_TEST);
-      gl.useProgram(sky.prog);
-      gl.uniformMatrix4fv(sky.u.uInvViewProj, false, invert(vp));
-      gl.uniform3fv(sky.u.uTop, colour(w.sky.top).slice(0, 3));
-      gl.uniform3fv(sky.u.uBottom, colour(w.sky.bottom).slice(0, 3));
-      gl.uniform3fv(sky.u.uFog, w.fog.rgb.map((v) => v / 255));
-      const bodies = (w.sky.bodies || []).slice(0, 4);
-      const bd = new Float32Array(16), bc = new Float32Array(16);
-      bodies.forEach((b, i) => { bd.set([...b.dir, b.size], i * 4); const c = colour(b.colour); bc.set([c[0], c[1], c[2], b.glow ? 1 : c[3] * 0.98], i * 4); });
-      gl.uniform4fv(sky.u.uBody, bd);
-      gl.uniform4fv(sky.u.uBodyCol, bc);
-      gl.uniform1i(sky.u.uBodies, bodies.length);
-      gl.uniform1f(sky.u.uTime, opts.time || 0);
-      gl.uniform1f(sky.u.uWeird, opts.skyWeird ? 1 : 0);
-      gl.uniform1f(sky.u.uGrid, opts.skyGrid ? 1 : 0);
-      gl.uniform1f(sky.u.uStars, w.sky.stars || 0);
-      gl.bindVertexArray(null);
-      gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf);
-      const sl = gl.getAttribLocation(sky.prog, "aPos");
-      gl.enableVertexAttribArray(sl);
-      gl.vertexAttribPointer(sl, 2, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.disableVertexAttribArray(sl);
-
-      // 3. The world: solid, then translucent over it. The camera looks along
-      // +z with y up, which mirrors the screen, so faces turned to the camera
-      // wind clockwise there.
-      gl.frontFace(gl.CW);
-      gl.enable(gl.DEPTH_TEST);
-      gl.useProgram(world.prog);
-      const u = world.u;
-      gl.uniformMatrix4fv(u.uViewProj, false, vp);
-      gl.uniformMatrix4fv(u.uLight, false, light);
-      gl.uniform3fv(u.uSun, sunDir);
-      const L = w.light || { day: 1, dusk: 0, sunCol: [0.62, 0.6, 0.55], ambient: [0.55, 0.58, 0.64], lamps: 0 };
-      gl.uniform3fv(u.uSunCol, L.sunCol);
-      gl.uniform3fv(u.uSkyAmb, L.ambient);
-      gl.uniform3fv(u.uGroundAmb, L.ambient.map((c) => c * 0.62));
-      gl.uniform1f(u.uNight, 1 - L.day);
-      gl.uniform1f(u.uTime, opts.time || 0);
-      gl.uniform3fv(u.uSkyTop, colour(w.sky.top).slice(0, 3));
-      gl.uniform3fv(u.uSkyBottom, colour(w.sky.bottom).slice(0, 3));
-      // The nearest lamps light the street as it gets dark.
-      const lamps = (w.anim.lamps || []).slice().sort((a, b) => Math.hypot(a[0] - cam.pos[0], a[2] - cam.pos[2]) - Math.hypot(b[0] - cam.pos[0], b[2] - cam.pos[2])).slice(0, LAMPS);
-      const ld = new Float32Array(LAMPS * 4);
-      lamps.forEach((l, i) => ld.set([l[0], l[1] - 0.2, l[2], 2.4 * L.lamps], i * 4));
-      gl.uniform4fv(u.uLamp, ld);
-      gl.uniform1i(u.uLamps, L.lamps > 0.02 ? lamps.length : 0);
-      gl.uniform3f(u.uLampCol, 1.0, 0.78, 0.45);
-      gl.uniform3fv(u.uFog, w.fog.rgb.map((v) => v / 255));
-      gl.uniform1f(u.uFogNear, w.fog.near);
-      gl.uniform1f(u.uFogFar, w.fog.far);
-      gl.uniform3fv(u.uEye, cam.pos);
-      gl.uniform1f(u.uWireFar, opts.wireFar || 0);
-      gl.uniform1f(u.uFlatFar, opts.flatFar || 0);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, depthTex);
-      gl.uniform1i(u.uShadow, 0);
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.bindVertexArray(layers.solid.vao);
-      for (const off of offsets) { gl.uniform3f(u.uOffset, off[0], 0, off[1]); gl.drawArrays(gl.TRIANGLES, 0, layers.solid.count); }
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.bindVertexArray(layers.clear.vao);
-      for (const off of offsets) { gl.uniform3f(u.uOffset, off[0], 0, off[1]); gl.drawArrays(gl.TRIANGLES, 0, layers.clear.count); }
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      gl.bindVertexArray(null);
+      scene(w, vp, cam.pos, offsets, opts, light, sunDir, cam, { reflect: waterY !== undefined && waterY !== null });
       return true;
     },
   };
