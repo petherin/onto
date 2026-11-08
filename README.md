@@ -61,7 +61,9 @@ plaza as gates and the reality moves hang in it as rifts, each labelled with
 its cost: walk into one (or click it) to take it. Through a gate you arrive at
 the next place by the gate back; through a rift the place changes around you,
 and everything the scene notes describe is there in 3D, from the flood and the
-two moons to a world that loops, leans or renders in wireframe.
+two moons to a world that loops, leans or renders in wireframe. It is drawn
+with WebGL2 (sunlight and shadows, fog, a sky with its moons), or on a plain
+canvas where WebGL2 is missing; still with no libraries and no build step.
 
 **Map** — the universe as a 3D graph, described below.
 

@@ -17,7 +17,9 @@ import { axisActive, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic
 import { lookFor, PALETTES, rng, signText } from "../look.js";
 
 const TAU = Math.PI * 2;
-const SUN = norm([0.45, 0.8, -0.4]);
+// The sun: low in the south-west, lighting the fronts of the buildings and
+// throwing long shadows across the plaza.
+const SUN = norm([-0.5, 0.55, -0.62]);
 
 // ── Colours and lighting ─────────────────────────────────────────────────────
 
@@ -93,7 +95,9 @@ class Builder {
       const c = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1], s[2] + p[2]], [0, 0, 0]).map((v) => v / pts.length);
       if (n[0] * (c[0] - from[0]) + n[1] * (c[1] - from[1]) + n[2] * (c[2] - from[2]) < 0) n = [-n[0], -n[1], -n[2]];
     }
-    const poly = { pts, rgb: lit(rgb, n[1] < -0.5 ? [-n[0], -n[1], -n[2]] : n), alpha, tag, wire, depthBias, group: group || this.group };
+    // rgb is lit by the sun for the canvas renderer; base is the colour
+    // itself, for a renderer that does its own lighting (gl.js).
+    const poly = { pts, base: rgb, rgb: lit(rgb, n[1] < -0.5 ? [-n[0], -n[1], -n[2]] : n), alpha, tag, wire, depthBias, group: group || this.group };
     if (from && !double) poly.n = n;
     this.polys.push(poly);
     return poly;
@@ -272,7 +276,8 @@ class Builder {
   // shadow is a dark patch on the ground; in a universe where everything
   // casts two shadows, there are two.
   shadow(x, z, r) {
-    this.disc(x + r * 0.5, z - r * 0.4, 0.02, r, [0, 0, 0], { sides: 10, alpha: 0.18, ground: true });
+    // A painted shadow, for the canvas renderer; the GPU casts real ones.
+    this.disc(x + r * 0.5, z - r * 0.4, 0.02, r, [0, 0, 0], { sides: 10, alpha: 0.18, ground: true }).painted = true;
     if (this.v("two-shadows")) this.disc(x - r * 0.6, z - r * 0.3, 0.02, r, [40, 0, 80], { sides: 10, alpha: 0.18, ground: true });
   }
 
@@ -869,6 +874,7 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     portals,
     anim: { ...B.anim, fountain: B.fountain, dog: !!B.dog, flood: !!B.flood },
     sky: sky(B),
+    sun: SUN,
     fog: { rgb: hexRgb(look.vis.has("war-ruins") ? "#8a7a6a" : P.skyBottom), near: small ? 6 : 28, far: small ? 30 : 95 },
     bounds: small ? { r: 2.9 } : { half: 28 },
     eye: look.observer === "child" ? 1.05 : 1.65,
