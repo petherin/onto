@@ -1374,37 +1374,6 @@ function hills(B) {
   }
 }
 
-// routeAround plans a walk from `from` to `to` ({x, z}) that keeps at least
-// `clear` metres from every point in `avoid` (the other portals), so walking
-// to a gate never walks you through a rift on the way. It returns the
-// waypoints after `from`, ending at `to`.
-export function routeAround(from, to, avoid, clear = 1.5) {
-  const path = [from, to];
-  for (let pass = 0; pass < 8; pass++) {
-    let fix = null;
-    for (let i = 0; i < path.length - 1 && !fix; i++) {
-      const a = path[i], b = path[i + 1];
-      const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
-      for (const o of avoid) {
-        const t = ((o.x - a.x) * dx + (o.z - a.z) * dz) / len2;
-        if (t <= 0 || t >= 1) continue;
-        const px = a.x + dx * t, pz = a.z + dz * t;
-        const d = Math.hypot(o.x - px, o.z - pz);
-        if (d >= clear) continue;
-        // Step round it, on the side the line already passes.
-        let nx = px - o.x, nz = pz - o.z;
-        if (Math.hypot(nx, nz) < 1e-6) { nx = -dz; nz = dx; }
-        const n = Math.hypot(nx, nz);
-        fix = { i, at: { x: o.x + (nx / n) * (clear + 0.6), z: o.z + (nz / n) * (clear + 0.6) } };
-        break;
-      }
-    }
-    if (!fix) break;
-    path.splice(fix.i + 1, 0, fix.at);
-  }
-  return path.slice(1);
-}
-
 // guide is the next step towards the session's goal (sess.Goal: the
 // objective's waypoint, or home once it is reached), as one of the world's
 // portals: the rift for the first reality axis that differs (most exotic
