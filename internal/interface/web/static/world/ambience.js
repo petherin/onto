@@ -1,7 +1,8 @@
 // Onto Reality Map — what you hear in the walkable world (world/).
 //
 // Each place has its sound, made on the spot with Web Audio (no recordings):
-// wind, always, stronger in rain and mist; rain hissing when it rains;
+// wind, always, stronger in rain and mist; rain hissing when it rains; the
+// shimmering hum of a rift close by, louder the nearer it is;
 // birdsong by day in the park and the streets, crickets at night; trains
 // rumbling at the station, a tram's bell in the 1950s, hooves and cart
 // wheels in the 1800s; a hum under everything inside a simulation, deeper
@@ -14,7 +15,7 @@ import { audioOut, isMuted } from "../audio.js";
 // the world to sound like, step plays a footstep, start and stop follow the
 // view being shown.
 export function createAmbience() {
-  let out = null, master = null, wind = null, rain = null, hum = null;
+  let out = null, master = null, wind = null, rain = null, hum = null, riftHum = null, riftLevel = 0, riftAt = 0;
   let world = null, running = false, timer = 0;
 
   function init() {
@@ -52,6 +53,20 @@ export function createAmbience() {
       o.start();
     }
     lp.connect(hum).connect(master);
+    // A rift's hum: two tones a fifth apart, beating slowly, under a shimmer.
+    riftHum = ctx.createGain();
+    riftHum.gain.value = 0;
+    const trem = ctx.createGain(); trem.gain.value = 0.6;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 3.2;
+    const depth = ctx.createGain(); depth.gain.value = 0.4;
+    lfo.connect(depth).connect(trem.gain); lfo.start();
+    for (const [f, a, type] of [[196, 0.5, "sine"], [294.5, 0.35, "sine"], [1176, 0.06, "triangle"]]) {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+      const g = ctx.createGain(); g.gain.value = a;
+      o.connect(g).connect(trem);
+      o.start();
+    }
+    trem.connect(riftHum).connect(master);
     return true;
   }
 
@@ -129,6 +144,7 @@ export function createAmbience() {
     ramp(rain.gain, wx === "rain" ? 0.12 : 0);
     const sim = (world.look.strength && world.look.strength.simulation) || 0;
     ramp(hum.gain, sim ? 0.012 + 0.01 * Math.min(4, sim) : 0);
+    ramp(riftHum.gain, 0.09 * riftLevel * riftLevel, 0.4);
   }
 
   // A browser lets sound start only after the page is first touched, clicked
@@ -168,6 +184,15 @@ export function createAmbience() {
       if (surface === "water") thud(1400, 0.12, 0.18, 0, "bandpass");
       else if (surface === "snow") thud(500, 0.09, 0.2);
       else thud(surface === "paving" ? 1800 : 900, 0.06, 0.16);
+    },
+    // rift sets how close the nearest rift is, 0 (none near) to 1 (here).
+    rift(level) {
+      riftLevel = level;
+      if (!running || !out) return;
+      const t = performance.now();
+      if (t - riftAt < 150) return; // a few times a second is plenty
+      riftAt = t;
+      ramp(riftHum.gain, isMuted() ? 0 : 0.09 * level * level, 0.4);
     },
     // follow keeps the steady layers in step with the mute button.
     follow() { if (running) level(); },
