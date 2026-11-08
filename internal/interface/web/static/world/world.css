@@ -1,0 +1,48 @@
+/* Onto Reality Map — the walkable world (world/). Everything here styles the
+   #world-view block in index.html; the shared page is in ../style.css.
+
+   The world fills the stage; over it sit the address, a reticle, the line
+   naming what is ahead, the walking pad and, when a rift needs a value, a
+   small form. Room is left at the bottom right for the map's minimap. */
+.world-view { position: absolute; inset: 0; overflow: hidden; background: #0b0f17; }
+.world-canvas {
+  display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none;
+  image-rendering: auto;
+}
+.world-canvas:active { cursor: grabbing; }
+.world-reticle {
+  position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; pointer-events: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.7); border-radius: 50%; mix-blend-mode: difference;
+}
+.world-title {
+  position: absolute; left: 14px; top: 12px; max-width: calc(100% - 28px); pointer-events: none;
+  font: 12px ui-monospace, monospace; color: #fff; text-shadow: 0 1px 3px #000; overflow-wrap: anywhere;
+}
+.world-peek {
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(640px, calc(100% - 330px));
+  padding: 9px 14px; border-radius: 12px; pointer-events: none;
+  background: rgba(10, 14, 24, 0.72); color: #dfe6f5; font: italic 15px/1.45 var(--prose, Georgia, serif); text-align: center;
+}
+.world-peek.ahead { color: #fff; font-style: normal; background: rgba(10, 14, 24, 0.86); }
+.world-ask {
+  position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); display: flex; gap: 8px;
+  padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line);
+}
+.world-ask[hidden] { display: none; }
+.world-ask input { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); color: var(--ink); color-scheme: var(--scheme); }
+.world-pad {
+  position: absolute; left: 16px; bottom: 16px; display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(2, 44px); gap: 6px;
+}
+.world-pad button {
+  border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 10px; background: rgba(10, 14, 24, 0.55); color: #fff;
+  font-size: 16px; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.world-pad button:active { background: rgba(110, 168, 255, 0.35); }
+.world-pad [data-pad="fwd"] { grid-column: 2; grid-row: 1; }
+.world-pad [data-pad="left"] { grid-column: 1; grid-row: 2; }
+.world-pad [data-pad="back"] { grid-column: 2; grid-row: 2; }
+.world-pad [data-pad="right"] { grid-column: 3; grid-row: 2; }
+@media (hover: hover) and (pointer: fine) { .world-pad { opacity: 0.55; } .world-pad:hover { opacity: 1; } }
+@media (max-width: 700px) {
+  .world-peek { width: calc(100% - 28px); bottom: 124px; font-size: 13px; }
+}

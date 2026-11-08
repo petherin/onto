@@ -1,4 +1,4 @@
-// Unit tests for static/scene/look.js, the pure part of the scene picture:
+// Unit tests for static/look.js, the pure part of the scene picture:
 // what to draw for a session. Run with `node --test` from this directory, or
 // `make test-js` from the repo root.
 
@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { PLACES, VISUALS, hash, lookFor, rng } from "./static/scene/look.js";
+import { PLACES, VISUALS, hash, lookFor, rng } from "./static/look.js";
 
 const session = (place, scene = [], address = "onto://" + place) => ({ Place: place, OntoAddress: address, Scene: scene });
 
@@ -56,7 +56,12 @@ test("rng repeats for a seed and stays in [0, 1)", () => {
 });
 
 test("picture.js draws every visual and place look.js lists", () => {
-  const src = readFileSync(new URL("./static/scene/picture.js", import.meta.url), "utf8");
+  // The observer filters (seeing.js) and the sign text (the shared part of
+  // look.js, after its VISUALS list) are shared; the rest is the picture's own.
+  const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
+  const shared = read("./static/look.js");
+  const src = [read("./static/scene/picture.js"), read("./static/seeing.js"),
+    shared.slice(shared.indexOf("// ── Shared by the views"))].join("\n");
   const drawn = (name) => src.includes(`"${name}"`) || src.includes(`${name}(c, `) || new RegExp(`\\b${name}:`).test(src);
   for (const [axis, names] of Object.entries(VISUALS)) {
     for (const v of names) {

@@ -29,7 +29,7 @@ There are two ways to play. Both run the same game on the same saved map
 | Command | What you get |
 |---|---|
 | `make cli` | **Terminal.** A text prompt where you type commands such as `where`, `travel park`, `shift` and `home`. |
-| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see the place you are in, pictured as the current reality has changed it, with its ways on and its rifts into other realities. The view button (or V) switches to a 3D map of every reality explored. |
+| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see the place you are in, pictured as the current reality has changed it, with its ways on and its rifts into other realities. The view button (or V) switches to a walkable 3D version of the place, then to a 3D map of every reality explored. |
 
 ```bash
 make cli    # terminal version  (same as: go run ./cmd/cli)
@@ -43,8 +43,8 @@ To use a different address for the browser version, set `ONTO_WEB_ADDR`
 
 ### Reality Map (browser)
 
-The browser version has two views, switched with the header's view button or
-V (the choice is remembered). Both are only displays: they send your commands
+The browser version has three views, switched in turn with the header's view
+button or V (the choice is remembered). Both are only displays: they send your commands
 to the same game code the terminal version uses (via a small JSON API,
 `/api/state` and `/api/execute`).
 
@@ -53,6 +53,15 @@ reality has changed it (two moons, a flooded street, scan lines in a
 simulation, the world as a bat would sense it), what is different here in
 words, the ways on by ordinary travel, and a rift for every reality move, each
 with a glimpse of what it would find. The map sits in the corner as a minimap.
+
+**Walk** — the same place in 3D, to walk about. W A S D or the arrow keys walk
+(shift hurries), dragging looks around, and clicking the ground walks you
+there; on a phone, drag to look and use the pad. The ways on stand round the
+plaza as gates and the reality moves hang in it as rifts, each labelled with
+its cost: walk into one (or click it) to take it. Through a gate you arrive at
+the next place by the gate back; through a rift the place changes around you,
+and everything the scene notes describe is there in 3D, from the flood and the
+two moons to a world that loops, leans or renders in wireframe.
 
 **Map** — the universe as a 3D graph, described below.
 

@@ -1,0 +1,893 @@
+// Onto Reality Map — building the walkable world (world/) from the state.
+//
+// buildWorld turns a session (and the graph, for the ways on) into a world
+// the engine can draw: the place itself in low-poly shapes, changed by every
+// visual its reality's scene notes carry (look.js), and a portal for every
+// move you can make from here: a gate for each way on by ordinary travel, a
+// rift for each reality move and one for each step back. Walking into a
+// portal makes its move (world.js).
+//
+// The place stands at the north of a plaza with the rifts in an arc before
+// it; the gates ring the south. Everything is seeded from the place and its
+// address (look.js), so a reality is built the same way each time.
+//
+// No DOM: unit-tested in Node (../../world.test.mjs).
+
+import { axisActive, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
+import { lookFor, PALETTES, rng, signText } from "../look.js";
+
+const TAU = Math.PI * 2;
+const SUN = norm([0.45, 0.8, -0.4]);
+
+// ── Colours and lighting ─────────────────────────────────────────────────────
+
+export function hexRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+const scale = (c, f) => c.map((v) => Math.max(0, Math.min(255, v * f)));
+const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+function norm(v) {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+// newell is a polygon's normal (Newell's method), robust for any convex face.
+function newell(pts) {
+  let x = 0, y = 0, z = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    x += (a[1] - b[1]) * (a[2] + b[2]);
+    y += (a[2] - b[2]) * (a[0] + b[0]);
+    z += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  return norm([x, y, z]);
+}
+
+// lit shades a colour by how squarely its face meets the sun.
+function lit(rgb, n) {
+  const d = Math.max(0, n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2]);
+  return scale(rgb, 0.55 + 0.5 * d);
+}
+
+// ── The kit: shapes a place is built from ───────────────────────────────────
+
+// A Builder collects a world's polygons, sprites, colliders and the things
+// the view animates.
+class Builder {
+  constructor(look, palette, R) {
+    this.L = look;
+    this.P = palette;
+    this.R = R;
+    this.polys = [];
+    this.ground = [];
+    this.sprites = [];
+    this.colliders = [];
+    this.anim = { windows: [], figures: [], lamps: [], roofs: [], walls: [], unobserved: [], clocks: [] };
+    this.group = null;
+  }
+  v(k) { return this.L.vis.has(k); }
+
+  // face adds a polygon. A solid face (outside given) is culled when seen
+  // from behind; its normal is turned to point away from outside.
+  face(pts, rgb, { from, alpha, tag, wire, group, depthBias, double } = {}) {
+    let n = newell(pts);
+    if (from) {
+      const c = pts.reduce((s, p) => [s[0] + p[0], s[1] + p[1], s[2] + p[2]], [0, 0, 0]).map((v) => v / pts.length);
+      if (n[0] * (c[0] - from[0]) + n[1] * (c[1] - from[1]) + n[2] * (c[2] - from[2]) < 0) n = [-n[0], -n[1], -n[2]];
+    }
+    const poly = { pts, rgb: lit(rgb, n[1] < -0.5 ? [-n[0], -n[1], -n[2]] : n), alpha, tag, wire, depthBias, group: group || this.group };
+    if (from && !double) poly.n = n;
+    this.polys.push(poly);
+    return poly;
+  }
+
+  // box is an axis-aligned block standing from y0 to y1.
+  box(x0, x1, y0, y1, z0, z1, rgb, opts = {}) {
+    const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
+    const o = { from: c, ...opts };
+    const out = [
+      this.face([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], rgb, o),
+      this.face([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], rgb, o),
+      this.face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], rgb, o),
+      this.face([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], rgb, o),
+      this.face([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], rgb, o),
+    ];
+    if (opts.solid) this.colliders.push({ x0, x1, z0, z1 });
+    return out;
+  }
+
+  // gable is a pitched roof over a block, its ridge running east–west.
+  gable(x0, x1, y, z0, z1, h, rgb) {
+    const zm = (z0 + z1) / 2, c = [(x0 + x1) / 2, y + h / 3, zm];
+    this.face([[x0, y, z0], [x1, y, z0], [x1, y + h, zm], [x0, y + h, zm]], rgb, { from: c });
+    this.face([[x0, y, z1], [x1, y, z1], [x1, y + h, zm], [x0, y + h, zm]], rgb, { from: c });
+    this.face([[x0, y, z0], [x0, y, z1], [x0, y + h, zm]], rgb, { from: c });
+    this.face([[x1, y, z0], [x1, y, z1], [x1, y + h, zm]], rgb, { from: c });
+    this.anim.roofs.push({ x0, x1, z0, z1, y, h });
+  }
+
+  // prism is an upright n-sided column (a tower, a trunk, a well shaft),
+  // tapering to rTop; inward turns its faces to the inside.
+  prism(x, z, r, y0, y1, sides, rgb, { rTop = r, inward = false, cap = true, ...opts } = {}) {
+    const c = [x, (y0 + y1) / 2, z];
+    for (let i = 0; i < sides; i++) {
+      const a0 = (i / sides) * TAU, a1 = ((i + 1) / sides) * TAU;
+      const pts = [
+        [x + Math.cos(a0) * r, y0, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y0, z + Math.sin(a1) * r],
+        [x + Math.cos(a1) * rTop, y1, z + Math.sin(a1) * rTop], [x + Math.cos(a0) * rTop, y1, z + Math.sin(a0) * rTop],
+      ];
+      const from = inward ? [x + Math.cos((a0 + a1) / 2) * r * 3, c[1], z + Math.sin((a0 + a1) / 2) * r * 3] : c;
+      this.face(pts, rgb, { from, ...opts });
+    }
+    if (cap && rTop > 0 && !inward) {
+      const top = [];
+      for (let i = 0; i < sides; i++) top.push([x + Math.cos((i / sides) * TAU) * rTop, y1, z + Math.sin((i / sides) * TAU) * rTop]);
+      this.face(top, rgb, { from: [x, y0, z], ...opts });
+    }
+  }
+
+  // cone is a pointed roof or a tree's crown.
+  cone(x, z, r, y0, y1, sides, rgb) {
+    const c = [x, y0 + (y1 - y0) / 4, z];
+    for (let i = 0; i < sides; i++) {
+      const a0 = (i / sides) * TAU, a1 = ((i + 1) / sides) * TAU;
+      this.face([[x + Math.cos(a0) * r, y0, z + Math.sin(a0) * r], [x + Math.cos(a1) * r, y0, z + Math.sin(a1) * r], [x, y1, z]], rgb, { from: c });
+    }
+  }
+
+  // disc is a flat round surface (a pond, a fountain's basin, a moss patch).
+  disc(x, z, y, r, rgb, { sides = 16, alpha, ground = false } = {}) {
+    const pts = [];
+    for (let i = 0; i < sides; i++) pts.push([x + Math.cos((i / sides) * TAU) * r, y, z + Math.sin((i / sides) * TAU) * r]);
+    const poly = { pts, rgb, alpha, depthBias: 0.5 };
+    (ground ? this.ground : this.polys).push(poly);
+    return poly;
+  }
+
+  sprite(pos, draw, range) {
+    const s = { pos, draw, range };
+    this.sprites.push(s);
+    return s;
+  }
+
+  // label is a floating sign of text, sized in metres.
+  label(x, y, z, text, { size = 0.5, bg = "rgba(10,14,24,0.78)", fg = "#fff", sub, range = 45 } = {}) {
+    return this.sprite([x, y, z], (ctx, sx, sy, sc, dist) => {
+      // Readable from afar, never filling the view close to; gone underfoot.
+      const px = Math.max(9, Math.min(28, size * sc));
+      if (dist < 3) ctx.globalAlpha *= Math.max(0, (dist - 1.2) / 1.8);
+      ctx.font = `600 ${px}px ui-sans-serif, system-ui, sans-serif`;
+      const w = ctx.measureText(text).width;
+      let subW = 0;
+      if (sub) { ctx.font = `${px * 0.62}px ui-monospace, monospace`; subW = ctx.measureText(sub).width; }
+      const bw = Math.max(w, subW) + px * 0.9, bh = px * (sub ? 2.1 : 1.45);
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(sx - bw / 2, sy - bh / 2, bw, bh, px * 0.3);
+      ctx.fill();
+      ctx.fillStyle = fg;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = `600 ${px}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.fillText(text, sx, sy - (sub ? px * 0.35 : 0));
+      if (sub) { ctx.font = `${px * 0.62}px ui-monospace, monospace`; ctx.globalAlpha *= 0.8; ctx.fillText(sub, sx, sy + px * 0.55); }
+    }, range);
+  }
+
+  // window is a pane set just proud of a wall; z0 is the wall's south face.
+  window(x, y, z, w, h, facing, litPane) {
+    const P = this.P, v = (k) => this.v(k);
+    let rgb = litPane ? P.lit : P.glass;
+    if (v("abandoned")) rgb = [22, 22, 22];
+    const d = 0.04 * facing;
+    const poly = this.face([[x, y, z - d], [x + w, y, z - d], [x + w, y + h, z - d], [x, y + h, z - d]], rgb, { from: [x + w / 2, y + h / 2, z - facing] });
+    poly.lit = litPane;
+    this.anim.windows.push(poly);
+    return poly;
+  }
+
+  // door is a door in a wall facing south (facing -1) or north (+1).
+  door(x, z, w, h, rgb, facing = -1) {
+    const v = (k) => this.v(k);
+    const colour = v("door-colour") ? hsl((this.L.seed % 360) / 360, 0.85, 0.5) : rgb;
+    const d = 0.05 * facing;
+    const poly = this.face([[x, 0, z + d], [x + w, 0, z + d], [x + w, h, z + d], [x, h, z + d]], colour, { from: [x + w / 2, h / 2, z - facing], wire: v("missing-doors") });
+    if (v("missing-doors")) poly.wireRgb = [0, 255, 170];
+    if (!this.doorAt) this.doorAt = { x: x + w / 2, z: z + d * 4, h };
+    return poly;
+  }
+
+  // building is a block with rows of windows on its south face, a door and,
+  // optionally, a pitched roof.
+  building(x0, x1, z0, z1, h, rgb, { roof, door = true, rows, cols } = {}) {
+    const v = (k) => this.v(k), P = this.P, R = this.R;
+    if (v("war-ruins")) h = h * (0.45 + R() * 0.4);
+    this.group = "building";
+    this.box(x0, x1, 0, h, z0, z1, rgb, { solid: true });
+    this.anim.walls.push({ x0, x1, z0, h });
+    const w = x1 - x0;
+    cols = cols || Math.max(1, Math.round(w / 3));
+    rows = rows || Math.max(1, Math.floor((h - 1) / 3));
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const wx = x0 + (w / cols) * (c + 0.5) - 0.55, wy = 1.4 + r * 3;
+        if (door && r === 0 && c === Math.floor(cols / 2)) continue;
+        if (wy + 1.3 > h) continue;
+        this.window(wx, wy, z0, 1.1, 1.3, -1, R() < 0.25);
+      }
+    }
+    if (v("extra-window") && !this.extraWindow) {
+      this.extraWindow = true;
+      this.window(x0 + w / cols - 0.3, 2.9, z0, 0.6, 0.8, -1, true);
+    }
+    if (door) this.door(x0 + w / 2 - 0.6, z0, 1.2, 2.2, P.wood);
+    if (roof === "pitched" && !v("war-ruins")) this.gable(x0 - 0.3, x1 + 0.3, h, z0 - 0.3, z1 + 0.3, 2.6, scale(rgb, 0.6));
+    else this.anim.roofs.push({ x0, x1, z0, z1, y: h, h: 0 });
+    if (v("war-ruins")) this.rubble((x0 + x1) / 2, z0 - 1.5);
+    this.group = null;
+  }
+
+  rubble(x, z) {
+    for (let i = 0; i < 5; i++) {
+      const s = 0.4 + this.R() * 0.7;
+      const dx = (this.R() - 0.5) * 4, dz = (this.R() - 0.5) * 1.5;
+      this.box(x + dx - s, x + dx + s, 0, s, z + dz - s, z + dz + s, scale(this.P.stone, 0.7));
+    }
+  }
+
+  tree(x, z, s = 1) {
+    const P = this.P;
+    this.prism(x, z, 0.22 * s, 0, 2.2 * s, 5, P.wood);
+    const crown = scale(P.ground, 0.75);
+    this.cone(x, z, 1.6 * s, 1.6 * s, 4.6 * s, 7, crown);
+    this.cone(x, z, 1.2 * s, 3.2 * s, 5.6 * s, 7, scale(crown, 1.1));
+    this.shadow(x, z, 1.4 * s);
+  }
+
+  // shadow is a dark patch on the ground; in a universe where everything
+  // casts two shadows, there are two.
+  shadow(x, z, r) {
+    this.disc(x + r * 0.5, z - r * 0.4, 0.02, r, [0, 0, 0], { sides: 10, alpha: 0.18, ground: true });
+    if (this.v("two-shadows")) this.disc(x - r * 0.6, z - r * 0.3, 0.02, r, [40, 0, 80], { sides: 10, alpha: 0.18, ground: true });
+  }
+
+  lamp(x, z) {
+    const L = this.L, P = this.P;
+    if (L.era === "prehistory") return;
+    const iron = L.era === "far-future" ? P.glass : [40, 40, 40];
+    const glow = L.era === "candlelight" || L.era === "gaslight" ? P.lit : L.era === "far-future" ? P.glass : [245, 241, 216];
+    let top;
+    if (this.v("soft-iron")) { // Iron soft as wax: the post sags over.
+      const segs = [[0, 0], [0.05, 1.2], [0.2, 2.2], [0.55, 2.9], [1.0, 3.1], [1.3, 2.7]];
+      for (let i = 0; i < segs.length - 1; i++) {
+        const [ax, ay] = segs[i], [bx, by] = segs[i + 1];
+        this.box(x + Math.min(ax, bx) - 0.06, x + Math.max(ax, bx) + 0.06, Math.min(ay, by), Math.max(ay, by) + 0.08, z - 0.06, z + 0.06, iron);
+      }
+      top = [x + 1.3, 2.5, z];
+    } else {
+      this.box(x - 0.07, x + 0.07, 0, 3.6, z - 0.07, z + 0.07, iron);
+      top = [x, 3.75, z];
+    }
+    this.sprite(top, (ctx, sx, sy, sc) => {
+      ctx.fillStyle = `rgb(${glow.join(",")})`;
+      ctx.shadowColor = `rgb(${glow.join(",")})`;
+      ctx.shadowBlur = 0.4 * sc;
+      ctx.beginPath(); ctx.arc(sx, sy, Math.max(1.5, 0.18 * sc), 0, TAU); ctx.fill();
+    }, 60);
+    this.anim.lamps.push(top);
+  }
+
+  person(x, z, rgb, s = 1) {
+    if (this.v("abandoned")) return;
+    const L = this.L;
+    const lift = this.v("low-gravity") && this.anim.figures.length === 0 ? 0.9 : 0;
+    this.shadow(x, z, 0.35 * s);
+    const y = lift;
+    this.box(x - 0.12 * s, x - 0.02 * s, y, y + 0.85 * s, z - 0.08, z + 0.08, [34, 34, 34]);
+    this.box(x + 0.02 * s, x + 0.12 * s, y, y + 0.85 * s, z - 0.08, z + 0.08, [34, 34, 34]);
+    this.box(x - 0.22 * s, x + 0.22 * s, y + 0.85 * s, y + 1.5 * s, z - 0.13, z + 0.13, rgb);
+    this.box(x - 0.12 * s, x + 0.12 * s, y + 1.5 * s, y + 1.75 * s, z - 0.12, z + 0.12, [224, 185, 148]);
+    if (L.era === "trams" || L.era === "gaslight") this.box(x - 0.17 * s, x + 0.17 * s, y + 1.75 * s, y + 1.86 * s, z - 0.17, z + 0.17, [30, 30, 30]);
+    this.anim.figures.push({ x, z, y: y + 1.2 * s });
+  }
+
+  bench(x, z) {
+    const P = this.P;
+    if (this.v("chairs-shifted")) { // Moved a little to the left; its outline stays.
+      this.face([[x - 1, 0.45, z], [x + 1, 0.45, z], [x + 1, 0.45, z + 0.5], [x - 1, 0.45, z + 0.5]], [255, 255, 255], { wire: true }).wireRgb = [255, 255, 255];
+      x -= 0.8;
+    }
+    this.box(x - 1, x + 1, 0.42, 0.5, z, z + 0.5, P.wood);
+    this.box(x - 1, x + 1, 0.5, 1.0, z + 0.42, z + 0.5, P.wood);
+    this.box(x - 0.9, x - 0.8, 0, 0.42, z + 0.1, z + 0.4, [50, 50, 50]);
+    this.box(x + 0.8, x + 0.9, 0, 0.42, z + 0.1, z + 0.4, [50, 50, 50]);
+  }
+
+  // signpost is a board on a post with the place's name as this reality
+  // spells it.
+  signpost(x, z, text, { bg = "#1d3b6e", fg = "#fff", h = 2.6 } = {}) {
+    this.box(x - 0.06, x + 0.06, 0, h, z - 0.06, z + 0.06, [50, 50, 50]);
+    const t = signText(this.L, text);
+    const placeholder = this.v("placeholder");
+    this.label(x, h + 0.25, z, t, { size: 0.42, bg: placeholder ? "#ff00dc" : bg, fg: placeholder ? "#000" : fg, range: 35 });
+  }
+
+  // clock is a clock face whose hands keep this reality's time (world.js
+  // turns them: a minute fast where the clocks run fast).
+  clock(x, y, z, r) {
+    const fast = this.v("clock-fast") ? 60000 : 0;
+    this.anim.clocks.push({ x, y, z });
+    return this.sprite([x, y, z], (ctx, sx, sy, sc) => {
+      const R = r * sc;
+      ctx.fillStyle = "#2b2b2b"; ctx.beginPath(); ctx.arc(sx, sy, R * 1.12, 0, TAU); ctx.fill();
+      ctx.fillStyle = "#f4f0e2"; ctx.beginPath(); ctx.arc(sx, sy, R, 0, TAU); ctx.fill();
+      const d = new Date(Date.now() + fast);
+      const hand = (ang, len, w) => {
+        ctx.strokeStyle = "#111"; ctx.lineWidth = Math.max(1, w * R); ctx.beginPath(); ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + Math.sin(ang) * len * R, sy - Math.cos(ang) * len * R); ctx.stroke();
+      };
+      hand(((d.getHours() % 12) + d.getMinutes() / 60) / 12 * TAU, 0.5, 0.08);
+      hand(d.getMinutes() / 60 * TAU, 0.8, 0.05);
+      hand((d.getSeconds() + d.getMilliseconds() / 1000) / 60 * TAU, 0.85, 0.02);
+    }, 90);
+  }
+}
+
+function hsl(h, s, l) {
+  const k = (n) => (n + h * 12) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return [f(0) * 255, f(8) * 255, f(4) * 255];
+}
+
+// ── Places ───────────────────────────────────────────────────────────────────
+
+// Each place builds itself north of the plaza (z ≥ 10) and says what lies
+// under foot (groundAt: a colour for each metre square, or null for grass).
+const PLACES = {
+  home(B) {
+    const P = B.P;
+    const cols = [P.brick, scale(P.brick, 1.1), scale(P.brick, 0.9), P.brick];
+    for (let i = 0; i < 4; i++) {
+      const x0 = -18 + i * 9;
+      B.building(x0, x0 + 8.6, 13, 20, 6.5, cols[i], { roof: "pitched" });
+      B.box(x0 + 6, x0 + 7, 7.5, 10, 16, 17, scale(cols[i], 0.7));
+    }
+    B.signpost(-21, 11, "HOME ROW", { bg: "#eeeeee", fg: "#222" });
+    return (x, z) => (z > 7 && z < 11 ? B.P.road : z >= 11 && z < 13 ? scale(B.P.stone, 0.95) : null);
+  },
+  station(B) {
+    const P = B.P;
+    B.building(-26, -14, 13, 22, 9, P.stone, { door: false });
+    B.building(14, 26, 13, 22, 10, P.stone, { door: false });
+    // The shed: a facade with a great arched window, and the train beyond it.
+    B.group = "building";
+    const stone = scale(P.stone, 1.08);
+    B.box(-12, -9, 0, 9, 12, 14, stone, { solid: true });
+    B.box(9, 12, 0, 9, 12, 14, stone, { solid: true });
+    B.box(-9, 9, 9, 12, 12, 14, stone);
+    B.box(-12, 12, 0, 1, 12, 14, scale(stone, 0.85));
+    // The arch over the glass, in segments.
+    const arch = [];
+    for (let i = 0; i <= 12; i++) { const a = Math.PI - (i / 12) * Math.PI; arch.push([Math.cos(a) * 9, 9 + Math.sin(a) * 5]); }
+    for (let i = 0; i < 12; i++) {
+      const [ax, ay] = arch[i], [bx, by] = arch[i + 1];
+      B.face([[ax, ay, 12.9], [bx, by, 12.9], [bx, by, 32], [ax, ay, 32]], scale(P.stone, 0.75), { from: [0, 8, 22] });
+    }
+    B.face([[-9, 1, 12.95], [9, 1, 12.95], [9, 9, 12.95], [-9, 9, 12.95]], P.glass, { alpha: 0.45, double: true });
+    B.face(arch.map(([x, y]) => [x, y, 12.95]).concat([[9, 9, 12.95]]), P.glass, { alpha: 0.45 });
+    for (let i = 1; i < 8; i++) B.box(-9 + i * 2.25 - 0.06, -9 + i * 2.25 + 0.06, 1, 9 + Math.sin((i / 8) * Math.PI) * 5, 12.8, 12.9, scale(P.stone, 0.6));
+    B.box(-7, 7, 1.2, 4, 18, 21, [110, 40, 40]);
+    for (let i = 0; i < 6; i++) B.window(-6.4 + i * 2.2, 2.4, 18, 1.2, 0.9, -1, true);
+    B.group = null;
+    B.colliders.push({ x0: -9, x1: 9, z0: 12.8, z1: 32 });
+    B.door(-1, 12, 2, 3, [40, 40, 40]);
+    B.clock(0, 10.8, 11.9, 0.9);
+    B.label(0, 7.4, 11.9, signText(B.L, "LEEDS"), { size: 0.9, bg: B.v("placeholder") ? "#ff00dc" : "#123a7a", fg: B.v("placeholder") ? "#000" : "#fff", range: 70 });
+    return (x, z) => (z > 7 && z < 12 ? scale(P.stone, 0.92) : null);
+  },
+  park(B) {
+    const P = B.P;
+    B.disc(-12, 16, 0.03, 6, P.glass, { ground: true, sides: 20 });
+    B.water = { x: -12, z: 16, r: 6 };
+    for (const [x, z, s] of [[-22, 22, 1.5], [-3, 20, 1.2], [8, 24, 1.8], [18, 14, 1.4], [22, 24, 1.6], [12, 12, 1], [-20, 8, 1.1], [20, -6, 1.3], [-22, -8, 1.2]]) B.tree(x, z, s);
+    B.bench(6, 9);
+    B.signpost(1.5, 11, "PARK", { bg: "#2f5a2f" });
+    // A row of distant houses beyond the trees.
+    for (let i = 0; i < 5; i++) B.building(-26 + i * 11, -17 + i * 11, 34, 40, 6, scale(P.brick, 0.9 + (i % 2) * 0.15), { roof: "pitched", door: false });
+    return (x, z) => (Math.abs(x - 0.3 * z) < 1.4 ? [201, 185, 143] : null);
+  },
+  "city-centre"(B) {
+    const P = B.P;
+    B.building(-26, -15, 12, 22, 16, scale(P.stone, 0.9));
+    B.building(-14, -9, 13, 22, 12, P.brick);
+    B.building(9, 15, 13, 22, 13, scale(P.brick, 1.1));
+    B.building(16, 26, 12, 22, 18, scale(P.stone, 0.8));
+    // The town hall: pillars, a pediment and a clock tower.
+    B.group = "building";
+    B.box(-8, 8, 0, 8, 15, 24, P.stone, { solid: true });
+    for (let i = 0; i < 7; i++) B.prism(-6.6 + i * 2.2, 14.2, 0.35, 0, 7, 8, scale(P.stone, 1.12));
+    B.box(-8, 8, 7, 8, 13.6, 15, P.stone);
+    B.face([[-8.3, 8, 13.6], [8.3, 8, 13.6], [0, 10.5, 13.6]], scale(P.stone, 0.9), { from: [0, 9, 18] });
+    B.box(-2, 2, 8, 20, 17, 21, P.stone);
+    B.cone(0, 19, 2.8, 20, 24, 4, scale(P.stone, 0.7));
+    B.anim.roofs.push({ x0: -2, x1: 2, z0: 17, z1: 21, y: 20, h: 0 });
+    B.group = null;
+    B.door(-1, 15, 2, 3, [58, 42, 26]);
+    B.clock(0, 17.5, 16.95, 1.1);
+    B.signpost(-16, 10, "THE HEADROW", { bg: "#1e1e1e" });
+    return (x, z) => (z > 6 && z < 11 ? P.road : Math.abs(x) < 14 && z > -12 && z <= 6 ? scale(P.stone, 0.95) : null);
+  },
+  "kirkstall-abbey"(B) {
+    const P = B.P;
+    const stone = scale(P.stone, 0.92);
+    B.group = "building";
+    // The nave: a long wall broken by pointed arches open to the sky.
+    for (let i = 0; i < 6; i++) {
+      const x = -14 + i * 4.6;
+      B.box(x, x + 1.6, 0, 7 + (i % 3 === 1 ? -2.5 : 0), 14, 15.6, stone);
+      if (i < 5) B.box(x + 1.6, x + 4.6, 5.2, 7, 14, 15.6, stone);
+    }
+    B.box(-14, 14, 0, 4.5, 24, 25.5, stone);
+    B.box(14, 15.6, 0, 6, 14, 25.5, stone);
+    // The tower, its top broken.
+    B.box(15, 20, 0, 15, 14, 19, scale(stone, 0.95), { solid: true });
+    B.box(15, 17.5, 15, 17, 14, 19, scale(stone, 0.95));
+    B.group = null;
+    B.colliders.push({ x0: -14, x1: 15.6, z0: 14, z1: 15.6 });
+    B.doorAt = { x: 0, z: 13.5, h: 5 };
+    for (const [x, z, s] of [[-22, 14, 1.5], [24, 10, 1.7], [-24, 26, 1.4]]) B.tree(x, z, s);
+    B.signpost(-17, 10, "KIRKSTALL ABBEY", { bg: "#4b3a22" });
+    B.water = { x: 0, z: 34, r: 8 };
+    return (x, z) => (z > 30 && z < 38 ? P.glass : null);
+  },
+  well(B) {
+    // At the bottom of the shaft: stone all round, sky far above.
+    const stone = scale(B.P.stone, 0.55);
+    B.prism(0, 0, 3.4, 0, 16, 18, stone, { inward: true, cap: false });
+    for (let r = 1; r < 6; r++) B.prism(0, 0, 3.36, r * 2.8, r * 2.8 + 0.12, 18, scale(stone, 0.75), { inward: true, cap: false });
+    B.box(0.9, 0.95, 1.1, 16, 0.9, 0.95, [107, 90, 58]);
+    B.box(0.65, 1.2, 0.6, 1.1, 0.65, 1.2, B.P.wood);
+    B.label(-2.2, 1.6, 2.4, signText(B.L, "NO WAY UP"), { size: 0.3, bg: "rgba(0,0,0,0)", fg: "rgba(255,255,255,0.5)", range: 8 });
+    B.small = true;
+    return () => scale(B.P.stone, 0.4);
+  },
+  street(B) {
+    const P = B.P, R = B.R;
+    let x = -26;
+    while (x < 22) {
+      const w = 7 + Math.floor(R() * 6), h = 6 + Math.floor(R() * 8);
+      B.building(x, x + w, 13, 20, h, scale(R() < 0.5 ? P.brick : P.stone, 0.85 + R() * 0.3), { roof: R() < 0.5 ? "pitched" : undefined });
+      x += w + 1;
+    }
+    B.signpost(-21, 11, (B.L.name || "STREET").replace(/-/g, " ").toUpperCase());
+    return (x, z) => (z > 7 && z < 11 ? P.road : null);
+  },
+};
+
+// wilderness is the place before it was built, or where it never was.
+function wilderness(B) {
+  const R = B.R, P = B.P;
+  for (let i = 0; i < 26; i++) {
+    const x = (R() - 0.5) * 60, z = 8 + R() * 30;
+    B.tree(x, z, 0.8 + R() * 0.9);
+  }
+  if (B.L.era === "prehistory") { // A hut, and its smoke.
+    B.cone(10, 16, 2.6, 0, 3.4, 8, P.wood);
+    for (let i = 0; i < 6; i++) B.sprite([10 + i * 0.15, 4 + i * 1.2, 16], smoke(0.5 + i * 0.25), 60);
+  }
+  return () => null;
+}
+
+// farFuture is the place so far ahead that only the hills are left: glass
+// towers and a dome where it stood.
+function farFuture(B) {
+  const R = B.R, P = B.P;
+  for (let i = 0; i < 8; i++) {
+    const x = -24 + i * 7 + R() * 2, z = 16 + R() * 10, h = 14 + R() * 26, r = 1.6 + R() * 1.4;
+    B.group = "building";
+    B.prism(x, z, r, 0, h, 6, scale(P.stone, 0.75 + R() * 0.35), { rTop: r * 0.45 });
+    B.group = null;
+    B.colliders.push({ x0: x - r, x1: x + r, z0: z - r, z1: z + r });
+    B.anim.roofs.push({ x0: x - r * 0.45, x1: x + r * 0.45, z0: z - r * 0.45, z1: z + r * 0.45, y: h, h: 0 });
+    for (let k = 1; k < 6; k++) B.sprite([x, (h / 6) * k, z - r * 0.9], dot(P.lit, 0.12), 70);
+  }
+  for (let i = 0; i < 10; i++) { // The dome.
+    const a0 = (i / 10) * Math.PI, a1 = ((i + 1) / 10) * Math.PI;
+    for (let j = 0; j < 4; j++) {
+      const b0 = (j / 4) * (Math.PI / 2), b1 = ((j + 1) / 4) * (Math.PI / 2);
+      const p = (a, b) => [Math.cos(a) * Math.cos(b) * 7, Math.sin(b) * 7, 22 - Math.sin(a) * Math.cos(b) * 7];
+      B.face([p(a0, b0), p(a1, b0), p(a1, b1), p(a0, b1)], [160, 240, 255], { alpha: 0.35 });
+    }
+  }
+  B.door(-0.6, 15.2, 1.2, 2.2, [10, 30, 40]);
+  return () => null;
+}
+
+function smoke(r) {
+  return (ctx, sx, sy, sc) => {
+    ctx.fillStyle = "rgba(190,190,190,0.45)";
+    ctx.beginPath(); ctx.arc(sx, sy, r * sc, 0, TAU); ctx.fill();
+  };
+}
+function dot(rgb, r) {
+  return (ctx, sx, sy, sc) => {
+    ctx.fillStyle = `rgb(${rgb.join(",")})`;
+    ctx.beginPath(); ctx.arc(sx, sy, Math.max(1, r * sc), 0, TAU); ctx.fill();
+  };
+}
+
+// ── The era and the reality ──────────────────────────────────────────────────
+
+// eraProps adds what the time puts in the street: carts, trams, cars, pods.
+function eraProps(B) {
+  const era = B.L.era, P = B.P;
+  if (B.v("never-built")) return;
+  if (era === "candlelight" || era === "gaslight") { // A horse and cart.
+    B.box(6, 9, 0.6, 1.4, 8, 9.6, P.wood);
+    for (const x of [6.4, 8.6]) B.prism(x, 7.9, 0.55, 0.55, 0.62, 10, [58, 42, 26], { cap: false });
+    B.box(9.4, 11.4, 1.0, 1.8, 8.4, 9.2, [107, 74, 47]);
+    B.box(11.1, 11.7, 1.6, 2.5, 8.5, 9.1, [107, 74, 47]);
+    for (const x of [9.6, 10.0, 10.9, 11.3]) B.box(x, x + 0.15, 0, 1.0, 8.6, 8.8, [90, 58, 32]);
+    if (era === "gaslight") for (const r of B.anim.roofs.slice(0, 4)) for (let i = 0; i < 4; i++) B.sprite([r.x1 - 1.5, r.y + r.h + 1 + i * 1.6, (r.z0 + r.z1) / 2], smoke(0.4 + i * 0.25), 80);
+  }
+  if (era === "trams") {
+    B.box(-6, 6, 0.3, 3.2, 8.2, 10.4, [168, 50, 45]);
+    for (let i = 0; i < 5; i++) B.window(-5.2 + i * 2.2, 1.6, 8.2, 1.4, 1, -1, false);
+    B.box(-30, 30, 6.2, 6.25, 9.25, 9.3, [30, 30, 30]);
+  }
+  if (era === "present" && ["home", "city-centre", "street"].includes(B.L.place)) {
+    B.box(4, 8.2, 0.3, 1.2, 8.3, 10, [61, 111, 176]);
+    B.box(5, 7.4, 1.2, 1.8, 8.4, 9.9, [61, 111, 176]);
+    B.window(5.1, 1.25, 8.35, 2.2, 0.45, -1, false);
+  }
+  if (era === "green-future") {
+    for (const r of B.anim.roofs) {
+      for (let x = r.x0 + 0.6; x < r.x1; x += 1.4) B.cone(x, (r.z0 + r.z1) / 2, 0.7, r.y + r.h * 0.6, r.y + r.h * 0.6 + 1.1, 5, [63, 154, 74]);
+    }
+    B.box(-3, 1, 1.6, 2.4, 8.4, 10, [242, 246, 245]);
+  }
+}
+
+// reality adds the still changes each reality's notes describe.
+function reality(B) {
+  const v = (k) => B.v(k), P = B.P, R = B.R;
+  const d = B.doorAt || { x: 0, z: 13, h: 3 };
+  if (v("extra-tree")) B.tree(1.5, 9, 1.3);
+  if (v("strange-dog")) B.dog = true;
+  if (v("shrine")) { // Candles at the door, lanterns overhead.
+    for (let i = 0; i < 5; i++) B.sprite([d.x - 1.2 + i * 0.6, 0.3, d.z - 0.6], candle, 40);
+    for (let i = 0; i < 7; i++) B.sprite([d.x - 3 + i, d.h + 1.3 + Math.sin(i) * 0.2, d.z - 0.4], dot(i % 2 ? [216, 50, 60] : [242, 193, 78], 0.18), 50);
+  }
+  if (v("abandoned")) { // Weeds up every wall.
+    for (const w of B.anim.walls) for (let i = 0; i < 6; i++) B.cone(w.x0 + R() * (w.x1 - w.x0), w.z0 - 0.2, 0.25, 0, 0.6 + R() * 0.8, 4, [79, 107, 47]);
+  }
+  if (v("ancient-stone")) { // Moss and wear on everything built.
+    for (const p of B.polys) if (p.group === "building") p.rgb = blend(p.rgb, [96, 120, 60], 0.28);
+    for (let i = 0; i < 40; i++) B.disc((R() - 0.5) * 50, 10 + R() * 14, 0.03, 0.4 + R() * 0.6, [70, 110, 40], { sides: 7, alpha: 0.6, ground: true });
+  }
+  if (v("parallel-meet")) { // Two parallel lines that meet just past the door.
+    for (const x of [-3, 3]) B.ground.push({ pts: [[x - 0.15, 0.02, -20], [x + 0.15, 0.02, -20], [d.x + 0.05, 0.02, d.z - 1], [d.x - 0.05, 0.02, d.z - 1]], rgb: [240, 240, 240], depthBias: 0.3 });
+  }
+  if (v("placeholder")) { // A texture that never loaded.
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      const c = (i + j) % 2 ? [0, 0, 0] : [255, 0, 220];
+      B.face([[10 + i * 0.5, 0.2 + j * 0.5, 5], [10.5 + i * 0.5, 0.2 + j * 0.5, 5], [10.5 + i * 0.5, 0.7 + j * 0.5, 5], [10 + i * 0.5, 0.7 + j * 0.5, 5]], c, { double: true });
+    }
+  }
+  if (v("fountain")) { // There for you; not for them.
+    B.disc(-6, 4, 0.5, 2.2, scale(P.stone, 0.9), { alpha: 0.55 });
+    B.prism(-6, 4, 0.25, 0, 1.6, 6, scale(P.stone, 0.8), { alpha: 0.55 });
+    B.fountain = [-6, 1.6, 4];
+  }
+  if (v("map-wrong")) { // A map that disagrees with the street.
+    B.box(11.9, 12.1, 0, 1.4, 1, 1.2, [50, 50, 50]);
+    B.sprite([12, 2, 1.1], wrongMap, 30);
+  }
+  if (v("mismatched-exit")) { // A doorway onto somewhere else's night.
+    const x = 20, z = 2;
+    B.box(x - 1.3, x - 1.1, 0, 3, z, z + 0.3, [180, 160, 170]);
+    B.box(x + 1.1, x + 1.3, 0, 3, z, z + 0.3, [180, 160, 170]);
+    B.box(x - 1.3, x + 1.3, 3, 3.2, z, z + 0.3, [180, 160, 170]);
+    B.face([[x - 1.1, 0, z + 0.15], [x + 1.1, 0, z + 0.15], [x + 1.1, 3, z + 0.15], [x - 1.1, 3, z + 0.15]], [11, 15, 43], { double: true });
+    for (let i = 0; i < 12; i++) B.sprite([x - 1 + R() * 2, 0.2 + R() * 2.6, z + 0.1], dot([255, 255, 255], 0.02), 25);
+  }
+  if (v("always-been")) { // A monolith nobody else finds strange.
+    B.box(-17, -15.6, 0, 5.5, 2, 2.6, [21, 21, 21], { solid: true });
+  }
+  if (v("plaque") && B.anim.walls.length) {
+    const w = B.anim.walls[0];
+    B.label(w.x0 + 1, 2.4, w.z0 - 0.1, "ON THIS SPOT IT HAPPENED", { size: 0.16, bg: "#2f5bb0", range: 12 });
+  }
+  if (v("unobserved")) { // Only there while someone else is looking.
+    const start = B.polys.length;
+    B.prism(9, -2, 0.35, 0, 2.6, 6, [138, 138, 138]);
+    B.box(8.6, 9.4, 2.6, 3.2, -2.4, -1.6, [150, 150, 150]);
+    B.anim.unobserved.push({ x: 9, z: -2, polys: B.polys.slice(start) });
+  }
+  if (v("flooded")) { // Water to the knees, the place reflected, a boat.
+    B.ground.length = 0;
+    B.flood = true;
+    B.box(-3, 1, 0.3, 0.8, 6, 7.4, P.wood);
+  }
+  if (v("ledges")) { // Every ledge a perch.
+    for (const r of B.anim.roofs) B.box(r.x0, r.x1, r.y - 0.06, r.y + 0.06, r.z0 - 0.08, r.z0, [255, 240, 150]);
+  }
+  if (v("smell")) { // Scent trails over the ground: who passed, and which way.
+    for (let k = 0; k < 4; k++) {
+      for (let x = -24; x < 24; x += 2) {
+        const z0 = -6 + k * 3 + Math.sin(x / 4 + k) * 1.2, z1 = -6 + k * 3 + Math.sin((x + 2) / 4 + k) * 1.2;
+        B.ground.push({ pts: [[x, 0.03, z0 - 0.08], [x + 2, 0.03, z1 - 0.08], [x + 2, 0.03, z1 + 0.08], [x, 0.03, z0 + 0.08]], rgb: [230, 220, 90], alpha: 0.7, depthBias: 0.2 });
+      }
+    }
+  }
+  if (v("brick-repeat")) { // One patch of wall, stamped over and over.
+    for (const w of B.anim.walls) {
+      for (let y = 0.6; y < w.h - 0.6; y += 1.2) for (let x = w.x0 + 0.3; x < w.x1 - 1; x += 1.6) {
+        B.face([[x, y, w.z0 - 0.03], [x + 0.8, y, w.z0 - 0.03], [x + 0.8, y + 0.4, w.z0 - 0.03], [x, y + 0.4, w.z0 - 0.03]], scale(P.brick, 0.75), { from: [x, y, w.z0 + 1] });
+      }
+    }
+  }
+  if (v("fractal") && B.anim.walls.length) { // Each thing made of smaller copies of itself.
+    const w = B.anim.walls[0];
+    const copy = B.polys.filter((p) => p.group === "building" && p.pts.every((q) => q[0] >= w.x0 - 0.5 && q[0] <= w.x1 + 0.5 && q[2] >= w.z0 - 0.5 && q[2] <= w.z0 + 12));
+    for (const k of [0.3, 0.09]) {
+      for (const p of copy) {
+        B.polys.push({ ...p, pts: p.pts.map(([x, y, z]) => [w.x0 + (x - w.x0) * k + (w.x1 - w.x0) * (1 - k) / 2, w.h + y * k, w.z0 + (z - w.z0) * k + 1]) });
+      }
+    }
+  }
+  if (v("near-far")) { // The far wall, also right beside you.
+    const far = B.polys.filter((p) => p.group === "building");
+    for (const p of far) B.polys.push({ ...p, n: undefined, pts: p.pts.map(([x, y, z]) => [16 + x * 0.45, y * 0.6, -14 + (z - 12) * 0.35]), alpha: 0.55 });
+  }
+  if (v("long-corridor")) { // The place again, further on, and again.
+    const built = B.polys.filter((p) => p.group === "building");
+    for (const dz of [26, 52, 78]) for (const p of built) B.polys.push({ ...p, pts: p.pts.map(([x, y, z]) => [x, y, z + dz]) });
+  }
+  if (v("five-angles")) { // Corners that don't add up: every building leans.
+    for (const p of B.polys) if (p.group === "building") { p.pts = p.pts.map(([x, y, z]) => [x + y * 0.28, y, z]); p.n = undefined; }
+  }
+}
+
+function candle(ctx, sx, sy, sc) {
+  ctx.fillStyle = "#f3ead0"; ctx.fillRect(sx - 0.03 * sc, sy - 0.1 * sc, 0.06 * sc, 0.2 * sc);
+  ctx.fillStyle = "#ffb84a"; ctx.beginPath(); ctx.arc(sx, sy - 0.14 * sc, Math.max(1.2, 0.04 * sc), 0, TAU); ctx.fill();
+}
+
+function wrongMap(ctx, sx, sy, sc) {
+  const w = 1.4 * sc, h = 1 * sc;
+  ctx.fillStyle = "#f2ead0"; ctx.fillRect(sx - w / 2, sy - h / 2, w, h);
+  ctx.strokeStyle = "#c23"; ctx.lineWidth = Math.max(1, 0.04 * sc);
+  ctx.beginPath(); ctx.moveTo(sx - w * 0.4, sy - h * 0.3); ctx.bezierCurveTo(sx + w * 0.4, sy - h * 0.4, sx - w * 0.3, sy + h * 0.4, sx + w * 0.4, sy + h * 0.3); ctx.stroke();
+  ctx.fillStyle = "#000"; ctx.font = `bold ${Math.max(7, 0.12 * sc)}px system-ui`; ctx.textAlign = "center"; ctx.fillText("YOU ARE HERE?", sx, sy);
+}
+
+// sky is the light overhead: the era's palette, or this universe's colours,
+// with its moons.
+function sky(B) {
+  const v = (k) => B.v(k), L = B.L, P = B.P;
+  let top = P.skyTop, bottom = P.skyBottom;
+  if (v("unnamed-colours")) { top = "#ff3df2"; bottom = "#00ffb3"; }
+  if (v("war-ruins")) { top = "#5b5550"; bottom = "#c9a27a"; }
+  const bodies = [];
+  if (L.era === "far-future") bodies.push({ dir: norm([0.6, 0.35, 1]), size: 0.09, colour: "rgba(255,200,240,0.6)" });
+  else bodies.push({ dir: SUN, size: 0.035, colour: "rgba(255,250,225,0.95)", glow: "rgba(255,240,200,0.8)" });
+  if (v("two-moons")) {
+    bodies.push({ dir: norm([-0.4, 0.5, 1]), size: 0.05, colour: "#f2efe2" });
+    bodies.push({ dir: norm([-0.15, 0.62, 1]), size: 0.025, colour: "#e8d9c4" });
+  }
+  return { top, bottom, bodies };
+}
+
+// ── Portals: the gates and rifts ─────────────────────────────────────────────
+
+// doorsFor lists the ways on from here by ordinary travel (as the scene's
+// doors), from the graph.
+export function doorsFor(sess, graph) {
+  const nodes = new Map(((graph && graph.Nodes) || []).map((n) => [n.ID, n]));
+  return ((graph && graph.Edges) || [])
+    .filter((e) => e.From === sess.Location && isPhysical(e.Mode) && nodes.get(e.To)?.Reachable)
+    .map((e) => ({ to: e.To, name: placeName(nodes.get(e.To).Name) || e.To, mode: e.Mode, cost: Math.round(e.Cost) }));
+}
+
+// riftsFor lists every reality move from here, cheapest first, then a step
+// back down each axis you have left.
+export function riftsFor(sess) {
+  const peeks = sess.Peeks || {};
+  const out = TRANSITIONS_BY_COST.map((t) => ({
+    command: t.command, mode: t.mode, label: t.label, icon: t.icon, cost: t.costValue,
+    peek: peeks[t.mode] || t.what, ask: t.mode === "observer" || t.mode === "time",
+  }));
+  for (const t of TRANSITIONS_BY_COST) {
+    if (!t.backCommand || !axisActive(t, sess[t.axis])) continue;
+    out.push({ command: t.backCommand, mode: t.mode, label: t.backCommand, icon: "↩", back: true, peek: `Step back one ${t.label} level, toward home.` });
+  }
+  return out;
+}
+
+// placeName drops the reality shells from a place's name ("Station (Q2)").
+const SHELL = /^(?:[QHUM]\d+|consensus \d+|sim:\d+|observer .+|\d{4}-\d\d-\d\dT[\d:]+Z)$/;
+export function placeName(name) {
+  let s = String(name || "");
+  for (let m; (m = / \(([^()]*)\)$/.exec(s)) && SHELL.test(m[1]);) s = s.slice(0, m.index);
+  return s;
+}
+
+// layout places the portals: rifts in an arc across the plaza before the
+// place, the steps back in a smaller arc behind them, the gates round the
+// south. In the well everything stands in a ring at the bottom of the shaft.
+export function layout(nRifts, nBack, nDoors, small) {
+  const ring = (n, cx, cz, r, a0, a1) => Array.from({ length: n }, (_, i) => {
+    const a = n === 1 ? (a0 + a1) / 2 : a0 + ((a1 - a0) * i) / (n - 1);
+    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+    return { x, z, yaw: Math.atan2(cx - x, cz - z) };
+  });
+  const deg = Math.PI / 180;
+  if (small) {
+    const all = ring(nRifts + nBack + nDoors + 1, 0, 0, 2.2, 100 * deg, 100 * deg + TAU * (1 - 1 / (nRifts + nBack + nDoors + 1)));
+    return { rifts: all.slice(0, nRifts), back: all.slice(nRifts, nRifts + nBack), doors: all.slice(nRifts + nBack, nRifts + nBack + nDoors) };
+  }
+  return {
+    rifts: ring(nRifts, 0, -4, 12, 20 * deg, 160 * deg),
+    back: ring(nBack, 0, -4, 5, 235 * deg, 305 * deg),
+    doors: ring(nDoors, 0, -4, 17, 205 * deg, 335 * deg),
+  };
+}
+
+// portal builds one gate or rift facing the plaza and records it for the
+// view: where it stands, what it does and how it is labelled.
+function portal(B, p, at, i) {
+  const { x, z, yaw } = at;
+  const cx = Math.cos(yaw), sx = Math.sin(yaw); // along the portal: (cx, -sx); facing: (sx, cx)
+  const along = (u, y, d = 0) => [x + cx * u + sx * d, y, z - sx * u + cx * d];
+  const rgb = p.kind === "door" ? [110, 168, 255] : modeStyle(p.mode).rgb.split(",").map(Number);
+  const tag = "portal:" + i;
+  const small = B.small;
+  const w = small ? 0.7 : p.kind === "door" ? 1.6 : 1.3, h = small ? 1.9 : p.kind === "door" ? 3.0 : 2.6;
+  if (p.kind === "door") { // A gateway: two posts and a lintel.
+    const post = B.L.era === "far-future" ? [200, 220, 255] : scale(B.P.stone, 0.9);
+    const wire = B.v("missing-doors");
+    for (const u of [-w - 0.2, w]) B.face([along(u, 0), along(u + 0.2, 0), along(u + 0.2, h), along(u, h)], post, { double: true, wire });
+    B.face([along(-w - 0.2, h), along(w + 0.2, h), along(w + 0.2, h + 0.35), along(-w - 0.2, h + 0.35)], post, { double: true, wire });
+  } else { // A rift: a ring of light hanging over the ground.
+    const n = 18;
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * TAU, a1 = ((k + 1) / n) * TAU;
+      const pt = (a, r) => along(Math.cos(a) * w * r, h / 2 + 0.3 + Math.sin(a) * (h / 2) * r);
+      B.face([pt(a0, 1), pt(a1, 1), pt(a1, 1.12), pt(a0, 1.12)], scale(rgb, p.back ? 0.8 : 1.1), { double: true });
+    }
+  }
+  // The surface you step through.
+  const surface = [];
+  if (p.kind === "door") surface.push(along(-w, 0), along(w, 0), along(w, h), along(-w, h));
+  else for (let k = 0; k < 20; k++) { const a = (k / 20) * TAU; surface.push(along(Math.cos(a) * w, h / 2 + 0.3 + Math.sin(a) * (h / 2))); }
+  B.polys.push({ pts: surface, rgb, alpha: 0.38, tag, surface: true });
+  // Neighbouring rifts' labels sit at alternate heights, so a row of them
+  // seen end on stays readable.
+  const lift = p.kind === "door" ? 0.95 : 1.0 + (i % 2) * (small ? 0.35 : 0.75);
+  B.label(x, h + lift, z, p.title, { size: small ? 0.2 : 0.42, sub: p.sub, bg: `rgba(${rgb.join(",")},0.82)`, fg: "#0b0f17", range: small ? 12 : 40 });
+  return { ...p, x, z, yaw, w, h, rgb, tag };
+}
+
+// ── The world ────────────────────────────────────────────────────────────────
+
+// buildWorld builds the world for a session (see the top of this file).
+// doors and rifts default to the session's own (doorsFor, riftsFor).
+export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts = riftsFor(sess) } = {}) {
+  const look = lookFor(sess);
+  const pal = PALETTES[look.era] || PALETTES.present;
+  const P = {
+    skyTop: pal.sky[0], skyBottom: pal.sky[1], hills: hexRgb(pal.hills), ground: hexRgb(pal.ground), stone: hexRgb(pal.stone),
+    brick: hexRgb(pal.brick), road: hexRgb(pal.road), glass: hexRgb(pal.glass), wood: hexRgb(pal.wood), lit: hexRgb(pal.lit),
+  };
+  const B = new Builder(look, P, rng(look.seed));
+
+  // The place itself, as its era and its history left it.
+  let groundAt;
+  if (look.place !== "well" && (look.vis.has("never-built") || look.era === "prehistory")) groundAt = wilderness(B);
+  else if (look.place !== "well" && look.era === "far-future") groundAt = farFuture(B);
+  else groundAt = PLACES[look.place](B);
+  const small = !!B.small;
+
+  // People and lamps in the plaza.
+  if (!small && !look.vis.has("never-built")) {
+    for (const [x, z] of [[-9, 8], [9, 8], [-19, 2], [19, 2]]) B.lamp(x, z);
+    const R = B.R;
+    B.person(-4 + R() * 2, 6 + R() * 2, [122, 59, 59]);
+    B.person(5 + R() * 3, 3 + R() * 3, [59, 90, 122], 1.05);
+    if (R() < 0.6) B.person(-12, 0, [90, 90, 59], 0.95);
+    eraProps(B);
+  }
+  reality(B);
+
+  // The ground: metre-wide colours where the place says so, grass elsewhere.
+  if (!B.flood) groundTiles(B, groundAt, small);
+  else floodPlane(B);
+  if (!small) hills(B);
+
+  // The portals.
+  const at = layout(rifts.filter((r) => !r.back).length, rifts.filter((r) => r.back).length, doors.length, small);
+  const portals = [];
+  let ri = 0, bi = 0;
+  for (const r of rifts) {
+    const place = r.back ? at.back[bi++] : at.rifts[ri++];
+    portals.push(portal(B, {
+      kind: "rift", command: r.command, mode: r.mode, back: !!r.back, ask: !!r.ask, peek: r.peek,
+      title: `${r.icon} ${r.label}`, sub: r.cost ? String(r.cost) : r.back ? "back" : "",
+    }, place, portals.length));
+  }
+  doors.forEach((d, k) => {
+    portals.push(portal(B, {
+      kind: "door", command: "travel " + d.to, to: d.to, mode: d.mode,
+      peek: `${d.mode} to ${d.name}`, title: `→ ${d.name}`, sub: `${d.mode} · ${d.cost}`,
+    }, at.doors[k], portals.length));
+  });
+
+  return {
+    look,
+    polys: B.polys,
+    ground: B.ground,
+    sprites: B.sprites,
+    colliders: B.colliders,
+    portals,
+    anim: { ...B.anim, fountain: B.fountain, dog: !!B.dog, flood: !!B.flood },
+    sky: sky(B),
+    fog: { rgb: hexRgb(look.vis.has("war-ruins") ? "#8a7a6a" : P.skyBottom), near: small ? 6 : 28, far: small ? 30 : 95 },
+    bounds: small ? { r: 2.9 } : { half: 28 },
+    eye: look.observer === "child" ? 1.05 : 1.65,
+  };
+}
+
+// groundTiles lays the ground in tiles, so fog shades it by distance.
+function groundTiles(B, groundAt, small) {
+  const P = B.P, R = rng(B.L.seed ^ 0x9e3779b9);
+  const span = small ? 4 : 36, step = small ? 1 : 3;
+  for (let x = -span; x < span; x += step) {
+    for (let z = -span; z < span; z += step) {
+      let c = groundAt(x + step / 2, z + step / 2);
+      if (!c) c = scale(P.ground, 0.975 + R() * 0.05);
+      B.ground.push({ pts: [[x, 0, z], [x + step, 0, z], [x + step, 0, z + step], [x, 0, z + step]], rgb: lit(c, [0, 1, 0]) });
+    }
+  }
+  if (small) return;
+  // Beyond the tiles, wide fields out to the horizon.
+  const far = 160, g = lit(scale(P.ground, 0.95), [0, 1, 0]);
+  for (const [x0, z0, x1, z1] of [[-far, -far, far, -span], [-far, span, far, far], [-far, -span, -span, span], [span, -span, far, span]]) {
+    B.ground.push({ pts: [[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], rgb: g });
+  }
+}
+
+// floodPlane puts everything under knee-deep water.
+function floodPlane(B) {
+  const far = 160;
+  B.ground.push({ pts: [[-far, 0, -far], [far, 0, -far], [far, 0, far], [-far, 0, far]], rgb: [40, 82, 112] });
+  for (let x = -36; x < 36; x += 6) for (let z = -36; z < 36; z += 6) {
+    B.ground.push({ pts: [[x, 0.05, z], [x + 6, 0.05, z], [x + 6, 0.05, z + 6], [x, 0.05, z + 6]], rgb: (x + z) % 12 ? [60, 110, 150] : [70, 122, 160], alpha: 0.85 });
+  }
+}
+
+// hills are the same hills, in every era, all round the horizon.
+function hills(B) {
+  const n = 28, r = 150;
+  const c = lit(B.P.hills, [0, 0.7, -0.7]);
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU;
+    const h0 = 14 + Math.sin(i * 1.7) * 6 + Math.sin(i * 0.6) * 5, h1 = 14 + Math.sin((i + 1) * 1.7) * 6 + Math.sin((i + 1) * 0.6) * 5;
+    B.polys.push({ pts: [[Math.cos(a0) * r, 0, Math.sin(a0) * r], [Math.cos(a1) * r, 0, Math.sin(a1) * r], [Math.cos(a1) * r, h1, Math.sin(a1) * r], [Math.cos(a0) * r, h0, Math.sin(a0) * r]], rgb: c, depthBias: 400, horizon: true });
+  }
+}
+
+// spawnFor is where you stand on arriving: by the gate that leads back where
+// you came from (so you seem to have walked through it), else south of the
+// plaza looking north at the place.
+export function spawnFor(world, from) {
+  const back = from && world.portals.find((p) => p.kind === "door" && p.to === from);
+  if (back) {
+    const ix = Math.sin(back.yaw), iz = Math.cos(back.yaw);
+    return { x: back.x + ix * 3, z: back.z + iz * 3, yaw: back.yaw };
+  }
+  if (world.bounds.r) return { x: 0, z: -0.4, yaw: 0 };
+  return { x: 0, z: -14, yaw: 0 };
+}

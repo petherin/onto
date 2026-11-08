@@ -3,7 +3,9 @@
 The browser front end (`static/`) is a shared core plus views. The core
 (`api.js`, `views.js`, `ui.js`, `audio.js`, `logic.js`) never imports a view;
 views register with `views.js` and listen to its events. `map/` is the
-reference view.
+reference view. The core also has `look.js` (what a reality looks like, from
+the state) and `seeing.js` (how other observers see), shared by the views
+that picture a place (`scene/` and `world/`).
 
 ## Adding a view `foo`
 

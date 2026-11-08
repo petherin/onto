@@ -1,0 +1,663 @@
+// Onto Reality Map — the walkable world: the place you are in, in 3D, as its
+// reality has changed it. You walk about and look around; the ways on stand
+// round the plaza as gates and the reality moves hang in it as rifts, and
+// walking into one makes its move. A gate takes you to the next place, where
+// you arrive by the gate back; a rift changes the reality around you where
+// you stand.
+//
+// build.js turns the state into the world, engine.js draws it; this module is
+// the view: the player, the controls, the moving parts of each reality (look.js
+// visuals that need a clock, or the player), the observer's way of seeing
+// (seeing.js), and the transitions. Its markup is the #world-view block in
+// index.html and its styles are world.css.
+//
+// Controls: W A S D or the arrow keys to walk (shift to hurry), drag to look,
+// click a rift or gate to walk into it, or click the ground to walk there. On
+// a phone, drag to look and use the pad, or tap.
+
+import { effectSpec, modeStyle, sessionMoved } from "../logic.js";
+import { runMove, state } from "../api.js";
+import { findView, isActive, on, registerView } from "../views.js";
+import { SEEING, seePixels } from "../seeing.js";
+import { buildWorld, spawnFor } from "./build.js";
+import { camera, pointInPolygon, project, render, toCamera } from "./engine.js";
+
+const root = document.getElementById("world-view");
+const canvas = document.getElementById("world-canvas");
+const ctx = canvas ? canvas.getContext("2d") : null;
+const titleEl = document.getElementById("world-title");
+const peekEl = document.getElementById("world-peek");
+const askEl = document.getElementById("world-ask");
+const padEl = document.getElementById("world-pad");
+
+const TAU = Math.PI * 2;
+const FOV = 1.15;
+const RADIUS = 0.35;
+const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let world = null;
+const player = { x: 0, z: -14, yaw: 0, pitch: 0.05, bob: 0 };
+let placed = false;
+let armed = false;      // portals only trigger once you have stepped clear of them
+let pending = false;    // a move is on its way to the server
+let through = null;     // the portal being walked through, to come out beyond it
+let target = null;      // where a click asked to walk to: { x, z, portal? }
+let effect = null;      // the transition playing: { kind, rgb, start, duration }
+let notice = null;      // a short message over the view: { text, until }
+let hits = [];          // tagged screen polygons from the last frame, for picking
+let raf = 0, last = 0, active = false;
+const keys = new Set();
+const pad = new Set();
+const live = {};        // the moving parts of the current world
+
+// ── Building a world from each state ─────────────────────────────────────────
+
+on("state", ({ state: s, prev, mode }) => {
+  if (!s || !s.session) return;
+  const sess = s.session;
+  const travelledFrom = prev && !mode && prev.Location !== sess.Location ? prev.Location : null;
+  const wasSmall = world && !!world.bounds.r;
+  world = buildWorld(sess, s.graph);
+  addLife(world);
+  if (!placed || travelledFrom || wasSmall !== !!world.bounds.r) {
+    const at = spawnFor(world, travelledFrom);
+    player.x = at.x; player.z = at.z; player.yaw = at.yaw; player.pitch = 0.05;
+    placed = true;
+  } else if (through && mode) {
+    // Through the rift: you come out the far side of it, in the new reality.
+    const far = world.bounds.r ? 0.9 : 2.2;
+    moveTo(through.x + Math.sin(player.yaw) * far, through.z + Math.cos(player.yaw) * far);
+  }
+  through = null;
+  armed = false;
+  pending = false;
+  target = null;
+  if (titleEl) titleEl.textContent = (sess.ShortOntoAddress || "").replace(/^onto:\/\//, "");
+  if (mode) startEffect(effectSpec(mode).kind, modeStyle(mode).rgb, effectSpec(mode).duration);
+  else if (travelledFrom) startEffect("travel", "110,168,255", 700);
+  resize();
+});
+
+on("reset", () => { placed = false; });
+
+// addLife adds the parts of a reality that move: drifting leaves, music,
+// sparks, water climbing walls, the repeating passer-by, a fountain's spray,
+// the dog that knows your name.
+function addLife(w) {
+  const v = (k) => w.look.vis.has(k);
+  for (const k of Object.keys(live)) delete live[k];
+  const add = (pos, draw, range = 50) => { const s = { pos, draw, range }; w.sprites.push(s); return s; };
+  if (v("low-gravity")) { // Dropped things drift down like leaves.
+    live.leaves = Array.from({ length: 24 }, (_, i) => add([0, 0, 0], leaf(i % 2 ? "#d9a441" : "#c44")));
+  }
+  if (v("music")) { // A song from somewhere close.
+    live.notes = Array.from({ length: 6 }, (_, i) => add([0, 0, 0], note(i % 2 ? "♪" : "♫")));
+  }
+  if (v("electric-air")) live.spark = add([0, 0, 0], spark);
+  if (v("water-uphill")) { // Silver threads climbing the walls.
+    live.threads = w.anim.walls.slice(0, 4).flatMap((wall) => [0.25, 0.6, 0.85].map((f) => ({ x: wall.x0 + (wall.x1 - wall.x0) * f, z: wall.z0 - 0.1, h: wall.h, s: add([0, 0, 0], thread) })));
+  }
+  if (v("repeat-walker")) { // The same passer-by, again and again.
+    live.walkers = [0, 1, 2].map(() => add([0, 0, 0], walker("#6b3b7a")));
+  }
+  if (w.anim.fountain) live.spray = add(w.anim.fountain, spray);
+  if (w.anim.dog) live.dog = add([2.5, 0.35, -9], dog);
+  if (v("slow-sound")) live.rings = [];
+  if (v("sky-grid") || v("unnamed-colours")) live.sky = true;
+}
+
+// ── Sprites that move ────────────────────────────────────────────────────────
+
+function leaf(colour) {
+  return (c, x, y, sc) => { c.fillStyle = colour; c.fillRect(x - 0.1 * sc, y - 0.05 * sc, 0.2 * sc, 0.1 * sc); };
+}
+function note(ch) {
+  return (c, x, y, sc) => { c.fillStyle = "#fff"; c.font = `${Math.max(10, 0.5 * sc)}px serif`; c.textAlign = "center"; c.fillText(ch, x, y); };
+}
+function spark(c, x, y, sc) {
+  c.strokeStyle = "rgba(200,170,255,0.95)"; c.lineWidth = Math.max(1, 0.03 * sc); c.beginPath(); c.moveTo(x, y);
+  for (let k = 1; k < 6; k++) c.lineTo(x + Math.sin(performance.now() / 40 + k * 3) * 0.3 * sc, y - k * 0.2 * sc);
+  c.stroke();
+}
+function thread(c, x, y, sc) {
+  c.strokeStyle = "rgba(220,240,255,0.85)"; c.lineWidth = Math.max(1, 0.03 * sc);
+  c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + 1.2 * sc); c.stroke();
+}
+function walker(colour) {
+  return (c, x, y, sc) => {
+    const swing = Math.sin(performance.now() / 140) * 0.08 * sc;
+    c.fillStyle = colour; c.fillRect(x - 0.2 * sc, y - 1.5 * sc, 0.4 * sc, 0.7 * sc);
+    c.fillStyle = "#222"; c.fillRect(x - 0.15 * sc + swing, y - 0.8 * sc, 0.1 * sc, 0.8 * sc); c.fillRect(x + 0.05 * sc - swing, y - 0.8 * sc, 0.1 * sc, 0.8 * sc);
+    c.fillStyle = "#e0b994"; c.beginPath(); c.arc(x, y - 1.65 * sc, 0.14 * sc, 0, TAU); c.fill();
+  };
+}
+function spray(c, x, y, sc) {
+  c.strokeStyle = "rgba(200,230,255,0.75)"; c.lineWidth = Math.max(1, 0.03 * sc);
+  for (let k = -3; k <= 3; k++) {
+    const h = (0.9 + Math.sin(performance.now() / 200 + k) * 0.15) * sc;
+    c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + k * 0.25 * sc, y - h, x + k * 0.45 * sc, y + 1.1 * sc); c.stroke();
+  }
+}
+// dog is the dog you don't know, always facing you, greeting you by name.
+function dog(c, x, y, sc) {
+  c.fillStyle = "#a0703f";
+  c.fillRect(x - 0.35 * sc, y - 0.1 * sc, 0.7 * sc, 0.3 * sc);
+  c.beginPath(); c.arc(x, y - 0.25 * sc, 0.2 * sc, 0, TAU); c.fill();
+  c.fillStyle = "#000"; c.beginPath(); c.arc(x - 0.07 * sc, y - 0.28 * sc, 0.03 * sc, 0, TAU); c.arc(x + 0.07 * sc, y - 0.28 * sc, 0.03 * sc, 0, TAU); c.fill();
+  if (Math.sin(performance.now() / 700) > 0) {
+    c.fillStyle = "#fff"; c.font = `${Math.max(10, 0.22 * sc)}px system-ui`; c.textAlign = "center";
+    c.fillText("Hello again!", x, y - 0.6 * sc);
+  }
+}
+
+// moveLife puts the moving parts where they are at time t.
+function moveLife(t) {
+  if (!world) return;
+  const a = world.anim;
+  if (live.leaves) live.leaves.forEach((s, i) => {
+    const p = (t / 9000 + i / live.leaves.length) % 1;
+    s.pos = [((i * 37) % 40) - 20 + Math.sin(p * 12 + i) * 2, 8 * (1 - p), ((i * 53) % 30) - 12];
+  });
+  if (live.notes) live.notes.forEach((s, i) => {
+    const p = (t / 3000 + i / live.notes.length) % 1;
+    s.pos = [-8 + Math.sin(p * 9 + i) * 0.8, 1.5 + p * 4, 11];
+  });
+  if (live.spark && a.lamps.length) live.spark.pos = Math.sin(t / 130) > 0.6 ? a.lamps[Math.floor(t / 400) % a.lamps.length] : [0, -99, 0];
+  if (live.threads) live.threads.forEach((th, i) => { const p = (t / 2500 + i * 0.13) % 1; th.s.pos = [th.x, p * th.h, th.z]; });
+  if (live.walkers) live.walkers.forEach((s, i) => { s.pos = [((t * 0.0016 + i * 15) % 50) - 25, 0, 9.5]; });
+  // Windows you count give a different answer each time.
+  if (world.look.vis.has("window-count")) {
+    const tick = Math.floor(t / 700);
+    a.windows.forEach((w, i) => { w.hidden = ((i * 2654435761 + tick * 40503) >>> 0) % 5 === 0; });
+  }
+  // Some things are only there while someone else is looking: look straight
+  // at it and it is gone.
+  for (const u of a.unobserved) {
+    const dx = u.x - player.x, dz = u.z - player.z;
+    const off = Math.abs(angleDiff(Math.atan2(dx, dz), player.yaw));
+    for (const p of u.polys) p.hidden = off < 0.35;
+  }
+  // Footsteps heard a second late: rings where you walked.
+  if (live.rings) live.rings = live.rings.filter((r) => t - r.t < 2600);
+}
+
+function angleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= TAU;
+  while (d < -Math.PI) d += TAU;
+  return d;
+}
+
+// ── The player ───────────────────────────────────────────────────────────────
+
+function step(dt, t) {
+  if (!world) return;
+  const fast = keys.has("ShiftLeft") || keys.has("ShiftRight");
+  const speed = (fast ? 8 : 4.2) * (world.bounds.r ? 0.5 : 1);
+  let fwd = 0, side = 0, turn = 0;
+  if (keys.has("KeyW") || keys.has("ArrowUp") || pad.has("fwd")) fwd += 1;
+  if (keys.has("KeyS") || keys.has("ArrowDown") || pad.has("back")) fwd -= 1;
+  if (keys.has("KeyA")) side -= 1;
+  if (keys.has("KeyD")) side += 1;
+  if (keys.has("ArrowLeft") || pad.has("left")) turn -= 1;
+  if (keys.has("ArrowRight") || pad.has("right")) turn += 1;
+  player.yaw += turn * 1.9 * dt;
+
+  if (fwd || side) target = null;
+  if (target) { // Walk toward what was clicked, turning to face it.
+    const dx = target.x - player.x, dz = target.z - player.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.25) target = null;
+    else {
+      const want = Math.atan2(dx, dz);
+      player.yaw += angleDiff(want, player.yaw) * Math.min(1, dt * 6);
+      fwd = Math.min(1, dist / 1.5 + 0.3);
+    }
+  }
+  if (fwd || side) {
+    const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+    const len = Math.hypot(fwd, side) || 1;
+    const mx = ((sy * fwd + cy * side) / len) * speed * dt * Math.min(1, Math.hypot(fwd, side));
+    const mz = ((cy * fwd - sy * side) / len) * speed * dt * Math.min(1, Math.hypot(fwd, side));
+    moveTo(player.x + mx, player.z + mz);
+    player.bob += dt * speed * 2.2;
+    if (live.rings && (!live.lastStep || t - live.lastStep > 420)) { live.lastStep = t; live.rings.push({ x: player.x, z: player.z, t: t + 900 }); }
+  }
+  checkPortals();
+}
+
+// moveTo moves the player, sliding along walls rather than through them, and
+// keeping inside the place (or, where walking straight brings you back where
+// you started, round to the other side).
+function moveTo(x, z) {
+  const blocked = (px, pz) => world.colliders.some((c) => px > c.x0 - RADIUS && px < c.x1 + RADIUS && pz > c.z0 - RADIUS && pz < c.z1 + RADIUS);
+  if (!blocked(x, player.z)) player.x = x;
+  if (!blocked(player.x, z)) player.z = z;
+  const b = world.bounds;
+  if (b.r) {
+    const d = Math.hypot(player.x, player.z);
+    if (d > b.r) { player.x *= b.r / d; player.z *= b.r / d; }
+  } else if (world.look.vis.has("loop")) {
+    if (player.x > b.half) player.x -= 2 * b.half;
+    if (player.x < -b.half) player.x += 2 * b.half;
+    player.z = Math.max(-b.half, Math.min(b.half, player.z));
+  } else {
+    player.x = Math.max(-b.half, Math.min(b.half, player.x));
+    player.z = Math.max(-b.half, Math.min(b.half, player.z));
+  }
+}
+
+// checkPortals makes a portal's move once you walk into it. After any move
+// they wait until you have stepped clear of them all.
+function checkPortals() {
+  let nearest = Infinity, hit = null;
+  for (const p of world.portals) {
+    const d = Math.hypot(p.x - player.x, p.z - player.z);
+    if (d < nearest) { nearest = d; hit = p; }
+  }
+  const reach = world.bounds.r ? 0.45 : 0.85;
+  if (!armed) { if (nearest > reach + 0.9) armed = true; return; }
+  if (nearest < reach && !pending) enter(hit);
+}
+
+async function enter(portal) {
+  armed = false;
+  target = null;
+  if (portal.ask) { ask(portal); return; }
+  await go(portal.command, portal);
+}
+
+async function go(command, portal) {
+  pending = true;
+  through = portal || null;
+  const before = state && state.session;
+  await runMove(command);
+  if (!sessionMoved(before, state && state.session)) {
+    // Refused (energy, or no way through): step back out of it.
+    pending = false;
+    if (portal) {
+      player.x -= Math.sin(player.yaw) * 1.6;
+      player.z -= Math.cos(player.yaw) * 1.6;
+    }
+    const msg = (state && state.response) || "That way is closed.";
+    say(msg.split("\n").find((l) => l.trim()) || msg);
+  }
+}
+
+// ask swaps the hint for a small form when a rift needs a value: who to
+// see as, or when to go.
+function ask(portal) {
+  if (!askEl) return;
+  const observer = portal.mode === "observer";
+  askEl.innerHTML = observer
+    ? '<input name="v" list="observer-list" placeholder="see as, e.g. Bat" autocomplete="off" required><button type="submit">observe 👁</button><button type="button" data-cancel>✕</button>'
+    : '<input name="v" type="datetime-local" step="1" required><button type="submit">go ⏱</button><button type="button" data-cancel>✕</button>';
+  askEl.hidden = false;
+  const input = askEl.querySelector("input");
+  input.focus();
+  askEl.onsubmit = (e) => {
+    e.preventDefault();
+    const v = input.value.trim();
+    if (!v) return;
+    askEl.hidden = true;
+    if (observer) { go("observe " + v, portal); return; }
+    const d = new Date(v);
+    if (!isNaN(d.getTime())) go("time " + d.toISOString().replace(/\.\d{3}Z$/, "Z"), portal);
+  };
+  askEl.querySelector("[data-cancel]").onclick = () => { askEl.hidden = true; canvas.focus(); };
+}
+
+function say(text) { notice = { text, until: performance.now() + 3200 }; }
+
+// ── Drawing a frame ──────────────────────────────────────────────────────────
+
+const scratches = new Map();
+function scratch(w, h) {
+  const key = w + "x" + h;
+  if (!scratches.has(key)) { const c = document.createElement("canvas"); c.width = w; c.height = h; scratches.set(key, c); }
+  return scratches.get(key);
+}
+
+function frame(t) {
+  raf = 0;
+  if (!active || !world || !ctx) return;
+  const dt = Math.min(0.1, last ? (t - last) / 1000 : 0);
+  last = t;
+  step(dt, t);
+  moveLife(t);
+  draw(t);
+  raf = requestAnimationFrame(frame);
+}
+
+function draw(t) {
+  const W = canvas.width, H = canvas.height;
+  const v = (k) => world.look.vis.has(k);
+  const S = world.look.strength;
+  const eye = world.eye + Math.sin(player.bob) * 0.04 + (v("low-gravity") ? 0.25 : 0);
+  const cam = camera([player.x, eye, player.z], player.yaw, player.pitch, FOV, W, H);
+  const opts = {};
+  if (v("loop")) opts.offsets = [[0, 0], [2 * world.bounds.half, 0], [-2 * world.bounds.half, 0]];
+  if (S.simulation >= 2) opts.wireFar = 34 - S.simulation * 3;
+  if (v("texture-pop") && (t / 1600) % 1 < 0.45) opts.flatFar = 16;
+  opts.sky = (c, cm, horizon) => skyLife(c, cm, horizon, t);
+  ctx.save();
+  if (S.consensus && Math.sin(t / 900) > 0.985 - S.consensus * 0.004) ctx.translate((Math.sin(t) * 6) | 0, 0);
+  hits = render(ctx, world, cam, opts);
+  ctx.restore();
+  footRings(cam, t);
+  post(cam, t);
+  drawEffect(t);
+  showPeek();
+  if (notice && t < notice.until) drawNotice(notice.text);
+}
+
+// skyLife draws what moves in the sky: a grid for an instant, impossible
+// colours shifting.
+function skyLife(c, cam, horizon, t) {
+  const v = (k) => world.look.vis.has(k);
+  if (v("unnamed-colours")) { c.save(); c.globalCompositeOperation = "hue"; c.globalAlpha = 0.35; c.fillStyle = `hsl(${(t / 30) % 360},100%,50%)`; c.fillRect(0, 0, cam.w, Math.max(0, horizon)); c.restore(); }
+  if (v("sky-grid") && (t / 2600) % 1 < 0.18) {
+    c.strokeStyle = "rgba(0,255,200,0.55)"; c.lineWidth = 1;
+    for (let x = (-player.yaw * 300) % 40; x < cam.w; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, horizon); c.stroke(); }
+    for (let y = horizon - 20; y > 0; y -= 30) { c.beginPath(); c.moveTo(0, y); c.lineTo(cam.w, y); c.stroke(); }
+  }
+}
+
+function footRings(cam, t) {
+  if (!live.rings) return;
+  for (const r of live.rings) {
+    const age = t - r.t;
+    if (age < 0) continue;
+    const p = age / 1700;
+    const pts = [];
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * TAU;
+      const q = toCamera(cam, r.x + Math.cos(a) * (0.3 + p * 3), 0.02, r.z + Math.sin(a) * (0.3 + p * 3));
+      if (q[2] < 0.2) { pts.length = 0; break; }
+      pts.push(project(cam, q));
+    }
+    if (!pts.length) continue;
+    ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - p)})`; ctx.lineWidth = 1.5;
+    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
+  }
+}
+
+// post layers the reality's ways of being seen over the drawn frame.
+function post(cam, t) {
+  const W = canvas.width, H = canvas.height;
+  const v = (k) => world.look.vis.has(k);
+  const S = world.look.strength;
+  if (S.quantum) { // A neighbouring branch shows through.
+    ctx.globalAlpha = 0.08 + 0.05 * S.quantum;
+    ctx.drawImage(canvas, Math.sin(t / 700) * (4 + S.quantum * 2), Math.cos(t / 900) * 2);
+    ctx.globalAlpha = 1;
+  }
+  if (v("heat-shimmer")) for (let y = Math.floor(H * 0.45); y < H; y += 4) ctx.drawImage(canvas, 0, y, W, 4, Math.sin(y / 9 + t / 160) * 2.5, y, W, 4);
+  if (v("extra-direction")) {
+    ctx.save(); ctx.globalCompositeOperation = "screen"; ctx.globalAlpha = 0.22;
+    ctx.translate(W / 2, H / 2); ctx.rotate(Math.sin(t / 2000) * 0.08); ctx.scale(1.04, 1.04); ctx.translate(-W / 2, -H / 2);
+    ctx.filter = "hue-rotate(160deg)"; ctx.drawImage(canvas, 0, 0); ctx.restore();
+  }
+  if (v("reflection-lag")) { ctx.save(); ctx.globalAlpha = 0.3; ctx.globalCompositeOperation = "screen"; ctx.drawImage(canvas, 5 + Math.sin(t / 300) * 2, 0); ctx.restore(); }
+
+  // The observer's way of seeing.
+  const o = world.look.observer;
+  if (o && SEEING[o]) seePixels(ctx, SEEING[o]);
+  if (o === "child") { ctx.save(); ctx.globalCompositeOperation = "saturation"; ctx.globalAlpha = 0.3; ctx.fillStyle = "hsl(0,100%,50%)"; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+  if (o === "far-sight") { // Detail sharpens to impossible distances: what you look at, close up.
+    const r = Math.min(W, H) * 0.17, zoom = 4, cx = W - r - 14, cy = r + 14;
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.clip(); ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(canvas, W / 2 - r / zoom, H / 2 - r / zoom, (2 * r) / zoom, (2 * r) / zoom, cx - r, cy - r, 2 * r, 2 * r);
+    ctx.restore(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+  }
+  if (o === "thermal") for (const f of world.anim.figures) glowAt(cam, f, "rgba(255,200,60,0.5)");
+  if (o === "echo" || o === "sonar") { // Calls ringing out and back.
+    for (let k = 0; k < 3; k++) {
+      const p = ((t / 2200) + k / 3) % 1;
+      ctx.strokeStyle = `rgba(150,200,255,${0.7 * (1 - p)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(W / 2, H + 20, 40 + p * W * 0.6, Math.PI, TAU); ctx.stroke();
+    }
+  }
+  if (o === "vibration") for (const f of world.anim.figures) glowAt(cam, f, null, t);
+  if (o === "signals") for (let k = 0; k < 18; k++) { ctx.fillStyle = "rgba(80,255,140,0.9)"; ctx.fillRect((k * 131 + t * 0.2 * (1 + (k % 3))) % W, H * 0.1 + ((k * 53) % (H * 0.6)), 4, 4); }
+
+  // Simulation: the deeper you are, the more the rendering shows.
+  if (S.simulation) {
+    ctx.fillStyle = "rgba(0,0,0,0.12)";
+    for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+    if (S.simulation >= 3) {
+      const small = scratch(Math.ceil(W / 4), Math.ceil(H / 4));
+      const sc = small.getContext("2d");
+      sc.drawImage(canvas, 0, 0, small.width, small.height);
+      ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(small, 0, 0, W, H); ctx.restore();
+    }
+  }
+  if (v("fan-hum")) { const y = (t * 0.08) % (H + 60) - 30; ctx.fillStyle = "rgba(255,255,255,0.07)"; ctx.fillRect(0, y, W, 24); }
+}
+
+function glowAt(cam, f, colour, t) {
+  const q = toCamera(cam, f.x, f.y, f.z);
+  if (q[2] < 0.5) return;
+  const [x, y] = project(cam, q);
+  const r = (0.6 * cam.f) / q[2];
+  if (colour) { ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.restore(); return; }
+  const p = (t / 900 + f.x / 7) % 1;
+  ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - p)})`; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(x, y + r * 1.6, r * (0.4 + p * 3), r * (0.1 + p * 0.6), 0, 0, TAU); ctx.stroke();
+}
+
+// ── Transitions ──────────────────────────────────────────────────────────────
+
+function startEffect(kind, rgb, duration) {
+  if (reduced) return;
+  effect = { kind, rgb, start: performance.now(), duration };
+}
+
+// drawEffect plays the crossing: each reality move has its own (the same
+// kinds as the map's: a fade, a flicker, a sweep, a glitch, a blink, …).
+function drawEffect(t) {
+  if (!effect) return;
+  const p = (t - effect.start) / effect.duration;
+  if (p >= 1) { effect = null; return; }
+  const W = canvas.width, H = canvas.height, rgb = effect.rgb;
+  const out = 1 - p;
+  ctx.save();
+  switch (effect.kind) {
+    case "fade": case "travel":
+      ctx.fillStyle = effect.kind === "travel" ? `rgba(5,8,16,${out})` : `rgba(0,0,0,${Math.min(1, out * 1.4)})`;
+      ctx.fillRect(0, 0, W, H);
+      break;
+    case "superposition":
+      for (let k = 0; k < 3; k++) { ctx.globalAlpha = out * 0.35; ctx.drawImage(canvas, Math.sin(t / 30 + k) * 18 * out, Math.cos(t / 40 + k) * 6 * out); }
+      break;
+    case "sweep": {
+      const x = p * (W + 200) - 100;
+      const g = ctx.createLinearGradient(x - 120, 0, x + 120, 0);
+      g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(0.5, `rgba(${rgb},0.7)`); g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      break;
+    }
+    case "glitch":
+      for (let k = 0; k < 12; k++) { const y = Math.random() * H, h = 4 + Math.random() * 20; ctx.drawImage(canvas, 0, y, W, h, (Math.random() - 0.5) * 60 * out, y, W, h); }
+      ctx.fillStyle = `rgba(${rgb},${0.25 * out})`; ctx.fillRect(0, 0, W, H);
+      break;
+    case "blink": { // Eyelids close and open: you wake as someone else.
+      const lid = (p < 0.5 ? p * 2 : (1 - p) * 2) * (H / 2 + 4);
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, lid); ctx.fillRect(0, H - lid, W, lid);
+      break;
+    }
+    case "shockwave":
+      ctx.strokeStyle = `rgba(${rgb},${out})`; ctx.lineWidth = 6 * out + 1;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, p * Math.hypot(W, H) * 0.6, 0, TAU); ctx.stroke();
+      break;
+    case "clock":
+      ctx.fillStyle = `rgba(120,90,40,${0.45 * out})`; ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = `rgba(${rgb},${out})`; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(W / 2, H / 2); ctx.lineTo(W / 2 + Math.sin(p * TAU * 2) * H * 0.35, H / 2 - Math.cos(p * TAU * 2) * H * 0.35); ctx.stroke();
+      break;
+    case "grid":
+      ctx.strokeStyle = `rgba(${rgb},${0.7 * out})`; ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += 28) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+      for (let y = 0; y < H; y += 28) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      break;
+    default:
+      ctx.strokeStyle = `rgba(${rgb},${out})`; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, p * W * 0.5, 0, TAU); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ── What is ahead, and messages ──────────────────────────────────────────────
+
+// showPeek names the portal ahead of you, and what it would do.
+function showPeek() {
+  if (!peekEl) return;
+  const W = canvas.width, H = canvas.height;
+  let ahead = null;
+  for (let i = hits.length - 1; i >= 0; i--) {
+    if (pointInPolygon(W / 2, H / 2, hits[i].screen)) { ahead = hits[i]; break; }
+  }
+  const p = ahead && ahead.tag.startsWith("portal:") ? world.portals[+ahead.tag.slice(7)] : null;
+  const text = p ? `${p.title} — ${p.peek}` : "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
+  if (peekEl.textContent !== text) peekEl.textContent = text;
+  peekEl.classList.toggle("ahead", !!p);
+}
+
+function drawNotice(text) {
+  const W = canvas.width;
+  ctx.save();
+  ctx.font = "600 15px ui-sans-serif, system-ui, sans-serif";
+  const w = Math.min(W - 24, ctx.measureText(text).width + 28);
+  ctx.fillStyle = "rgba(20,8,14,0.85)"; ctx.fillRect(W / 2 - w / 2, 14, w, 34);
+  ctx.fillStyle = "#ff8fb8"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(text, W / 2, 31, W - 40);
+  ctx.restore();
+}
+
+// ── Input ────────────────────────────────────────────────────────────────────
+
+const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"]);
+const typing = (e) => { const t = e.target; return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable); };
+
+window.addEventListener("keydown", (e) => {
+  if (!isActive("world") || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const help = document.getElementById("help-modal");
+  if (help && !help.classList.contains("hidden")) return;
+  if (!MOVE_KEYS.has(e.code)) return;
+  keys.add(e.code);
+  if (e.code.startsWith("Arrow")) e.preventDefault();
+});
+window.addEventListener("keyup", (e) => keys.delete(e.code));
+window.addEventListener("blur", () => { keys.clear(); pad.clear(); });
+
+// Drag to look; a click (a press that barely moved) picks what is under it.
+let drag = null;
+if (canvas) {
+  canvas.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId };
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    drag.x = e.clientX; drag.y = e.clientY;
+    player.yaw += dx * 0.006;
+    player.pitch = Math.max(-1.2, Math.min(1.25, player.pitch - dy * 0.005));
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    const was = drag;
+    drag = null;
+    if (!was || was.moved > 6) return;
+    pick(e);
+  });
+  canvas.addEventListener("pointercancel", () => { drag = null; });
+}
+
+// pick walks you to what you clicked: into a portal, or to a spot on the
+// ground.
+function pick(e) {
+  if (!world) return;
+  const r = canvas.getBoundingClientRect();
+  const x = ((e.clientX - r.left) / r.width) * canvas.width, y = ((e.clientY - r.top) / r.height) * canvas.height;
+  for (let i = hits.length - 1; i >= 0; i--) {
+    if (!pointInPolygon(x, y, hits[i].screen)) continue;
+    if (hits[i].tag.startsWith("portal:")) {
+      const p = world.portals[+hits[i].tag.slice(7)];
+      target = { x: p.x, z: p.z, portal: p };
+      armed = true;
+      return;
+    }
+    break;
+  }
+  // The ground under the pointer: cast a ray from the eye to y = 0.
+  const cam = camera([player.x, world.eye, player.z], player.yaw, player.pitch, FOV, canvas.width, canvas.height);
+  const cxr = (x - canvas.width / 2) / cam.f, cyr = -(y - canvas.height / 2) / cam.f;
+  const dyc = cyr * cam.cp + cam.sp, zf = -cyr * cam.sp + cam.cp;
+  if (dyc >= -0.01) return;
+  const k = -world.eye / dyc;
+  target = { x: player.x + (cxr * cam.cy + zf * cam.sy) * k, z: player.z + (-cxr * cam.sy + zf * cam.cy) * k };
+}
+
+if (padEl) {
+  for (const b of padEl.querySelectorAll("[data-pad]")) {
+    const dir = b.dataset.pad;
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); pad.add(dir); b.setPointerCapture(e.pointerId); });
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, () => pad.delete(dir));
+  }
+}
+
+// ── The view ─────────────────────────────────────────────────────────────────
+
+// resize keeps the drawing buffer near the view's size, smaller where an
+// observer's way of seeing has to touch every pixel.
+function resize() {
+  if (!canvas || !active) return;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  const heavy = world && world.look.observer && SEEING[world.look.observer];
+  const k = Math.min(1, (heavy ? 640 : 1100) / w);
+  const cw = Math.max(2, Math.round(w * k)), ch = Math.max(2, Math.round(h * k));
+  if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+}
+if (typeof ResizeObserver === "function" && canvas) new ResizeObserver(resize).observe(canvas);
+
+const minimap = (show) => {
+  const map = findView("map");
+  if (map && map.minimap) map.minimap(show);
+};
+
+registerView({
+  id: "world",
+  label: "walk",
+  icon: "🚶",
+  root,
+  show: () => {
+    active = true;
+    minimap(true);
+    resize();
+    last = 0;
+    if (!raf) raf = requestAnimationFrame(frame);
+  },
+  hide: () => {
+    active = false;
+    keys.clear(); pad.clear();
+    minimap(false);
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+  },
+});
+
+// For tests and debugging: where you stand and what is around you, and
+// walkInto(command), which walks you into that move's portal as clicking it
+// would.
+if (root) {
+  root.walkState = () => ({ player: { ...player }, portals: world ? world.portals.map(({ title, command, x, z, kind }) => ({ title, command, x, z, kind })) : [], visuals: world ? [...world.look.vis] : [] });
+  root.walkInto = (command) => {
+    const p = world && world.portals.find((q) => q.command === command);
+    if (!p) return false;
+    target = { x: p.x, z: p.z, portal: p };
+    armed = true;
+    return true;
+  };
+}

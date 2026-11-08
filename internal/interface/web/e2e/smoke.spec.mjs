@@ -14,9 +14,12 @@ function watchErrors(page) {
   return errors;
 }
 
-// showMap switches from the scene (the default view) to the map.
+// showMap switches from the scene (the default view) through the walkable
+// world to the map.
 async function showMap(page) {
   await expect(page.locator("#scene")).toBeVisible();
+  await page.locator("#view-mode").click();
+  await expect(page.locator("#world-view")).toBeVisible();
   await page.locator("#view-mode").click();
   await expect(page.locator("#map")).toBeVisible();
   await expect(page.locator("#scene")).toBeHidden();
@@ -109,19 +112,19 @@ test("plays a move by picking a ghost on the map", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("opens on the scene and switches to the map and back", async ({ page }) => {
+test("opens on the scene and switches through the views", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
 
-  // The scene is the default; the view button offers the map.
+  // The scene is the default; the view button offers the walkable world next.
   await expect(page.locator("#scene")).toBeVisible();
   await expect(page.locator("#view-mode")).toBeVisible();
-  await expect(page.locator("#view-mode .btn-label")).toHaveText("map");
+  await expect(page.locator("#view-mode .btn-label")).toHaveText("walk");
   await expect(page.locator("#view-fit")).toBeHidden();
 
-  // The button switches to the map, whose own buttons appear, and the choice
-  // survives a reload; V switches back.
+  // The button goes on through the world to the map, whose own buttons
+  // appear, and the choice survives a reload; V goes round to the scene.
   await showMap(page);
   await expect(page.locator("#view-fit")).toBeVisible();
   await page.reload();
@@ -208,17 +211,56 @@ test("plays moves from the scene view", async ({ page }) => {
   await door.click();
   await expect(page.locator("#scene-title")).toHaveText(dest);
 
-  // V switches to the full map and back, and the choice survives a reload.
+  // V switches to the next view, the walkable world, and the choice survives
+  // a reload; V twice more comes round through the map to the scene.
   await page.locator("body").click({ position: { x: 5, y: 200 } });
   await page.keyboard.press("KeyV");
   await expect(page.locator("#scene")).toBeHidden();
+  await expect(page.locator("#world-view")).toBeVisible();
   // The moves above left unsaved changes, so leaving asks first; say yes.
   page.on("dialog", (d) => d.accept());
   await page.reload({ waitUntil: "load" });
   await expect(page.locator("#scene-title")).not.toBeEmpty();
-  await expect(page.locator("#view-mode")).toBeVisible();
+  await expect(page.locator("#world-view")).toBeVisible();
+  await page.keyboard.press("KeyV");
+  await expect(page.locator("#map")).toBeVisible();
   await page.keyboard.press("KeyV");
   await expect(page.locator("#scene")).toBeVisible();
+
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
+
+test("walks through a rift and a gate in the 3D world", async ({ page }) => {
+  // The walks take real time: some twenty metres to the rift, more to the gate.
+  test.setTimeout(90000);
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator("#axes .badge")).toHaveCount(7);
+  await page.locator("#view-mode").click();
+  const view = page.locator("#world-view");
+  await expect(view).toBeVisible();
+  await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
+
+  // The world is drawn: sky above, ground below.
+  const canvas = page.locator("#world-canvas");
+  await expect.poll(() => canvas.evaluate((c) => {
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    const at = (x, y) => d.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 3).join(",");
+    return at(4, 4) !== at(4, c.height - 4) && d[3] > 0;
+  })).toBe(true);
+
+  // Walking into the quantum rift (as clicking it does) shifts the reality
+  // around you.
+  expect(await view.evaluate((v) => v.walkInto("shift"))).toBe(true);
+  await expect(page.locator("#axes .badge", { hasText: "quantum" })).toHaveText("quantum Q1", { timeout: 30000 });
+  await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Home");
+
+  // Walking through the gate to the station takes you there, in this reality.
+  const gate = await view.evaluate((v) => v.walkState().portals.find((p) => p.kind === "door" && p.title.includes("Station")).command);
+  expect(await view.evaluate((v, c) => v.walkInto(c), gate)).toBe(true);
+  await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Station", { timeout: 40000 });
+  expect(await view.evaluate((v) => v.walkState().portals.some((p) => p.kind === "door" && p.title.includes("Home")))).toBe(true);
 
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);

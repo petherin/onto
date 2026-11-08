@@ -295,12 +295,12 @@ func TestState_GameMode(t *testing.T) {
 	assert.False(t, game(resp))
 }
 
-// TestScenePicture_DrawsEveryVisual: the scene picture (static/scene/look.js)
+// TestScenePicture_DrawsEveryVisual: the scene picture (static/look.js)
 // knows every visual a scene note can carry and has a drawing for every place
 // on the starting map, so no change the words describe is missing from the
 // picture.
 func TestScenePicture_DrawsEveryVisual(t *testing.T) {
-	src, err := staticFS.ReadFile("static/scene/look.js")
+	src, err := staticFS.ReadFile("static/look.js")
 	require.NoError(t, err)
 	look := string(src)
 	for _, v := range universe.Visuals() {
