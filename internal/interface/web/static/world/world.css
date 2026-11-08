@@ -31,9 +31,11 @@
 }
 .world-peek.ahead { color: #fff; font-style: normal; background: rgba(10, 14, 24, 0.86); }
 .world-ask {
-  position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); display: flex; gap: 8px;
-  padding: 10px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line);
+  position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); box-sizing: border-box;
+  padding: 10px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--line); z-index: 5;
 }
+.world-ask-row { display: flex; gap: 8px; }
+.world-ask-row input { flex: 1; min-width: 0; }
 .world-ask[hidden] { display: none; }
 .world-ask input { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg2); color: var(--ink); color-scheme: var(--scheme); }
 .world-pad {
@@ -52,3 +54,6 @@
 @media (max-width: 700px) {
   .world-peek { width: calc(100% - 28px); bottom: 124px; font-size: 13px; }
 }
+
+/* The pad would sit over the observer chips; it steps aside while the form is open. */
+.world-ask:not([hidden]) ~ .world-pad { display: none; }

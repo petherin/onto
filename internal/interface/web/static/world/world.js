@@ -17,6 +17,7 @@
 
 import { effectSpec, modeStyle, sessionMoved } from "../logic.js";
 import { runMove, state } from "../api.js";
+import { observerChips, typingFirst } from "../ui.js";
 import { findView, isActive, on, registerView } from "../views.js";
 import { SEEING, seePixels } from "../seeing.js";
 import { buildWorld, guide, routeAround, spawnFor } from "./build.js";
@@ -390,16 +391,19 @@ async function go(command, portal) {
 function ask(portal) {
   if (!askEl) return;
   const observer = portal.mode === "observer";
+  const suggested = way && way.portal === portal ? way.value : null;
+  const current = state && state.session ? state.session.Observer : "Human";
   askEl.innerHTML = observer
-    ? '<input name="v" list="observer-list" placeholder="see as, e.g. Bat" autocomplete="off" required><button type="submit">observe 👁</button><button type="button" data-cancel>✕</button>'
-    : '<input name="v" type="datetime-local" step="1" required><button type="submit">go ⏱</button><button type="button" data-cancel>✕</button>';
+    ? '<div class="world-ask-row"><input name="v" placeholder="or type any observer" autocomplete="off"><button type="submit">observe 👁</button><button type="button" data-cancel>✕</button></div>' + observerChips(current, suggested)
+    : '<div class="world-ask-row"><input name="v" type="datetime-local" step="1" required><button type="submit">go ⏱</button><button type="button" data-cancel>✕</button></div>';
   askEl.hidden = false;
   const input = askEl.querySelector("input");
   // Following the beacon: offer the value the goal needs.
-  if (way && way.portal === portal && way.value) {
-    input.value = observer ? way.value : way.value.replace(/Z$/, "").slice(0, 19);
-  }
-  input.focus();
+  if (suggested && !observer) input.value = suggested.replace(/Z$/, "").slice(0, 19);
+  if (typingFirst()) input.focus();
+  askEl.querySelectorAll("[data-observer]").forEach((b) => {
+    b.onclick = () => { askEl.hidden = true; go("observe " + b.dataset.observer, portal); };
+  });
   askEl.onsubmit = (e) => {
     e.preventDefault();
     const v = input.value.trim();

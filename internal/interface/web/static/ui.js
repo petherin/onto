@@ -356,3 +356,26 @@ try { setConsoleOpen(localStorage.getItem("onto.console") === "1"); } catch { se
     document.body.style.userSelect = "";
   });
 })();
+
+// ── Choosing an observer ─────────────────────────────────────────────────────
+
+// observerNames lists the observers offered by name (the #observer-list
+// datalist in index.html), with Human, the way back, first unless you are
+// already human. Any other observer can still be typed.
+export function observerNames(current = "Human") {
+  const names = [...document.querySelectorAll("#observer-list option")].map((o) => o.value);
+  return String(current).toLowerCase() === "human" ? names : ["Human", ...names];
+}
+
+// observerChips is the observers as buttons to tap (data-observer), the one
+// suggested picked out, for the views' observe forms: on a phone a datalist's
+// suggestions rarely show, and never once the box holds a name.
+export function observerChips(current, suggested) {
+  return '<div class="observer-chips">' + observerNames(current)
+    .map((n) => `<button type="button" data-observer="${escapeHtml(n)}"${n === suggested ? ' class="suggested"' : ""}>${escapeHtml(n)}</button>`)
+    .join("") + "</div>";
+}
+
+// typingFirst reports whether a box should take the focus at once: not on a
+// touch screen, where the keyboard would cover the choices.
+export const typingFirst = () => !(typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches);

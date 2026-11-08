@@ -399,3 +399,13 @@ html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparen
 .help-key .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; display: inline-block; }
 .help-key .ghost-dot { background: transparent; border: 1.5px dashed var(--dim); width: 8px; height: 8px; }
 .help-key .legend-item { white-space: normal; }
+
+/* The observers as buttons to tap, in the views' observe forms (ui.js
+   observerChips); the one the beacon suggests picked out. */
+.observer-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-style: normal; }
+.observer-chips button {
+  padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--bg2); color: var(--ink); font: 13px ui-sans-serif, system-ui, sans-serif; cursor: pointer;
+}
+.observer-chips button:hover, .observer-chips button:focus-visible { border-color: var(--accent); }
+.observer-chips button.suggested { border-color: #ffd65c; box-shadow: 0 0 0 1px #ffd65c inset; }

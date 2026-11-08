@@ -209,6 +209,15 @@ test("plays moves from the scene view", async ({ page }) => {
   expect(painted).toBeGreaterThan(100);
   await expect(page.locator('.scene-rift.back[data-command="shift back"]')).toBeVisible();
 
+  // The observer rift offers the observers as buttons: tapping one is the
+  // move (a datalist's suggestions rarely show on a phone).
+  await page.locator('.scene-rift[data-mode="observer"]').click();
+  const chips = page.locator("#scene-peek .observer-chips button");
+  await expect(chips.first()).toBeVisible();
+  expect(await chips.count()).toBeGreaterThan(10);
+  await chips.filter({ hasText: /^Bat$/ }).click();
+  await expect(page.locator("#axes .badge", { hasText: "observer" })).toHaveText("observer Bat");
+
   // A door is ordinary travel within this reality.
   const door = page.locator(".scene-door").first();
   const dest = (await door.locator(".door-name").textContent()).trim();
