@@ -61,3 +61,31 @@ func TestEnsureLowerContextCreatesMissingReverse(t *testing.T) {
 	}
 	require.True(t, found)
 }
+
+// Stepping back down an axis out of order must not leave names claiming the
+// reality just left (the reported "Station (Q1) (H1)" in Q0 bug).
+func TestStepBackOutOfOrderKeepsNamesTruthful(t *testing.T) {
+	u := NewAggregate()
+	base := DefaultCoordinateVO()
+	stationCoord := base
+	stationCoord.Location = "Station"
+	require.NoError(t, u.AddLocation(LocationEntity{ID: "home", Name: "Home", Coordinate: base}))
+	require.NoError(t, u.AddLocation(LocationEntity{ID: "station", Name: "Station", Coordinate: stationCoord}))
+	require.NoError(t, u.AddEdge(EdgeVO{From: "home", To: "station", Mode: Walk, Distance: 1, Cost: 1}))
+	require.NoError(t, u.AddEdge(EdgeVO{From: "station", To: "home", Mode: Walk, Distance: 1, Cost: 1}))
+
+	q1 := QuantumAxis.WithLevel(base, 1)
+	require.NoError(t, QuantumAxis.Branch(u, "home", base, "Home", "home-q1", q1))
+	q1Home, _ := u.GetLocation("home-q1")
+	h1 := HubbleAxis.WithLevel(q1, 1)
+	require.NoError(t, HubbleAxis.Branch(u, "home-q1", q1, q1Home.Name, "home-q1-h1", h1))
+	// Shift back along quantum while staying in H1: a Q0/H1 reality that has
+	// never existed before is created from the Q1/H1 one.
+	lowerID, err := EnsureLowerContext(u, "home-q1-h1", QuantumShift)
+	require.NoError(t, err)
+	for _, loc := range u.AllLocations() {
+		require.Equal(t, BranchName(loc.Name, loc.Coordinate), loc.Name, "%s is named for its own reality", loc.ID)
+	}
+	lower, _ := u.GetLocation(lowerID)
+	require.Equal(t, "Home (H1)", lower.Name)
+}
