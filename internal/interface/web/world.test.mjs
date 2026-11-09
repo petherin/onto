@@ -793,3 +793,12 @@ test("trees of every species stand on the ground, each one different", () => {
   const crowns = new Set(w.polys.filter((p) => p.mat === "leaf").map((p) => p.pts.length));
   assert.ok(crowns.size >= 2, "spruces' tiers and broad trees' clumps");
 });
+
+test("the weather can be pinned (for screenshots and tests), never to something unknown", () => {
+  const own = buildWorld(session("home"), graph("home", "a")).weather;
+  for (const kind of ["clear", "cloudy", "rain", "mist", "snow"]) {
+    assert.equal(buildWorld(session("home"), graph("home", "a"), { weather: kind }).weather.kind, kind);
+  }
+  assert.deepEqual(buildWorld(session("home"), graph("home", "a"), { weather: "frogs" }).weather, own);
+  assert.deepEqual(buildWorld(session("home"), graph("home", "a"), { weather: null }).weather, own);
+});

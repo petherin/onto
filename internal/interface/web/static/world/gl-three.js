@@ -91,6 +91,7 @@ function sharedUniforms() {
     uSkyTop: { value: new THREE.Color() }, uSkyBottom: { value: new THREE.Color() },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uClipOn: { value: 0 }, uClipY: { value: 0 },
+    uWet: { value: 0 }, uRain: { value: 0 }, uSnow: { value: 0 },
     uReflect: { value: null }, uHasReflect: { value: 0 }, uViewport: { value: new THREE.Vector2(1, 1) },
     uDetail: { value: null }, uSurface: { value: null }, uTexOn: { value: 0 },
   };
@@ -122,6 +123,7 @@ uniform float uTime; uniform float uNight; uniform float uWireFar; uniform float
 uniform vec3 uSkyTop; uniform vec3 uSkyBottom; uniform vec3 uSunDir;
 uniform float uClipOn; uniform float uClipY; uniform sampler2D uReflect; uniform float uHasReflect; uniform vec2 uViewport;
 uniform sampler2DArray uDetail; uniform sampler2DArray uSurface; uniform float uTexOn;
+uniform float uWet; uniform float uRain; uniform float uSnow;
 // The real surfaces (TEXTURES): which layer each material uses (-1: none),
 // and how many metres each texture spans: about twice the scans' real size,
 // to suit the world's chunky proportions (its doors and windows are large,
@@ -142,6 +144,7 @@ float oSpan(int layer) {
 // surface's frame.
 vec2 oBump = vec2(0.0); vec3 oT = vec3(1.0, 0.0, 0.0); vec3 oB = vec3(0.0, 0.0, 1.0); vec3 oNf = vec3(0.0, 1.0, 0.0);
 bool oTextured = false;
+float oPuddle = 0.0;
 float oHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float oNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -261,6 +264,32 @@ const FRAG_SURFACE = `
   } else if (oMat == 13) {
     oRough = 0.35; oMetal = 0.85; oSheen = 1.0;
   }
+  // The weather on the ground. Snow lies on whatever faces up: roofs,
+  // branches, car roofs, the tops of walls. Rain darkens and glosses
+  // everything (the tops most), and pools in puddles on level paving.
+  bool oWeathers = !oFlat && oMat != 6 && oMat != 7 && oMat != 8 && oMat != 11 && oMat != 12 && oMat != 14;
+  float oLie = 0.0;
+  if (uSnow > 0.0 && oWeathers) {
+    oLie = smoothstep(0.42, 0.78, oNf.y + (oNoise(vWorldG.xz * 1.7) - 0.5) * 0.35) * uSnow;
+    base = mix(base, vec3(0.74, 0.77, 0.83), oLie);
+    oRough = mix(oRough, 0.8, oLie); oSheen = mix(oSheen, 0.2, oLie); oMetal *= 1.0 - oLie;
+    oBump *= 1.0 - 0.8 * oLie;
+  }
+  if (uWet > 0.0 && oWeathers) {
+    float wet = uWet * mix(0.5, 1.0, smoothstep(-0.2, 0.6, oNf.y)) * (1.0 - oLie);
+    float soaks = oMat == 13 || oMat == 16 ? 0.0 : oMat == 4 || oMat == 10 ? 0.4 : 1.0;
+    base *= mix(1.0, 0.62, wet * soaks);
+    oRough = mix(oRough, oMat == 4 || oMat == 10 ? 0.55 : 0.26, wet);
+    oSheen = mix(oSheen, 0.7, wet);
+    if (oNf.y > 0.97 && (oMat == 5 || oMat == 2 || oMat == 17 || oMat == 0)) {
+      float n = oNoise(puv * 0.45) * 0.7 + oNoise(puv * 1.9 + 3.1) * 0.3;
+      oPuddle = smoothstep(0.6, 0.66, n + (uWet - 1.0) * 0.3) * uWet;
+      base = mix(base, base * 0.3, oPuddle);
+      oRough = mix(oRough, 0.02, oPuddle);
+      oSheen = mix(oSheen, 1.0, oPuddle);
+      oBump *= 1.0 - oPuddle;
+    }
+  }
   diffuseColor.rgb = base;
 `;
 
@@ -270,6 +299,20 @@ const FRAG_NORMAL = `
   if (oTextured) {
     vec3 nm = vec3(oBump, sqrt(max(0.0, 1.0 - dot(oBump, oBump))));
     vec3 bent = normalize(oT * nm.x - oB * nm.y + oNf * nm.z);
+    normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);
+  }
+  // Rain rings spreading in the puddles.
+  if (oPuddle > 0.01 && uRain > 0.0) {
+    vec2 g = vec2(0.0);
+    for (int i = 0; i < 2; i++) {
+      vec2 p = vWorldG.xz * 2.2 + float(i) * 0.37;
+      vec2 cell = floor(p);
+      vec2 d = fract(p) - 0.5 - (vec2(oHash(cell + 3.3), oHash(cell + 5.7)) - 0.5) * 0.5;
+      float t = fract(uTime * 0.0011 + oHash(cell + float(i) * 7.1));
+      float r = length(d), front = t * 0.45;
+      g += d / max(r, 1e-3) * sin((r - front) * 60.0) * smoothstep(0.08, 0.0, abs(r - front)) * (1.0 - t);
+    }
+    vec3 bent = normalize(vec3(g.x * 0.25 * uRain, 1.0, g.y * 0.25 * uRain));
     normal = normalize((viewMatrix * vec4(bent, 0.0)).xyz);
   }
 `;
@@ -293,6 +336,14 @@ const FRAG_END = `
     c += pow(max(dot(r, uSunDir), 0.0), 120.0) * (1.0 - uNight) * vec3(4.0, 3.7, 3.2);
     outgoingLight = c;
     diffuseColor.a = max(vAlpha, 0.85);
+  }
+  // A puddle mirrors what stands over it (when the mirror is drawn).
+  if (oPuddle > 0.01 && uHasReflect > 0.5 && !oWire) {
+    vec3 view = normalize(cameraPosition - vWorldG);
+    vec3 pn = normalize((inverse(viewMatrix) * vec4(normal, 0.0)).xyz);
+    float fres = 0.55 + 0.45 * pow(1.0 - max(dot(view, pn), 0.0), 3.0);
+    vec3 seen = texture2D(uReflect, gl_FragCoord.xy / uViewport + pn.xz * vec2(-0.3, 0.3)).rgb;
+    outgoingLight = mix(outgoingLight, seen * 0.9, oPuddle * fres);
   }
   if (oWire) { outgoingLight = vec3(0.0, 1.0, 0.45) * 1.6; diffuseColor.a = 0.9; }
 `;
@@ -770,6 +821,10 @@ export function createRenderer(canvas) {
     scene.fog.near = w.fog.near;
     scene.fog.far = w.fog.far;
     U.uNight.value = 1 - L.day;
+    const wx = (w.weather && w.weather.kind) || "clear";
+    U.uWet.value = wx === "rain" ? 1 : wx === "mist" ? 0.35 : 0;
+    U.uRain.value = wx === "rain" ? 1 : 0;
+    U.uSnow.value = wx === "snow" ? 1 : 0;
     const top = colour(w.sky.top), bottom = colour(w.sky.bottom);
     U.uSkyTop.value.setRGB(lin(top[0]), lin(top[1]), lin(top[2]));
     U.uSkyBottom.value.setRGB(lin(bottom[0]), lin(bottom[1]), lin(bottom[2]));
@@ -819,6 +874,8 @@ export function createRenderer(canvas) {
     const flip = (o) => { o.position.y = 2 * waterY - o.position.y; };
     root.scale.y = -1;
     root.position.y = 2 * waterY;
+    actorGroup.scale.y = -1;
+    actorGroup.position.y = 2 * waterY;
     const lights = [sunLight, sunLight.target, ...lamps];
     lights.forEach(flip);
     hemi.position.y = -hemi.position.y;
@@ -838,6 +895,8 @@ export function createRenderer(canvas) {
     hemi.position.y = -hemi.position.y;
     root.scale.y = 1;
     root.position.y = 0;
+    actorGroup.scale.y = 1;
+    actorGroup.position.y = 0;
   }
 
   // ── Through the rifts ──────────────────────────────────────────────────────
@@ -1017,7 +1076,12 @@ export function createRenderer(canvas) {
       setUniforms(cam, opts);
 
       // Water mirrors what stands over it (and the rifts' swirl, not their windows).
-      const waterY = quality.reflections ? w.waterY : null;
+      // Water mirrors; in the rain, so do the puddles (a mirror just over
+      // the ground where you stand, so the ground itself drops out of it).
+      let waterY = quality.reflections ? w.waterY : null;
+      if (quality.reflections && (waterY === null || waterY === undefined) && w.weather && w.weather.kind === "rain" && !w.indoor && w.heightAt) {
+        waterY = w.heightAt(cam.pos[0], cam.pos[2]) + 0.01;
+      }
       const reflecting = waterY !== undefined && waterY !== null;
       windowGroup.visible = false;
       if (reflecting) reflect(waterY);
