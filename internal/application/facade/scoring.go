@@ -31,16 +31,27 @@ func (a *App) goalBanner(doneBefore int, reachedBefore, wonBefore bool) string {
 	count := a.session.ObjectiveCount()
 	targets := a.session.Targets()
 	if a.session.ReachedTarget() && !reachedBefore {
-		b.WriteString("\n\n" + TargetReachedMessage)
+		if c := a.session.Carrying(); c != "" {
+			fmt.Fprintf(&b, "\n\nYou have %s — now carry it home.", c)
+		} else {
+			b.WriteString("\n\n" + TargetReachedMessage)
+		}
 	}
 	for i := doneBefore; i < doneNow; i++ {
 		if i+1 < count {
-			fmt.Fprintf(&b, "\n\nObjective %d of %d complete — next: reach %s.", i+1, count, targets[i+1].ShortOntoAddress())
+			next := "reach " + targets[i+1].ShortOntoAddress()
+			if f := a.session.Finds()[i+1]; f != "" {
+				next = fmt.Sprintf("recover %s from %s", f, a.placeInWords(targets[i+1]))
+			}
+			fmt.Fprintf(&b, "\n\nObjective %d of %d complete — next: %s.", i+1, count, next)
 		}
 	}
 	if a.session.Won() && !wonBefore {
 		b.WriteString("\n\n" + WinMessage)
 		b.WriteString("\n" + a.ratingLine())
+		if best := a.recordBest(); best != "" {
+			b.WriteString("\n" + best)
+		}
 	}
 	return b.String()
 }

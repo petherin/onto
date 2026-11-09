@@ -9,6 +9,7 @@ package bootstrap
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -42,6 +43,9 @@ type Config struct {
 	// (2-4 distinct objectives) is built from this pool on start and re-rolled by
 	// the 'quest' command. Empty means fall back to the default chain.
 	Objectives []universe.CoordinateVO
+	// BestsFile is where personal bests are kept (ONTO_BESTS_FILE); by
+	// default bests.json beside DataFile.
+	BestsFile string
 }
 
 // DefaultConfig builds a Config from environment variables, falling back to
@@ -73,7 +77,17 @@ func DefaultConfig() Config {
 		EnergyRegen:   regenOverride(os.Getenv("ONTO_REGEN")),
 		Quest:         parseAddressList(os.Getenv("ONTO_QUEST")),
 		Objectives:    parseAddressList(os.Getenv("ONTO_OBJECTIVES")),
+		BestsFile:     bestsFile(os.Getenv("ONTO_BESTS_FILE"), dataFile),
 	}
+}
+
+// bestsFile is where personal bests are kept: v when set, else bests.json
+// beside the data file.
+func bestsFile(v, dataFile string) string {
+	if v != "" {
+		return v
+	}
+	return filepath.Join(filepath.Dir(dataFile), "bests.json")
 }
 
 // loadDotEnv reads simple KEY=VALUE lines from a .env file and sets any variable
@@ -178,8 +192,9 @@ func parseAddressList(v string) []universe.CoordinateVO {
 // the session runs with unlimited spending. When game mode is on it applies the
 // energy pool and resolves the objective in precedence order: a fixed chain from
 // cfg.Quest (ONTO_QUEST); else a random quest built from the cfg.Objectives pool
-// (ONTO_OBJECTIVES), which the 'quest' command can re-roll; else the default
-// chain derived from the start coordinate. Both cmd/ entry points share this so
+// (ONTO_OBJECTIVES), which the 'quest' command can re-roll; else the day's
+// expedition (artefacts to recover; 'quest' rolls a random one). Personal
+// bests are kept in cfg.BestsFile. Both cmd/ entry points share this so
 // the CLI and web enable the game identically.
 func GameOptions(cfg Config, state State) []facade.Option {
 	if !cfg.Game {
@@ -200,9 +215,10 @@ func GameOptions(cfg Config, state State) []facade.Option {
 	case len(cfg.Objectives) > 0:
 		opts = append(opts, facade.WithObjectivePool(cfg.Objectives...))
 	default:
-		if loc, ok := state.Universe.GetLocation(state.StartID); ok {
-			opts = append(opts, facade.WithTargets(facade.DefaultQuestChain(loc.Coordinate)...))
-		}
+		opts = append(opts, facade.WithDailyExpedition())
+	}
+	if cfg.BestsFile != "" {
+		opts = append(opts, facade.WithBests(persistence.NewJSONBests(cfg.BestsFile)))
 	}
 	return opts
 }

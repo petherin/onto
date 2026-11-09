@@ -13,3 +13,6 @@ exploration data (and its accumulated bugs/bloat) baked in.
 
 If you want to point the app at a different save file, set the
 `ONTO_DATA_FILE` environment variable.
+
+Personal bests on the daily expeditions are kept beside it, in `bests.json`
+(also not committed; `ONTO_BESTS_FILE` moves it).

@@ -2,7 +2,9 @@
 //
 // Each place has its sound, made on the spot with Web Audio (no recordings):
 // wind, always, stronger in rain and mist; rain hissing when it rains; the
-// shimmering hum of a rift close by, louder the nearer it is; below ground,
+// shimmering hum of a rift close by, louder the nearer it is; the chime of
+// an artefact lying about the place, quicker and louder as you near it;
+// below ground,
 // only a draught and water dripping;
 // birdsong by day in the park and the streets, crickets at night; trains
 // rumbling at the station, a tram's bell in the 1950s, hooves and cart
@@ -17,7 +19,7 @@ import { audioOut, isMuted } from "../audio.js";
 // view being shown.
 export function createAmbience() {
   let out = null, master = null, wind = null, rain = null, hum = null, riftHum = null, riftLevel = 0, riftAt = 0;
-  let world = null, running = false, timer = 0;
+  let world = null, running = false, timer = 0, chimeLevel = 0, chimeAt = 0;
 
   function init() {
     if (out) return true;
@@ -189,6 +191,19 @@ export function createAmbience() {
       if (surface === "water") thud(1400, 0.12, 0.18, 0, "bandpass");
       else if (surface === "snow") thud(500, 0.09, 0.2);
       else thud(surface === "paving" ? 1800 : 900, 0.06, 0.16);
+    },
+    // artefact sets how close the artefact lying here is, 0 (none, or far)
+    // to 1 (here): a glassy chime, quicker and louder as you near it, so it
+    // can be found by ear.
+    artefact(level) {
+      chimeLevel = level;
+      if (!running || !out || isMuted() || level <= 0) return;
+      const t = performance.now(), every = 2600 - 1900 * level;
+      if (t - chimeAt < every) return;
+      chimeAt = t;
+      const vol = 0.012 + 0.05 * level * level;
+      chirp(1568, 1560, 0.9, vol);
+      chirp(2350, 2340, 0.6, vol * 0.5, 0.04);
     },
     // rift sets how close the nearest rift is, 0 (none near) to 1 (here).
     rift(level) {

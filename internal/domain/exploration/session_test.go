@@ -337,3 +337,45 @@ func TestQuestChain_OrderedProgressThenReturnHome(t *testing.T) {
 	assert.False(t, e.ReachedTarget(), "after the final return home there is no pending objective")
 	assert.True(t, e.Won(), "every objective reached and returned home from wins")
 }
+
+func TestArtefactObjective_TakeOnlyWhereItLies(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	there := home
+	there.Quantum = "Q2"
+	s := exploration.NewEntity("home", home)
+	s.SetEnergy(100, 0)
+	s.SetQuest([]universe.CoordinateVO{there}, []string{"the brass key"})
+
+	if s.Find() != "the brass key" || s.AtFind() || s.Take() || s.Search(30) {
+		t.Fatal("nothing to take before you get there")
+	}
+	s.TransitionTo(universe.LocationEntity{ID: "home-q2", Coordinate: there}, 40, universe.QuantumShift, false)
+	if s.ReachedTarget() {
+		t.Fatal("arriving isn't enough: the artefact must be found")
+	}
+	if !s.AtFind() || !s.Search(30) {
+		t.Fatal("searching where it lies finds it")
+	}
+	if s.Carrying() != "the brass key" || !s.ReachedTarget() || s.AtFind() || s.Take() {
+		t.Fatal("found once, then carried")
+	}
+	if s.CumulativeCost() != 70 || s.RemainingEnergy() != 30 {
+		t.Fatalf("searching costs: cost %v, energy %v", s.CumulativeCost(), s.RemainingEnergy())
+	}
+	s.TransitionTo(universe.LocationEntity{ID: "home", Coordinate: home}, 40, universe.QuantumShift, true)
+	if !s.Won() || s.Carrying() != "" {
+		t.Fatal("carried home, the objective is done")
+	}
+}
+
+func TestPlainWaypoint_ReachedByArriving(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	there := home
+	there.Quantum = "Q1"
+	s := exploration.NewEntity("home", home)
+	s.SetQuest([]universe.CoordinateVO{there}, nil)
+	s.TransitionTo(universe.LocationEntity{ID: "home-q1", Coordinate: there}, 20, universe.QuantumShift, false)
+	if !s.ReachedTarget() || s.Carrying() != "" || s.Take() {
+		t.Fatal("a plain waypoint is reached by arriving, with nothing to carry")
+	}
+}

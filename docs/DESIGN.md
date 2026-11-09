@@ -61,7 +61,7 @@ Probability of successful return:
 reports only the path, the physical distance in km, and the travel cost (see
 `formatRouteResult`). The σ (sigma) cost unit, the risk bar, and the
 probability-of-successful-return are design ideas, not current behaviour — see
-"Cost unit" and "Future gamification ideas" below.
+"Cost unit" and "Game ideas" below.
 
 ## Recommended progression
 
@@ -420,7 +420,7 @@ wiring; they are not yet implemented.
 - **σ leak / debt sink.** Lingering here passively accrues reality-debt (ties into
   the "Reality debt / instability" idea below), pressuring a quick exit.
 
-This shares the tension goal of the gamification ideas below (return probability,
+This shares the tension goal of the game ideas below (risk,
 reality debt) but is a *world-generation* mechanic rather than a game-mode-only
 one, so it would enrich free exploration too.
 
@@ -453,111 +453,131 @@ reuses the existing seam: `LocationGeneratorService` is an injected domain polic
 (DIP), so it can replace `ClusterLocationGenerator` without touching the command
 or facade *logic* — only the batch shape crosses the boundary.
 
-## Future gamification ideas
+## Game ideas
 
-Game mode today (documented in the README) gives regenerating **energy**, an
-ordered **quest chain** of round trips, a **par** optimal cost, and a **1–3 star**
-efficiency rating. The following build on that base and on the σ / risk /
-return-probability sketch at the top of this document — none are implemented
-yet except regenerating energy, which has shipped (see below):
+Game mode (see the README) has a regenerating energy pool, a quest chain of
+round trips scored against par with 1–3 stars, and, as of the expedition
+work, artefacts to recover and a daily expedition with personal bests (both
+described below). What follows is the plan for making Onto a game worth
+playing, not just a routing puzzle: what is wrong with the loop as it was,
+what to build, and in what order. Ideas that were judged weak, or that have
+shipped, have been dropped from this list.
 
-- **Return probability & risk.** Give exotic transitions a chance of failing or
-  of stranding the traveller, and surface a per-route risk bar and
-  probability-of-successful-return. Deep simulation and mathematical-structure
-  shifts would be the riskiest.
-- **Reality debt / instability.** Let accumulated σ have consequences: past a
-  threshold the traveller is destabilised — random forced drifts, higher exit
-  costs, or edges that temporarily close until σ is paid down by going home.
-- **Seeded daily quest.** A deterministic quest from the objective pool keyed on
-  the date, so every player faces the same chain and can compare scores.
-- **Personal bests & leaderboards.** Persist the best star rating and lowest cost
-  per quest (or per seed), locally at first.
-- **Achievements.** Award badges for milestones: visit every Tegmark level, reach
-  simulation depth N, win under par with energy to spare, or restore every axis
-  by hand rather than via `home`.
-- **Fog of war.** Hide coordinates until first visited, making discovery — not
-  just routing — part of the game.
-- **Move or time limit.** Cap the number of moves (or wall-clock time) as an
-  alternative constraint to the energy pool.
-- **Regenerating energy — shipped.** The fixed budget is replaced with an energy
-  pool (cap `1000`, regen `5/move` by default): every successful move spends its
-  cost then refills the flat regen amount capped at max. Cheap moves are
-  sustainable, expensive ones require saving — rewarding patient, efficient
-  routing. Cumulative σ is still tracked separately for par/stars. Configured via
-  `WithEnergy` / `ONTO_ENERGY_MAX` / `ONTO_REGEN` (`ONTO_BUDGET` remains as a
-  legacy fallback for the cap).
+### The problem
 
-These slot into the existing facade options (`WithEnergy`, `WithTargets`,
-`WithObjectivePool`) and the session's cost/goal tracking without changing the
-coordinate or routing model.
+The quest was a list of coordinates ("reach Q2, then sim:1"). That made the
+game a sum to work out rather than somewhere to explore:
 
-## Future web UI & navigation ideas
+- **The goals were abstract.** "Reach Q2" is a label, not a place; the
+  walkable 3D world was scenery as far as winning went.
+- **Nothing gave a reason to look around.** Scene notes, rift previews,
+  peeks and the oddities of each reality were flavour that never changed a
+  decision.
+- **There was little uncertainty.** With every move's cost known, par is
+  arithmetic; the best route is found by adding, not by discovering.
+- **There was no progression.** Every reality move is available from the
+  first minute, so there is nothing to unlock or come back for.
 
-Ideas for enriching the browser Reality Map (the Canvas-2D renderer in
-`internal/interface/web/static/`) and the graph-travel model behind it. The
-connecting theme is shifting the map from **imperative stepping** (click a node,
-travel one edge) toward **plan → preview → commit**, with cost, risk, and
-return-probability made visible — the direction the "GPS for existence" framing
-above already gestures at. None are implemented except where marked.
+### The core loop: expeditions
 
-Presentation — cheap wins (the data is already sent by the API, just not drawn):
+A run is an **expedition**: a commission to recover two or three
+**artefacts**, each lying in some place in some reality, and bring each one
+home. You travel to the right place in the right reality, *find* the artefact
+there (in the 3D walk view it lies hidden about the place, as the rifts do;
+from the command line or the scene view, `search` finds it at a cost), carry
+it home, and so on to the next. Expeditions are scored against par like any
+quest, so finding things yourself, rather than paying to search, is how you
+earn three stars.
 
-- **Edge cost / distance.** `EdgeSnapshot.Cost` and `.Distance` are sent but not
-  rendered; label edges (or show on hover) and vary edge width/opacity by cost so
-  expensive exotic shifts *look* expensive. **Shipped:** an on-hover route
-  preview with per-hop cost labels and a totals line, plus always-on edge
-  weighting (width and opacity scale with cost).
-- **Full objective chain.** `Objectives[]` (with per-waypoint `Reached`) is sent
-  but only the current target shows in the HUD; render the whole chain as a
-  checklist and mark each waypoint node on the map (a ring/flag) so the quest is
-  spatially legible.
-- **History trail.** `SessionSnapshot.History` only appears in the log panel;
-  draw the recent path as a fading breadcrumb on the graph.
+Built so far (the first two steps of the order below):
 
-Presentation — interaction, usability, performance:
+- **Artefacts.** Objectives that name a thing to recover, not just a
+  coordinate to touch. `take` picks one up where you stand by it (the walk
+  view does this when you reach it); `search` finds it for a price.
+- **The daily expedition.** `daily` starts the same expedition as everyone
+  else that day, seeded by the date, from home with full energy; `expedition`
+  rolls a fresh random one. The best result for each day (stars, then cost)
+  is kept as a personal best.
 
-- **Search / jump-to** a coordinate or node name (important once the graph grows).
-  **Shipped** as the map's find-a-place box (`/`): search by name or ID and the
-  camera flies to the match.
-- **Minimap / best-fit per reality** — the deterministic layout already clusters
-  each reality; a minimap of cluster centres would aid navigation across nested
-  realities.
-- **Accessibility & mobile** — touch gestures (orbit, pan and pinch-zoom by
-  touch). Keyboard navigation has **shipped** (WASD/arrows move, R/F change
-  layer, Q/E turn, Z/X tilt, +/- zoom, C finds you, Enter travels to the
-  selection); touch is still open.
-- **First-run tour** explaining the colour legend and the physical-vs-contextual
-  distinction.
-- **Layout performance** — the `tick()` repulsion loop is O(n²) over all node
-  pairs every frame. It is now skipped above a node-count cap
-  (`REPULSION_MAX_NODES`) so enormous, deeply-chained maps stay responsive (the
-  deterministic target spring still lays every node out); a spatial grid /
-  Barnes-Hut approximation would restore gentle anti-overlap at that scale.
+### What to build next, in order
 
-Enriching the graph-travel model:
+1. **Reality debt.** Make distance from home a felt pressure. Debt builds
+   with every move away from base reality, faster while carrying an artefact
+   (they don't belong here). Past thresholds the reality starts to slip:
+   stray drifts, rifts that cost more, rifts that flicker shut for a while.
+   Going home pays it off. This turns "go home" into a decision rather than
+   a chore, and the visuals already have strength levels to show it.
+2. **Clues instead of coordinates.** An objective names what the place is
+   like, not its address: "the abbey where the bells ring underwater", "the
+   city centre where the clock strikes thirteen and it is always raining".
+   You work out which reality fits from scene notes, peeks and what you see
+   through the rifts. Every one of those clues is already generated; this
+   makes them matter. It is the detective layer over the expedition loop.
+3. **Reality moves to unlock.** Start with only `shift` and `time`. Finding
+   your first rift of each other kind (in an expedition, or as a reward)
+   teaches it: Hubble volume, simulation, consensus, observer, universe,
+   mathematics. A progression where each move opens new ground, and early
+   expeditions can be designed around the moves you have.
+4. **Traps with character** (the archetypes left over from *Random traps*):
+   - *Observer lock*: stuck seeing as a bat (or a bee, or a snake) until you
+     get out; in the walk view, the world as that animal senses it.
+   - *Time eddy*: every move brings you back round to the same place until
+     you `time` out of the loop.
+   - *Consensus collapse*: agreement about what is real breaks down; some
+     moves are refused until you `align`.
+   - *σ leak*: lingering here builds reality debt fast (needs item 1).
+5. **Field journal and photographs.** Photograph oddities in the walk view
+   (two moons, the dog that knows your name, rain falling up) to fill a
+   journal; rarer finds score more, and a full page earns a title. Exploring
+   for its own sake, rewarded. Achievements belong here too: every Tegmark
+   level visited, a win with energy to spare, home restored by hand.
+6. **Collapsing realities.** Now and then a reality starts to come apart
+   round you: rifts begin closing, one by one, with sound and light to warn
+   you, and you must get out in time. Short bursts of tension between the
+   slower planning.
+7. **Your other selves.** In far realities, people who are you: they give
+   hints about where an artefact lies, trade, or have left notes in places
+   you haven't been yet. The dog that knows your name is the first of them.
+8. **Ghost runs.** Every reality is generated the same for everyone, so a
+   daily expedition can show other players' trails, or your own best run to
+   race.
 
-- **Make the route the hero, not the node.** A first-class multi-hop route
-  planner — pick a destination coordinate, see the full plan (physical legs +
-  contextual transitions) with its total cost, then execute step-by-step — fits
-  the "GPS for existence" framing far better than click-to-step.
-- **Cross-axis routing.** `travel` deliberately refuses any route crossing a
-  reality boundary, so a journey like `home → Q2 → sim:1` has no single planned
-  path today. A higher-level planner that *composes* physical travel with
-  contextual transitions (still executing them as distinct edges) would let you
-  route to any coordinate, not just physical ones.
-- **Risk & return-probability.** Surface the risk bar and probability-of-return
-  from the speculative sketch above on routes/edges, so deep simulation and
-  mathematical-structure shifts read as visibly risky.
-- **σ / reality-debt as a live pressure.** Visualise accumulated cost as
-  instability — the further you drift, the more the map destabilises (jitter,
-  desaturation) — with `home` as the pressure-release, turning the cumulative
-  cost number into a felt mechanic.
-- **Reality "diff" view.** Hovering a node in another reality shows *what differs*
-  from your current coordinate (which axes changed, by how much) — the vector
-  view from "Coordinates as vectors" made visible.
-- **Time-scrubber** for the Time axis (a slider previewing temporal locations)
-  rather than a raw RFC3339 input.
-- **Alternative routes.** Offer 2–3 candidate paths (cheapest / safest /
-  fewest-hops) and let the player choose — classic routing UX applied to reality.
+### Smaller ideas worth keeping
+
+- **Risk shown up front.** Rather than moves that fail at random (which
+  feels unfair), a risky move says how risky before you commit ("this rift
+  holds 70% of the time"), deep simulation and mathematical-structure shifts
+  the riskiest. Pairs naturally with reality debt.
+- **Leaderboards.** Once personal bests exist, compare daily results with
+  other players.
+
+## Web UI & navigation ideas
+
+Ideas for the browser views, and the graph-travel model behind them, that
+are still open. (Edge costs on the map, the route preview, find-a-place and
+keyboard navigation have shipped and are described in the README.)
+
+- **The quest on the map.** Mark each objective's place on the Reality Map
+  (a ring or a flag) and show the whole chain as a checklist, so the
+  expedition is legible spatially.
+- **History trail.** Draw the recent path as a fading breadcrumb on the map.
+- **Reality "diff".** Hovering a node in another reality shows what differs
+  from where you are: which axes, and how far.
+- **Time scrubber.** A slider to preview temporal locations rather than a
+  raw RFC3339 input.
+- **Touch on the map.** Orbit, pan and pinch-zoom by touch, as the walk view
+  already has.
+- **A first-run tour.** The colour legend and the difference between
+  ordinary travel and reality moves, explained once.
+- **Minimap per reality.** Cluster centres of each reality, to find your way
+  across nested ones.
+- **Cross-axis routing, as a paid hint.** `travel` refuses routes that cross
+  a reality boundary, so `home → Q2 → sim:1` has no single planned path. A
+  planner composing physical travel with reality moves would answer "how do I
+  get there?", but it also solves the game's puzzle, so offer it as a hint
+  that costs energy rather than for free.
+- **Map performance at scale.** The layout's repulsion is O(n²) and is
+  skipped above a node cap; a spatial grid or Barnes-Hut would restore it for
+  big maps.
 
 Use these notes as a guide when extending Onto beyond local navigation: they explain the address model, rendering choices, and the vector-based view that unifies walking and exotic reality transitions.

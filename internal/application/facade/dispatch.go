@@ -119,6 +119,14 @@ func (a *App) dispatch(input string) string {
 			return "Usage: quest"
 		}
 		return a.NewQuest()
+	case "daily":
+		return a.Daily()
+	case "take":
+		return a.Take()
+	case "search":
+		return a.Search()
+	case "bests":
+		return a.Bests()
 	case "exit":
 		return "Goodbye."
 	default:

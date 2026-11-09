@@ -19,6 +19,7 @@ const cmdInput = document.getElementById("cmd");
 const confirmEl = document.getElementById("confirm");
 const saveBtn = document.getElementById("save-btn");
 const questBtn = document.getElementById("quest-btn");
+const dailyBtn = document.getElementById("daily-btn");
 const gameBtn = document.getElementById("game-btn");
 
 let logCount = 0;
@@ -69,6 +70,7 @@ function renderGame(sess) {
   // is the game-mode signal — game mode always installs energy, non-game
   // sessions never do.
   if (questBtn) questBtn.disabled = !sess.HasEnergy;
+  if (dailyBtn) dailyBtn.hidden = !sess.HasEnergy;
   if (budgetEl) {
     // Zero max energy is not shown at all: no limit is in force (unlimited
     // spending). Finite energy spent down to nothing is shown as
@@ -93,12 +95,26 @@ function renderGame(sess) {
   const par = Math.round(sess.Par || 0);
   const count = sess.ObjectiveCount || 0;
   const done = sess.ObjectivesDone || 0;
+  const objectives = sess.Objectives || [];
+  const current = objectives[Math.min(done, objectives.length - 1)] || {};
+  const quest = sess.Quest || {};
+  const best = quest.Best ? ` · best ${stars(quest.Best.Stars)} ${Math.round(quest.Best.Cost)}` : "";
+  objectiveEl.title = [quest.Label || "Objective"].concat(objectives.map((o, i) => `${o.Reached ? "✓" : i === done ? "→" : " "} ${i + 1}. ${o.Label || o.ShortAddress}`)).join("\n");
   if (sess.Won) {
     objectiveEl.className = "objective won";
-    objectiveEl.textContent = `✓ you win — ${stars(sess.Stars)} (${Math.round(sess.CumulativeCost || 0)} / par ${par})`;
+    objectiveEl.textContent = `✓ you win — ${stars(sess.Stars)} (${Math.round(sess.CumulativeCost || 0)} / par ${par})${best}`;
+  } else if (sess.Carrying) {
+    objectiveEl.className = "objective reached";
+    objectiveEl.textContent = `${done + 1}/${count}: carrying ${sess.Carrying} — take it home (par ${par})`;
+  } else if (sess.ArtefactHere) {
+    objectiveEl.className = "objective reached";
+    objectiveEl.textContent = `${done + 1}/${count}: ${sess.ArtefactHere.Name} is somewhere here — find it (par ${par})`;
   } else if (sess.ReachedTarget) {
     objectiveEl.className = "objective reached";
     objectiveEl.textContent = `objective ${done + 1}/${count} reached — return home to complete it (par ${par})`;
+  } else if (current.Artefact) {
+    objectiveEl.className = "objective";
+    objectiveEl.textContent = `${done + 1}/${count}: ${current.Label.replace(/^Recover/, "recover")} (par ${par}${best})`;
   } else {
     objectiveEl.className = "objective";
     objectiveEl.textContent = `objective ${done + 1}/${count}: reach ${target} & return home (par ${par})`;
@@ -276,7 +292,7 @@ window.addEventListener("beforeunload", (e) => {
 // Commands that legitimately don't move the session (they manage the session or
 // map, not the position) are run plainly; everything else goes through runMove so
 // a refused transition/travel flashes the button and sounds the blocked cue.
-const NON_MOVE_CMDS = new Set(["save", "home", "quest"]);
+const NON_MOVE_CMDS = new Set(["save", "home", "quest", "daily"]);
 document.querySelectorAll("button[data-cmd]").forEach((b) => {
   b.addEventListener("click", () => {
     const cmd = b.dataset.cmd;

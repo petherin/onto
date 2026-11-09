@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/petherin/onto/internal/domain/navigation"
 	"github.com/petherin/onto/internal/domain/universe"
@@ -123,4 +124,41 @@ func TestDrawQuest(t *testing.T) {
 	_, ok = DrawQuest(pool(5), func([]universe.CoordinateVO) bool { tries++; return false })
 	assert.False(t, ok, "no fitting chain means no quest")
 	assert.Equal(t, QuestBuildAttempts, tries)
+}
+
+func TestDrawExpedition_SeededAndVaried(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	places := []string{"Home", "Park", "Station"}
+	always := func([]universe.CoordinateVO) bool { return true }
+	a, ok := DrawExpedition(42, home, places, always)
+	if !ok || len(a) < ExpeditionSizeMin || len(a) > ExpeditionSizeMax {
+		t.Fatalf("an expedition of 2-3 artefacts, got %v", a)
+	}
+	b, _ := DrawExpedition(42, home, places, always)
+	if fmt.Sprint(a) != fmt.Sprint(b) {
+		t.Fatal("the same seed draws the same expedition")
+	}
+	seen := map[string]bool{}
+	for _, o := range a {
+		if o.Artefact.Name == "" || ArtefactKind(o.Artefact.Name) != o.Artefact.Kind || seen[o.Artefact.Name] {
+			t.Fatalf("each objective a different artefact: %v", a)
+		}
+		seen[o.Artefact.Name] = true
+		if o.Where.OntoAddress() == home.OntoAddress() {
+			t.Fatal("never at home itself")
+		}
+	}
+	if _, ok := DrawExpedition(42, home, places, func([]universe.CoordinateVO) bool { return false }); ok {
+		t.Fatal("none fits, none drawn")
+	}
+	if DailySeed(time.Date(2026, 1, 2, 1, 0, 0, 0, time.UTC)) != DailySeed(time.Date(2026, 1, 2, 23, 0, 0, 0, time.UTC)) ||
+		DailySeed(time.Date(2026, 1, 2, 1, 0, 0, 0, time.UTC)) == DailySeed(time.Date(2026, 1, 3, 1, 0, 0, 0, time.UTC)) {
+		t.Fatal("one seed a day")
+	}
+}
+
+func TestBest_Beats(t *testing.T) {
+	if !(Best{Stars: 3, Cost: 50}).Beats(Best{Stars: 2, Cost: 10}) || !(Best{Stars: 2, Cost: 10}).Beats(Best{Stars: 2, Cost: 11}) || (Best{Stars: 2, Cost: 11}).Beats(Best{Stars: 2, Cost: 11}) {
+		t.Fatal("more stars, then lower cost")
+	}
 }

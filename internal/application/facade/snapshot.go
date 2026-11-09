@@ -64,6 +64,15 @@ type SessionSnapshot struct {
 	// waypoint, or home once it has been reached; nil with no objective, or
 	// once every objective is won. A view uses it to point the way.
 	Goal *GoalSnapshot
+	// Quest is which quest this is, and the personal best on it. Carrying is
+	// the artefact being carried home ("" for none; CarryingKind its shape),
+	// ArtefactHere the one lying here still to find (nil for none), and
+	// SearchCost what 'search' costs to find it without looking.
+	Quest        QuestSnapshot
+	Carrying     string
+	CarryingKind string
+	ArtefactHere *ArtefactSnapshot
+	SearchCost   float64
 
 	// Scene is how the current place reads from inside its reality: one note
 	// per axis that has left base reality (universe.SceneNotes). Peeks gives,
@@ -197,6 +206,68 @@ type ObjectiveSnapshot struct {
 	Address      string
 	ShortAddress string
 	Reached      bool
+	// Artefact names what the objective asks you to recover there ("" for a
+	// plain waypoint), ArtefactKind its shape (game.Artefact.Kind), and Label
+	// says it all in words.
+	Artefact     string
+	ArtefactKind string
+	Label        string
+}
+
+// QuestSnapshot says which quest is being played: Key names it for its
+// personal best ("" when none is kept), Label in words, and Best is the
+// personal best on it so far (nil for none).
+type QuestSnapshot struct {
+	Key   string
+	Label string
+	Best  *game.Best
+}
+
+// ArtefactSnapshot is an artefact lying where you are: its name, its shape
+// (game.Artefact.Kind) and a seed of its own, for a view to hide it about
+// the place in the same spot each time.
+type ArtefactSnapshot struct {
+	Name string
+	Kind string
+	Seed uint32
+}
+
+// artefactHere is the artefact lying where the session is, still to be
+// found, or nil.
+func (a *App) artefactHere() *ArtefactSnapshot {
+	if !a.session.AtFind() {
+		return nil
+	}
+	name := a.session.Find()
+	h := uint32(2166136261)
+	for _, c := range []byte(name + "@" + a.session.Coordinate().OntoAddress()) {
+		h = (h ^ uint32(c)) * 16777619
+	}
+	return &ArtefactSnapshot{Name: name, Kind: game.ArtefactKind(name), Seed: h}
+}
+
+// questSnapshot is the quest's objectives (with their artefacts and labels)
+// and which quest it is, with the personal best on it.
+func (a *App) questSnapshot() ([]ObjectiveSnapshot, QuestSnapshot) {
+	targets := a.session.Targets()
+	done := a.session.ObjectiveIndex()
+	objectives := make([]ObjectiveSnapshot, len(targets))
+	for i, t := range targets {
+		objectives[i] = ObjectiveSnapshot{
+			Address:      t.OntoAddress(),
+			ShortAddress: t.ShortOntoAddress(),
+			Reached:      i < done,
+			Label:        a.objectiveLabel(i),
+		}
+		if f := a.session.Finds()[i]; f != "" {
+			objectives[i].Artefact, objectives[i].ArtefactKind = f, game.ArtefactKind(f)
+		}
+	}
+	quest := QuestSnapshot{Key: a.questKey, Label: a.questLabel}
+	if best, ok := a.Best(); ok {
+		quest.Best = &best
+	}
+	return objectives, quest
 }
 
 // Snapshot returns a read-only view of the current session state.
@@ -207,17 +278,9 @@ func (a *App) Snapshot() SessionSnapshot {
 	if a.session.Won() {
 		stars = game.Stars(a.session.CumulativeCost(), par)
 	}
-	targets := a.session.Targets()
 	done := a.session.ObjectiveIndex()
 	scene, peeks, previews := sceneSnapshot(coord)
-	objectives := make([]ObjectiveSnapshot, len(targets))
-	for i, t := range targets {
-		objectives[i] = ObjectiveSnapshot{
-			Address:      t.OntoAddress(),
-			ShortAddress: t.ShortOntoAddress(),
-			Reached:      i < done,
-		}
-	}
+	objectives, quest := a.questSnapshot()
 	return SessionSnapshot{
 		Location:         a.session.Location(),
 		OntoAddress:      coord.OntoAddress(),
@@ -251,6 +314,11 @@ func (a *App) Snapshot() SessionSnapshot {
 		Par:                par,
 		Stars:              stars,
 		Goal:               a.goalSnapshot(),
+		Quest:              quest,
+		Carrying:           a.session.Carrying(),
+		CarryingKind:       game.ArtefactKind(a.session.Carrying()),
+		ArtefactHere:       a.artefactHere(),
+		SearchCost:         game.SearchCost,
 
 		Scene:    scene,
 		Peeks:    peeks,

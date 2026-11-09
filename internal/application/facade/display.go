@@ -44,7 +44,7 @@ func (a *App) objectiveStatus() string {
 		done := s.ObjectiveIndex()
 		targets := s.Targets()
 		fmt.Fprintf(&b, "\n\nObjective (%d of %d complete)", done, len(targets))
-		for i, t := range targets {
+		for i := range targets {
 			mark := " "
 			switch {
 			case i < done:
@@ -52,11 +52,15 @@ func (a *App) objectiveStatus() string {
 			case i == done && s.ReachedTarget():
 				mark = "~"
 			}
-			fmt.Fprintf(&b, "\n  [%s] %d. Reach %s", mark, i+1, t.ShortOntoAddress())
+			fmt.Fprintf(&b, "\n  [%s] %d. %s", mark, i+1, a.objectiveLabel(i))
 		}
 		switch {
 		case s.Won():
 			b.WriteString("\nComplete — every objective reached and returned home.")
+		case s.Carrying() != "":
+			fmt.Fprintf(&b, "\nCarrying %s — take it home to complete the objective.", s.Carrying())
+		case s.AtFind():
+			fmt.Fprintf(&b, "\n%s lies somewhere here — find it, or 'search' (%.0f).", capitalise(s.Find()), game.SearchCost)
 		case s.ReachedTarget():
 			b.WriteString("\nObjective reached — return home to complete it.")
 		default:

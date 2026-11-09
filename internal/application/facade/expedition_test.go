@@ -1,0 +1,158 @@
+package facade_test
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/petherin/onto/internal/application/facade"
+	"github.com/petherin/onto/internal/bootstrap"
+	"github.com/petherin/onto/internal/domain/game"
+	"github.com/petherin/onto/internal/domain/navigation"
+	"github.com/petherin/onto/internal/domain/universe"
+)
+
+// memBests keeps personal bests in memory.
+type memBests struct{ saved map[string]game.Best }
+
+func (m *memBests) Load() (map[string]game.Best, error) { return m.saved, nil }
+func (m *memBests) Save(b map[string]game.Best) error {
+	m.saved = map[string]game.Best{}
+	for k, v := range b {
+		m.saved[k] = v
+	}
+	return nil
+}
+
+// expeditionApp is the real game (the starter map, game mode as the entry
+// points set it up) on the given day.
+func expeditionApp(t *testing.T, day time.Time, bests *memBests) *facade.App {
+	t.Helper()
+	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true}
+	state, err := bootstrap.Bootstrap(cfg)
+	require.NoError(t, err)
+	opts := append(bootstrap.AppOptions(cfg, state), facade.WithClock(func() time.Time { return day }), facade.WithBests(bests))
+	a, err := facade.New(state.Universe, state.Repo, state.StartID, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)
+	require.NoError(t, err)
+	return a
+}
+
+var day = time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+
+func TestExpedition_DailyIsTheDaysOwn(t *testing.T) {
+	a := expeditionApp(t, day, &memBests{})
+	snap := a.Snapshot()
+	require.Equal(t, game.DailyKey(day), snap.Quest.Key)
+	require.GreaterOrEqual(t, len(snap.Objectives), game.ExpeditionSizeMin)
+	for _, o := range snap.Objectives {
+		require.NotEmpty(t, o.Artefact, "every objective is an artefact to recover")
+		require.NotEmpty(t, o.ArtefactKind)
+		require.Contains(t, o.Label, o.Artefact)
+		require.NotContains(t, o.Label, "onto://", "the place said in words")
+	}
+	require.LessOrEqual(t, snap.Par, facade.DefaultEnergyMax, "affordable on a full pool")
+
+	// The same for everyone that day; another day, another expedition.
+	same := expeditionApp(t, day.Add(5*time.Hour), &memBests{}).Snapshot()
+	require.Equal(t, snap.Objectives, same.Objectives)
+	differs := false
+	for d := 1; d <= 5 && !differs; d++ {
+		other := expeditionApp(t, day.AddDate(0, 0, d), &memBests{}).Snapshot()
+		differs = other.Objectives[0].Label != snap.Objectives[0].Label
+	}
+	require.True(t, differs, "the next days have their own expeditions")
+}
+
+// reach goes from home to target: the reality moves, then the walk.
+func reach(t *testing.T, a *facade.App, home, target universe.CoordinateVO) {
+	t.Helper()
+	for i := home.QuantumLevel(); i < target.QuantumLevel(); i++ {
+		a.Execute("shift")
+	}
+	for i := home.Simulation; i < target.Simulation; i++ {
+		a.Execute("simulate")
+	}
+	for i := home.Consensus; i < target.Consensus; i++ {
+		a.Execute("drift")
+	}
+	if target.Observer != home.Observer {
+		a.Execute("observe " + target.Observer)
+	}
+	if target.Location != home.Location {
+		a.Execute("travel " + target.Location)
+	}
+	require.Equal(t, target.OntoAddress(), a.SessionEntity().Coordinate().OntoAddress(), "at the artefact's place")
+}
+
+func goHome(t *testing.T, a *facade.App) string {
+	t.Helper()
+	plan := a.Execute("home")
+	if !facade.NeedsHomeConfirm(plan) {
+		return plan
+	}
+	return a.GoHomeConfirm()
+}
+
+// play plays the expedition through, finding each artefact by searching
+// (find) or by taking it (as the walk view does).
+func play(t *testing.T, a *facade.App, search bool) string {
+	t.Helper()
+	home := a.SessionEntity().Coordinate()
+	var out string
+	for i, target := range a.SessionEntity().Targets() {
+		require.Equal(t, i, a.SessionEntity().ObjectiveIndex())
+		require.Contains(t, a.Execute("take"), "isn't here", "not before you get there")
+		reach(t, a, home, target)
+		require.NotNil(t, a.Snapshot().ArtefactHere)
+		if search {
+			require.Contains(t, a.Execute("search"), "find")
+		} else {
+			require.Contains(t, a.Execute("take"), "You take")
+		}
+		snap := a.Snapshot()
+		require.Nil(t, snap.ArtefactHere)
+		require.Equal(t, a.SessionEntity().Finds()[i], snap.Carrying)
+		require.True(t, snap.Goal.Home, "then home")
+		out = goHome(t, a)
+	}
+	return out
+}
+
+func TestExpedition_PlayedThrough(t *testing.T) {
+	for d := 0; d < 8; d++ {
+		bests := &memBests{}
+		a := expeditionApp(t, day.AddDate(0, 0, d), bests)
+		out := play(t, a, false)
+		require.True(t, a.Snapshot().Won, "day %d: won\n%s", d, out)
+		require.Contains(t, out, "You win!")
+		snap := a.Snapshot()
+		require.Equal(t, 3, snap.Stars, "day %d: found by looking, at par: %.0f / %.0f", d, snap.CumulativeCost, snap.Par)
+		require.Equal(t, game.Best{Stars: 3, Cost: snap.CumulativeCost, Par: snap.Par}, bests.saved[game.DailyKey(day.AddDate(0, 0, d))])
+	}
+}
+
+func TestExpedition_SearchingCostsAndBestsKeepTheBetterRun(t *testing.T) {
+	bests := &memBests{}
+	a := expeditionApp(t, day, bests)
+	play(t, a, false)
+	best := bests.saved[game.DailyKey(day)]
+
+	// Again, searching instead: dearer, so the best stands.
+	require.Contains(t, a.Execute("daily"), "Today's expedition")
+	out := play(t, a, true)
+	snap := a.Snapshot()
+	require.InDelta(t, best.Cost+game.SearchCost*float64(len(snap.Objectives)), snap.CumulativeCost, 0.001)
+	require.Contains(t, out, "Your best:")
+	require.Equal(t, best, bests.saved[game.DailyKey(day)])
+	require.Equal(t, &best, snap.Quest.Best)
+	require.Contains(t, a.Execute("bests"), "2026-11-09")
+
+	// A random expedition keeps no best.
+	require.Contains(t, a.Execute("quest"), "A new expedition")
+	require.Empty(t, a.Snapshot().Quest.Key)
+	require.Equal(t, 0.0, a.Snapshot().CumulativeCost, "set out afresh from home")
+	require.True(t, strings.HasPrefix(a.LocationLabel(), "Leeds/Home"))
+}
