@@ -253,7 +253,7 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   // see it take over and draw.
   test.setTimeout(90000);
   const errors = watchErrors(page);
-  await page.goto("/?renderer=three&quality=1");
+  await page.goto("/?renderer=three");
   const view = page.locator("#world-view");
   await expect(view).toBeVisible();
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
@@ -273,17 +273,28 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   expect(await view.evaluate((v) => v.walkState().renderer)).toBe("three");
   await expect.poll(drawn).toBe(true);
 
-  // A rift ahead shows the reality it leads to.
-  const rift = await view.evaluate((v) => v.walkState().portals.find((p) => p.command === "hubble"));
-  await view.evaluate((v, pose) => v.walkPose(pose), { x: rift.x + Math.sin(rift.yaw) * 4, z: rift.z + Math.cos(rift.yaw) * 4, yaw: rift.yaw + Math.PI, pitch: 0 });
-  await expect.poll(() => view.evaluate((v) => v.walkState().previews), { timeout: 15_000 }).toContain("hubble");
-
   // The GPU drops the drawing (as phones do, short of memory): plain WebGL
   // takes over, not the canvas, and draws.
   await view.evaluate((v) => v.querySelector(".world-gl").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
   await expect.poll(() => view.evaluate((v) => v.walkState().renderer), { timeout: 10_000 }).toBe("webgl");
   await expect.poll(drawn).toBe(true);
   expect(errors.filter((e) => !/CONTEXT_LOST/.test(e))).toEqual([]);
+});
+
+test("a rift ahead shows the reality it leads to", async ({ page }) => {
+  // Previews show at quality 0 and 1; pinned at 1, even where WebGL is drawn
+  // in software (slow there, so the waits are long).
+  test.setTimeout(120000);
+  const errors = watchErrors(page);
+  await page.goto("/?renderer=three&quality=1");
+  const view = page.locator("#world-view");
+  await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
+  test.skip(await view.evaluate((v) => v.walkState().renderer) === "canvas", "no WebGL2 here");
+  await expect.poll(() => view.evaluate((v) => v.walkState().renderer), { timeout: 30_000 }).toBe("three");
+  const rift = await view.evaluate((v) => v.walkState().portals.find((p) => p.command === "hubble"));
+  await view.evaluate((v, pose) => v.walkPose(pose), { x: rift.x + Math.sin(rift.yaw) * 4, z: rift.z + Math.cos(rift.yaw) * 4, yaw: rift.yaw + Math.PI, pitch: 0 });
+  await expect.poll(() => view.evaluate((v) => v.walkState().previews), { timeout: 60_000 }).toContain("hubble");
+  expect(errors).toEqual([]);
 });
 
 test("walking through a rift near its rim takes it", async ({ page }) => {
