@@ -802,3 +802,35 @@ test("the weather can be pinned (for screenshots and tests), never to something 
   assert.deepEqual(buildWorld(session("home"), graph("home", "a"), { weather: "frogs" }).weather, own);
   assert.deepEqual(buildWorld(session("home"), graph("home", "a"), { weather: null }).weather, own);
 });
+
+import { artefact as artefactModel } from "./static/world/models.js";
+
+test("every artefact stands on its plinth, small enough to carry, with something glinting", () => {
+  for (const kind of ["key", "jar", "cog", "map", "stone", "lantern", "ticket", "book", "bell", "compass", "feather", "watch"]) {
+    const polys = artefactModel(kind);
+    const [y0, y1] = span(polys, 1), [x0, x1] = span(polys, 0);
+    assert.ok(Math.abs(y0) < 0.01 && y1 > 0.69 && y1 < 1.4, `${kind}: on its plinth (${y0}..${y1})`);
+    assert.ok(x1 - x0 < 0.8, `${kind}: hand-sized`);
+    assert.ok(polys.some((p) => p.mat === "glow"), `${kind}: catches the eye`);
+  }
+});
+
+test("an artefact lying here is hidden about the place, the same spot each time, and reachable", () => {
+  const here = { Name: "the brass key", Kind: "key", Seed: 123456789 };
+  const s = session("park", [], { ArtefactHere: here });
+  const w = buildWorld(s, graph("park", "a", "b"));
+  assert.ok(w.artefact, "it's there");
+  assert.equal(w.artefact.name, "the brass key");
+  assert.ok(Math.hypot(w.artefact.x, w.artefact.z + 14) > 12, "not in plain sight of where you arrive");
+  const again = buildWorld(s, graph("park", "a", "b")).artefact;
+  assert.deepEqual([again.x, again.z], [w.artefact.x, w.artefact.z], "the same spot each time");
+  const other = buildWorld(session("park", [], { ArtefactHere: { ...here, Seed: 987 } }), graph("park", "a", "b")).artefact;
+  assert.notDeepEqual([other.x, other.z], [w.artefact.x, w.artefact.z], "another artefact, another spot");
+  const path = findPath(w, { x: 0, z: -14 }, { x: w.artefact.x + 1, z: w.artefact.z }, { radius: 0.4 });
+  assert.ok(path, "you can walk to it");
+  for (const p of w.portals) assert.ok(Math.hypot(p.x - w.artefact.x, p.z - w.artefact.z) > 4, "clear of the portals");
+  // Nothing lies about when the session has nothing here.
+  assert.equal(buildWorld(session("park"), graph("park", "a", "b")).artefact, null);
+  // In the well, by the wall.
+  assert.ok(buildWorld(session("well", [], { ArtefactHere: here }), graph("well", "a")).artefact);
+});

@@ -352,3 +352,102 @@ export function tree(species, s, leaf, bark, seed) {
   crown([0, h + (oak ? 2.7 : 3.0) * s, 0], [(oak ? 1.5 : 1.3) * s, (oak ? 1.2 : 1.5) * s, (oak ? 1.5 : 1.3) * s], scaleRgb(leaf, 1.1));
   return { polys: k.polys, spread: (oak ? 2.4 : 2.0) * s };
 }
+
+// ── Artefacts ───────────────────────────────────────────────────────────────
+
+const BRASS = [200, 158, 62], GOLD = [222, 182, 74], PAPER = [232, 220, 188], IRON = [70, 70, 76];
+
+// artefact is a thing an expedition sends you for, by its kind (game.Artefact
+// in the server), about a hand's span to a forearm's, standing at the origin
+// on a weathered stone plinth (so it shows above the grass) with its glowing
+// part lit (mat "glow").
+export function artefact(kind) {
+  const k = new Kit();
+  // The plinth: a squat, worn column.
+  k.limb([0, 0, 0], [0, 0.62, 0], 0.24, 0.2, 7, [128, 124, 116], { mat: "stone" });
+  k.limb([0, 0.62, 0], [0, 0.68, 0], 0.27, 0.27, 7, [140, 136, 128], { mat: "stone" });
+  const y = 0.68, plinth = k.polys.length;
+  switch (kind) {
+    case "key":
+      k.limb([-0.16, y + 0.05, 0], [0.12, y + 0.05, 0], 0.025, 0.025, 6, BRASS, { mat: "metal" });
+      for (let i = 0; i < 8; i++) {
+        const a0 = (i / 8) * TAU, a1 = ((i + 1) / 8) * TAU, r = 0.07;
+        k.limb([0.19 + Math.cos(a0) * r, y + 0.05, Math.sin(a0) * r], [0.19 + Math.cos(a1) * r, y + 0.05, Math.sin(a1) * r], 0.018, 0.018, 5, BRASS, { mat: "metal", caps: false });
+      }
+      k.box(-0.15, -0.12, y + 0.0, y + 0.05, -0.02, 0.06, BRASS, "metal");
+      k.box(-0.1, -0.07, y + 0.0, y + 0.05, -0.02, 0.05, BRASS, "metal");
+      k.blob([0.19, y + 0.05, 0], [0.035, 0.035, 0.035], [120, 230, 200], { mat: "glow", seed: 8 });
+      break;
+    case "jar":
+      k.limb([0, y, 0], [0, y + 0.3, 0], 0.1, 0.1, 10, [170, 200, 230], { mat: "glass" });
+      k.limb([0, y + 0.3, 0], [0, y + 0.35, 0], 0.08, 0.08, 10, [120, 90, 60], { mat: "wood" });
+      k.blob([0, y + 0.14, 0], [0.06, 0.08, 0.06], [255, 244, 190], { mat: "glow", seed: 9 });
+      break;
+    case "cog": {
+      const n = 10;
+      k.limb([0, y + 0.2, -0.03], [0, y + 0.2, 0.03], 0.16, 0.16, 20, IRON, { mat: "metal" });
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU, cx = Math.cos(a) * 0.19, cy = y + 0.2 + Math.sin(a) * 0.19;
+        k.box(cx - 0.03, cx + 0.03, cy - 0.03, cy + 0.03, -0.03, 0.03, IRON, "metal");
+      }
+      k.limb([0, y + 0.2, -0.04], [0, y + 0.2, 0.04], 0.04, 0.04, 8, GOLD, { mat: "glow" });
+      k.box(-0.03, 0.03, y, y + 0.03, -0.05, 0.05, IRON, "metal");
+      break;
+    }
+    case "map":
+      k.limb([-0.18, y + 0.04, 0], [0.18, y + 0.04, 0], 0.04, 0.04, 8, PAPER);
+      k.face([[-0.16, y + 0.005, 0.03], [0.16, y + 0.005, 0.03], [0.16, y + 0.005, 0.24], [-0.16, y + 0.005, 0.24]], [216, 196, 150], [0, y - 1, 0.1]);
+      k.face([[-0.1, y + 0.008, 0.08], [0.06, y + 0.008, 0.12], [-0.02, y + 0.008, 0.2]], [150, 70, 60], [0, y - 1, 0.1], "glow");
+      break;
+    case "stone":
+      k.blob([0, y + 0.13, 0], [0.16, 0.13, 0.13], [110, 100, 140], { jag: 0.25, seed: 4, mat: "stone" });
+      k.blob([0, y + 0.13, 0], [0.12, 0.1, 0.1], [150, 120, 255], { jag: 0.3, seed: 11, mat: "glow" });
+      break;
+    case "lantern":
+      k.box(-0.1, 0.1, y, y + 0.04, -0.1, 0.1, IRON, "metal");
+      k.box(-0.1, 0.1, y + 0.3, y + 0.34, -0.1, 0.1, IRON, "metal");
+      for (const [x, z] of [[-0.09, -0.09], [0.09, -0.09], [-0.09, 0.09], [0.09, 0.09]]) k.box(x - 0.012, x + 0.012, y, y + 0.32, z - 0.012, z + 0.012, IRON, "metal");
+      k.limb([0, y + 0.34, 0], [0, y + 0.42, 0], 0.03, 0.02, 6, IRON, { mat: "metal" });
+      k.blob([0, y + 0.17, 0], [0.06, 0.1, 0.06], [255, 200, 110], { mat: "glow", seed: 6 });
+      break;
+    case "ticket":
+      k.box(-0.14, 0.14, y, y + 0.012, -0.07, 0.07, [214, 196, 120]);
+      k.box(-0.14, 0.14, y + 0.012, y + 0.016, -0.02, 0.02, [170, 50, 40]);
+      k.box(0.06, 0.1, y + 0.012, y + 0.017, -0.05, 0.05, [255, 220, 140], "glow");
+      break;
+    case "book":
+      k.box(-0.15, 0.15, y, y + 0.07, -0.11, 0.11, [110, 40, 46], "wood");
+      k.box(-0.14, 0.15, y + 0.01, y + 0.06, -0.1, 0.1, PAPER);
+      k.box(-0.04, 0.04, y + 0.07, y + 0.075, -0.06, 0.06, GOLD, "glow");
+      break;
+    case "bell":
+      k.limb([0, y + 0.02, 0], [0, y + 0.3, 0], 0.15, 0.06, 12, BRASS, { mat: "metal" });
+      k.limb([0, y + 0.3, 0], [0, y + 0.36, 0], 0.025, 0.025, 6, BRASS, { mat: "metal" });
+      k.blob([0, y + 0.05, 0], [0.04, 0.04, 0.04], [160, 220, 255], { mat: "glow", seed: 2 });
+      break;
+    case "compass":
+      k.limb([0, y, 0], [0, y + 0.05, 0], 0.13, 0.13, 16, BRASS, { mat: "metal" });
+      k.limb([0, y + 0.05, 0], [0, y + 0.052, 0], 0.11, 0.11, 16, [240, 236, 220]);
+      k.face([[0, y + 0.056, 0.1], [0.02, y + 0.056, 0], [-0.02, y + 0.056, 0]], [220, 40, 40], [0, y - 1, 0], "glow");
+      k.face([[0, y + 0.056, -0.1], [-0.02, y + 0.056, 0], [0.02, y + 0.056, 0]], [60, 60, 70], [0, y - 1, 0]);
+      break;
+    case "feather":
+      k.limb([0, y + 0.01, -0.2], [0, y + 0.03, 0.2], 0.008, 0.004, 4, [230, 230, 220]);
+      k.blob([0, y + 0.03, 0.03], [0.07, 0.015, 0.17], [90, 200, 220], { mat: "glow", seed: 3 });
+      break;
+    default: // a pocket watch
+      k.limb([0, y, 0], [0, y + 0.04, 0], 0.11, 0.11, 16, GOLD, { mat: "metal" });
+      k.limb([0, y + 0.04, 0], [0, y + 0.042, 0], 0.095, 0.095, 16, [245, 240, 225]);
+      k.box(-0.004, 0.004, y + 0.043, y + 0.046, 0, 0.08, [30, 30, 30]);
+      k.box(0, 0.06, y + 0.043, y + 0.046, -0.004, 0.004, [30, 30, 30]);
+      k.limb([0, y + 0.02, 0.11], [0, y + 0.02, 0.15], 0.02, 0.02, 6, GOLD, { mat: "metal" });
+      k.blob([0, y + 0.05, 0], [0.02, 0.01, 0.02], [255, 230, 150], { mat: "glow", seed: 5 });
+  }
+  // Half as big again as life, and tipped up to face you: a thing to spot
+  // from across the place.
+  const big = (v) => {
+    const ly = (v[1] - y) * 1.5, lz = v[2] * 1.5, tip = 0.35;
+    return [v[0] * 1.5, y + ly * Math.cos(tip) + lz * Math.sin(tip) + 0.04, -ly * Math.sin(tip) + lz * Math.cos(tip)];
+  };
+  return k.polys.map((q, i) => (i < plinth ? q : { ...q, pts: q.pts.map(big), from: big(q.from) }));
+}

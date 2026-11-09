@@ -339,6 +339,7 @@ function step(dt, t) {
     if (live.rings && (!live.lastStep || t - live.lastStep > 420)) { live.lastStep = t; live.rings.push({ x: player.x, z: player.z, t: t + 900 }); }
   }
   checkPortals(from);
+  checkArtefact();
   // A rift close by hums, louder as you near it: hunting one down by ear.
   let near = Infinity;
   for (const p of world.portals) if (p.kind === "rift" && !p.back) near = Math.min(near, Math.hypot(p.x - player.x, p.z - player.z));
@@ -404,6 +405,19 @@ function checkPortals(from) {
   const passed = step > 0 && step < 5 && candidates.find((p) => crossed(p, from, player));
   if (passed) enter(passed);
   else if (nearest < reach) enter(hit);
+}
+
+// checkArtefact takes the artefact lying here when you reach it (and it
+// chimes, louder as you near it, so it can be found by ear).
+let taking = false;
+function checkArtefact() {
+  const a = world.artefact;
+  if (!a) { sound.artefact(0); return; }
+  const d = Math.hypot(a.x - player.x, a.z - player.z);
+  sound.artefact(Math.max(0, 1 - d / 30));
+  if (d > 1.3 || taking || pending) return;
+  taking = true;
+  runMove("take").catch((err) => console.warn("Taking the artefact didn't reach the server:", err)).finally(() => { taking = false; });
 }
 
 async function enter(portal) {
@@ -970,11 +984,18 @@ function celebrate(prev, sess) {
   } else if ((sess.ObjectivesDone || 0) > (prev.ObjectivesDone || 0)) {
     party = { start: performance.now(), big: false, bits: confetti(90) };
     notice = { text: `Objective ${sess.ObjectivesDone} of ${sess.ObjectiveCount} complete!`, until: performance.now() + 4000, good: true };
+  } else if (sess.Carrying && !prev.Carrying) {
+    party = { start: performance.now(), big: false, bits: confetti(70) };
+    notice = { text: `You found ${sess.Carrying}! Now follow the beacon home.`, until: performance.now() + 5000, good: true };
   } else if (sess.ReachedTarget && !prev.ReachedTarget) {
     party = { start: performance.now(), big: false, bits: confetti(50) };
     notice = { text: "Objective reached — now follow the beacon home.", until: performance.now() + 4000, good: true };
+  } else if (sess.ArtefactHere && (!prev.ArtefactHere || prev.Location !== sess.Location)) {
+    notice = { text: `${cap(sess.ArtefactHere.Name)} is somewhere here. Listen for it, and look for its glint.`, until: performance.now() + 5000, good: true };
   }
 }
+
+const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 function confetti(n) {
   const colours = ["#ffd65c", "#78e6aa", "#ff6fb0", "#6ea8ff", "#c79bff"];
@@ -1075,7 +1096,8 @@ function showPeek() {
   }
   const p = ahead && ahead.tag.startsWith("portal:") ? world.portals[+ahead.tag.slice(7)] : null;
   const goal = way && way.portal ? `Follow the beacon: ${way.text}${state && state.session && state.session.Goal && state.session.Goal.Home ? ", on the way home" : ""}.` : null;
-  const text = p ? `${p.title} — ${p.peek}` : goal || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
+  const hunt = world.artefact ? `Find ${world.artefact.name}: listen for its chime, look for its glint (or type search, for ${Math.round((state && state.session && state.session.SearchCost) || 30)}).` : null;
+  const text = p ? `${p.title} — ${p.peek}` : goal || hunt || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
   if (peekEl.textContent !== text) peekEl.textContent = text;
   peekEl.classList.toggle("ahead", !!p);
 }
@@ -1242,6 +1264,7 @@ if (root) {
     weather: world && world.weather ? world.weather.kind : null,
     life: { strollers: (live.strollers || []).length, birds: (live.birds || []).length, figures: (live.strollers || []).some((p) => p.s.hidden) },
     previews: shown.map((pv) => pv.portal.command),
+    artefact: world && world.artefact ? { x: world.artefact.x, z: world.artefact.z, name: world.artefact.name, kind: world.artefact.kind } : null,
     pending, armed, keys: [...keys], renderer: gl3d ? gl3d.kind || "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
   });
   root.walkInto = (command) => {

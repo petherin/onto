@@ -78,14 +78,21 @@ function renderScene(s) {
 function renderDoors(sess, graphNodes, edges) {
   const names = new Map(graphNodes.map((n) => [n.ID, n]));
   const doors = edges.filter((e) => e.From === sess.Location && isPhysical(e.Mode) && names.get(e.To)?.Reachable);
-  doorsEl.innerHTML = doors.length
+  // The artefact the expedition sent you for, when it lies here: the walk
+  // view finds it by looking; here, a search finds it, for a price.
+  const a = sess.ArtefactHere;
+  const search = a
+    ? `<button class="scene-door scene-search" data-search title="Search the place for it (the walk view lets you find it by looking, for nothing)">` +
+      `<span class="door-name">🔍 Search for ${escapeHtml(a.Name)}</span><span class="door-how">search · ${Math.round(sess.SearchCost || 30)}</span></button>`
+    : "";
+  doorsEl.innerHTML = search + (doors.length
     ? doors.map((e) => {
       const n = names.get(e.To);
       return `<button class="scene-door" data-travel="${escapeHtml(e.To)}" title="${escapeHtml(n.Description || "")}">` +
         `<span class="door-name">${escapeHtml(placeName(n.Name) || e.To)}</span>` +
         `<span class="door-how">${escapeHtml(e.Mode)} · ${Math.round(e.Cost)}</span></button>`;
     }).join("")
-    : '<span class="scene-none">No way on by foot or vehicle. Try a rift.</span>';
+    : '<span class="scene-none">No way on by foot or vehicle. Try a rift.</span>');
 }
 
 // renderRifts lists every reality move, cheapest first: forward into a new
@@ -154,6 +161,7 @@ function askValue(mode, btn) {
 }
 
 doorsEl.addEventListener("click", (e) => {
+  if (e.target.closest("[data-search]")) { runMove("search", e.target.closest("[data-search]")); return; }
   const btn = e.target.closest("[data-travel]");
   if (btn) runMove("travel " + btn.dataset.travel, btn);
 });

@@ -336,7 +336,7 @@ func TestState_GameFieldsSerialized(t *testing.T) {
 	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&keyed))
 	_ = resp.Body.Close()
-	for _, key := range []string{"HasEnergy", "EnergyMax", "Energy", "RemainingEnergy", "RegenPerMove", "HasTarget", "TargetAddress", "TargetShortAddress", "ReachedTarget", "Won", "ObjectiveCount", "ObjectivesDone", "Objectives", "Par", "Stars"} {
+	for _, key := range []string{"HasEnergy", "EnergyMax", "Energy", "RemainingEnergy", "RegenPerMove", "HasTarget", "TargetAddress", "TargetShortAddress", "ReachedTarget", "Won", "ObjectiveCount", "ObjectivesDone", "Objectives", "Par", "Stars", "Quest", "Carrying", "CarryingKind", "ArtefactHere", "SearchCost"} {
 		assert.Containsf(t, keyed.Session, key, "session JSON must expose %q for the game HUD", key)
 	}
 

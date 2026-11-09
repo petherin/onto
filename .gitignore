@@ -45,3 +45,6 @@ coverage.out
 # in-code seed graph (buildDefaultUniverse in internal/bootstrap/bootstrap.go)
 # instead.
 data/locations.json
+
+# Personal bests (beside the save file)
+data/bests.json

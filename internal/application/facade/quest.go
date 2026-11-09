@@ -39,6 +39,7 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 	if a.energyInForce() {
 		s.SetEnergy(a.energyMax, a.energyRegen)
 	}
+	a.questKey, a.questLabel = "", ""
 	switch {
 	case len(a.targets) > 0:
 		s.SetTargets(a.targets)
@@ -46,6 +47,8 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 		if chain, ok := a.buildRandomQuest(a.energyMax); ok {
 			s.SetTargets(chain)
 		}
+	case a.expeditions:
+		a.applyDailyExpedition(s)
 	}
 }
 
@@ -53,7 +56,9 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 // objective pool is configured (ONTO_OBJECTIVES, game mode on). Otherwise the
 // quest is fixed and 'quest' just says so, so delivery layers can hide the
 // action.
-func (a *App) CanRollQuest() bool { return !a.gameOff && len(a.objectivePool) > 0 }
+func (a *App) CanRollQuest() bool {
+	return !a.gameOff && (len(a.objectivePool) > 0 || (a.expeditions && len(a.targets) == 0))
+}
 
 // NewQuest re-rolls the quest chain from the configured objective pool, resetting
 // objective progress (and the win flag) while keeping the current position and
@@ -64,6 +69,9 @@ func (a *App) CanRollQuest() bool { return !a.gameOff && len(a.objectivePool) > 
 // spent down to nothing no quest fits and the current quest is left unchanged
 // with the reason reported.
 func (a *App) NewQuest() string {
+	if len(a.objectivePool) == 0 && a.expeditions && len(a.targets) == 0 {
+		return a.NewExpedition()
+	}
 	if len(a.objectivePool) == 0 {
 		return "No objective pool configured — the quest is fixed."
 	}
@@ -72,6 +80,7 @@ func (a *App) NewQuest() string {
 		return NoAffordableQuestMessage
 	}
 	a.session.SetTargets(chain)
+	a.questKey, a.questLabel = "", ""
 	var b strings.Builder
 	fmt.Fprintf(&b, "New quest — %d objectives:", len(chain))
 	for i, t := range chain {

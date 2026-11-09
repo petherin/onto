@@ -21,7 +21,7 @@
 import { axisActive, isPhysical, modeStyle, requiredTransition, TRANSITIONS_BY_COST } from "../logic.js";
 import { lookFor, PALETTES, rng, signText } from "../look.js";
 import { characterOf, countryside, FAMILY, TERRAIN, town, UNDER_HALF, underground } from "./kinds.js";
-import { BROAD, car as carModel, CONIFER, person as personModel, personLook, posed, tree as treeModel } from "./models.js";
+import { artefact as artefactModel, BROAD, car as carModel, CONIFER, person as personModel, personLook, posed, tree as treeModel } from "./models.js";
 
 const TAU = Math.PI * 2;
 
@@ -1415,6 +1415,24 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     }, at.doors[k], portals.length));
   });
 
+  // The artefact the expedition sent you for, when it lies here: hidden about
+  // the place as the rifts are (in the same spot each time; in the well, by
+  // the wall), on a plinth, glinting.
+  let found = null;
+  const here = sess.ArtefactHere;
+  if (here) {
+    const taken = portals.map((p) => ({ x: p.x, z: p.z, r: 5 })).concat(B.anim.figures.map((f) => ({ x: f.x, z: f.z, r: 2.5 })));
+    const spot = small ? [{ x: 1.4, z: 0.6, yaw: 0 }]
+      : hideRifts({ colliders: B.colliders, bounds: { half: B.half || HALF } }, B.nooks || [], 1, here.Seed >>> 0, taken);
+    if (spot) {
+      const [{ x, z }] = spot, yaw = ((here.Seed >>> 8) % 360) * (TAU / 360);
+      B.on(x, z, () => B.model(artefactModel(here.Kind), x, z, yaw));
+      B.post(x, z, 0.3);
+      const glint = B.sprite([x, 1.05, z], sparkle, 40);
+      found = { x, z, name: here.Name, kind: here.Kind, glint };
+    }
+  }
+
   // The lie of the land: none below ground, in the well or under a flood.
   const landKind = look.vis.has("never-built") || look.era === "prehistory" ? "forest" : look.era === "far-future" ? "town" : character.kind;
   for (const p of B.ground) if (p.mat === "water") { // a pond lies level
@@ -1451,10 +1469,33 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     eye: look.observer === "child" ? 1.05 : 1.65,
     // The height of the ground at (x, z).
     heightAt: heightAt || (() => 0),
+    // The artefact lying here, still to find ({ x, z, name, kind }), or null.
+    artefact: found,
   };
   if (heightAt) drape(world, heightAt);
   for (const p of portals) if (p.y === undefined) p.y = 0;
   return world;
+}
+
+// sparkle is an artefact's glint: motes of light turning about it, so it
+// catches the eye from across the place.
+function sparkle(c, x, y, sc) {
+  const t = performance.now() / 1000;
+  c.save();
+  c.globalCompositeOperation = "lighter";
+  const halo = c.createRadialGradient(x, y, 0, x, y, 0.55 * sc);
+  halo.addColorStop(0, `rgba(255,232,160,${0.35 + 0.15 * Math.sin(t * 3)})`);
+  halo.addColorStop(1, "rgba(255,232,160,0)");
+  c.fillStyle = halo;
+  c.beginPath(); c.arc(x, y, 0.55 * sc, 0, TAU); c.fill();
+  for (let i = 0; i < 6; i++) {
+    const a = t * 1.3 + i * (TAU / 6), r = (0.35 + 0.1 * Math.sin(t * 2 + i)) * sc;
+    const px = x + Math.cos(a) * r, py = y - Math.sin(t * 1.7 + i) * 0.25 * sc - 0.2 * sc;
+    const s = Math.max(1.2, 0.035 * sc) * (0.6 + 0.4 * Math.sin(t * 5 + i * 2));
+    c.fillStyle = "rgba(255,236,170,0.9)";
+    c.beginPath(); c.arc(px, py, s, 0, TAU); c.fill();
+  }
+  c.restore();
 }
 
 // weatherFor is the weather in a reality, seeded from it (not the place) so

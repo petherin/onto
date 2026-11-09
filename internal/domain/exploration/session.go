@@ -33,10 +33,15 @@ type Entity struct {
 	// to do. reachedCurrent records that the current objective's waypoint has
 	// been reached this trip and only the return home remains. won records that
 	// every objective has been completed.
-	maxEnergy      float64
-	energy         float64
-	regenPerMove   float64
-	targets        []universe.CoordinateVO
+	maxEnergy    float64
+	energy       float64
+	regenPerMove float64
+	targets      []universe.CoordinateVO
+	// finds names, for each objective, the artefact to recover there ("" for
+	// a plain waypoint, reached by arriving). An artefact objective is only
+	// reached once the artefact is taken (Take) at its waypoint; carrying it
+	// home completes the objective.
+	finds          []string
 	objectiveIndex int
 	reachedCurrent bool
 	won            bool
@@ -86,7 +91,16 @@ func (s *Entity) SetTarget(target universe.CoordinateVO) {
 // round trip: reach its waypoint, then return to the start location before the
 // next objective begins. The game is won once every objective is completed.
 func (s *Entity) SetTargets(targets []universe.CoordinateVO) {
+	s.SetQuest(targets, nil)
+}
+
+// SetQuest installs a quest chain whose objectives may each name an artefact
+// to recover at their waypoint (finds[i]; "" or a missing entry for a plain
+// waypoint). Progress is reset and re-evaluated as SetTargets does.
+func (s *Entity) SetQuest(targets []universe.CoordinateVO, finds []string) {
 	s.targets = append([]universe.CoordinateVO(nil), targets...)
+	s.finds = make([]string, len(targets))
+	copy(s.finds, finds)
 	s.objectiveIndex = 0
 	s.reachedCurrent = false
 	s.won = false
@@ -101,6 +115,7 @@ func (s *Entity) Clone() *Entity {
 	cp := *s
 	cp.travelHistory = append([]string(nil), s.travelHistory...)
 	cp.contextStack = append([]ContextTransition(nil), s.contextStack...)
+	cp.finds = append([]string(nil), s.finds...)
 	return &cp
 }
 
@@ -221,6 +236,61 @@ func (s *Entity) ReachedTarget() bool {
 // returned home from, in order.
 func (s *Entity) Won() bool { return s.won }
 
+// Finds returns, for each objective, the artefact it asks for ("" for a plain
+// waypoint).
+func (s *Entity) Finds() []string { return append([]string(nil), s.finds...) }
+
+// Find returns the artefact the current objective asks for, or "" when it is
+// a plain waypoint (or there is no objective left).
+func (s *Entity) Find() string {
+	if s.objectiveIndex >= len(s.finds) {
+		return ""
+	}
+	return s.finds[s.objectiveIndex]
+}
+
+// AtFind reports whether the current objective's artefact lies here, still to
+// be taken: the objective names one, it has not been taken, and this is its
+// waypoint.
+func (s *Entity) AtFind() bool {
+	return s.Find() != "" && !s.reachedCurrent &&
+		s.currentCoordinate.OntoAddress() == s.targets[s.objectiveIndex].OntoAddress()
+}
+
+// Carrying returns the artefact being carried home (taken, its objective not
+// yet banked), or "".
+func (s *Entity) Carrying() string {
+	if s.reachedCurrent {
+		return s.Find()
+	}
+	return ""
+}
+
+// Take picks up the current objective's artefact when it lies here (AtFind),
+// marking the objective's waypoint reached: carrying it home completes it. It
+// reports whether there was anything to take.
+func (s *Entity) Take() bool {
+	if !s.AtFind() {
+		return false
+	}
+	s.reachedCurrent = true
+	s.travelHistory = append(s.travelHistory, fmt.Sprintf("took %s at %s", s.Find(), s.currentLocation))
+	s.evaluateGoal()
+	return true
+}
+
+// Search finds the current objective's artefact without looking for it,
+// spending cost (as a move does), and takes it. It reports whether there was
+// anything here to find; nothing is spent when there was not.
+func (s *Entity) Search(cost float64) bool {
+	if !s.AtFind() {
+		return false
+	}
+	s.spend(cost)
+	s.travelHistory = append(s.travelHistory, fmt.Sprintf("searched %s", s.currentLocation))
+	return s.Take()
+}
+
 // evaluateGoal advances the quest against the current position after every
 // movement. Each objective is a round trip completed in order: the current
 // objective's waypoint must be reached first (marking reachedCurrent), and only
@@ -233,7 +303,7 @@ func (s *Entity) evaluateGoal() {
 	if len(s.targets) == 0 || s.objectiveIndex >= len(s.targets) {
 		return
 	}
-	if !s.reachedCurrent &&
+	if !s.reachedCurrent && s.Find() == "" &&
 		s.currentCoordinate.OntoAddress() == s.targets[s.objectiveIndex].OntoAddress() {
 		s.reachedCurrent = true
 	}

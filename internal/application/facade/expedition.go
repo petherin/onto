@@ -1,0 +1,340 @@
+package facade
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/petherin/onto/internal/domain/exploration"
+	"github.com/petherin/onto/internal/domain/game"
+	"github.com/petherin/onto/internal/domain/universe"
+)
+
+// Expeditions: quests whose objectives are artefacts to recover (game.Objective),
+// the daily one the same for everyone that day, and personal bests on them.
+
+// BestsStore keeps personal bests between runs of the app, keyed by quest
+// (game.DailyKey for a day's expedition). Load returns an empty map, not an
+// error, when nothing has been kept yet.
+type BestsStore interface {
+	Load() (map[string]game.Best, error)
+	Save(map[string]game.Best) error
+}
+
+// WithDailyExpedition makes the standard quest (when no fixed chain or
+// objective pool is configured) the day's expedition, and lets 'quest' roll
+// a random expedition.
+func WithDailyExpedition() Option {
+	return func(a *App) { a.expeditions = true }
+}
+
+// WithBests keeps personal bests in store, loading those already kept.
+func WithBests(store BestsStore) Option {
+	return func(a *App) {
+		a.bestsStore = store
+		if store == nil {
+			return
+		}
+		if bests, err := store.Load(); err == nil && bests != nil {
+			a.bests = bests
+		}
+	}
+}
+
+// WithClock sets what the app takes the time to be (which day's expedition
+// is today's); tests pin it.
+func WithClock(now func() time.Time) Option {
+	return func(a *App) { a.now = now }
+}
+
+func (a *App) today() time.Time {
+	if a.now != nil {
+		return a.now()
+	}
+	return time.Now()
+}
+
+// expeditionPlaces are the places an artefact can lie: those in home's
+// reality that can be walked to from home (home included), by name.
+func (a *App) expeditionPlaces() []string {
+	home, ok := a.univ.GetLocation(a.homeID)
+	if !ok {
+		return nil
+	}
+	names := []string{home.Coordinate.Location}
+	for _, loc := range a.univ.AllLocations() {
+		if loc.ID == home.ID || loc.Generated || !loc.Coordinate.SamePhysicalReality(home.Coordinate) {
+			continue
+		}
+		if _, ok := a.pathfinder.FindRoute(a.univ, home.ID, loc.ID); !ok {
+			continue
+		}
+		if _, ok := a.pathfinder.FindRoute(a.univ, loc.ID, home.ID); !ok {
+			continue
+		}
+		names = append(names, loc.Coordinate.Location)
+	}
+	sort.Strings(names[1:])
+	return names
+}
+
+// drawExpedition draws the expedition seeded by seed, affordable on a full
+// energy pool when one is in force.
+func (a *App) drawExpedition(seed int64) ([]game.Objective, bool) {
+	home, ok := a.univ.GetLocation(a.homeID)
+	if !ok {
+		return nil, false
+	}
+	return game.DrawExpedition(seed, home.Coordinate, a.expeditionPlaces(), func(chain []universe.CoordinateVO) bool {
+		return !a.energyInForce() || a.chainPar(chain) <= a.energyMax
+	})
+}
+
+// startExpedition sets out from home on objectives with a full energy pool and
+// no cost run up, keeping the map: a fair start for a scored run.
+func (a *App) startExpedition(objectives []game.Objective, key, label string) {
+	home, ok := a.univ.GetLocation(a.homeID)
+	if !ok {
+		return
+	}
+	s := exploration.NewEntity(a.homeID, home.Coordinate)
+	if a.energyInForce() {
+		s.SetEnergy(a.energyMax, a.energyRegen)
+	}
+	where := make([]universe.CoordinateVO, len(objectives))
+	finds := make([]string, len(objectives))
+	for i, o := range objectives {
+		where[i], finds[i] = o.Where, o.Artefact.Name
+	}
+	s.SetQuest(where, finds)
+	a.session = s
+	a.questKey, a.questLabel = key, label
+}
+
+// applyDailyExpedition installs today's expedition on s (used for a fresh
+// session); it reports whether there was one to install.
+func (a *App) applyDailyExpedition(s *exploration.Entity) bool {
+	day := a.today()
+	objectives, ok := a.drawExpedition(game.DailySeed(day))
+	if !ok {
+		return false
+	}
+	where := make([]universe.CoordinateVO, len(objectives))
+	finds := make([]string, len(objectives))
+	for i, o := range objectives {
+		where[i], finds[i] = o.Where, o.Artefact.Name
+	}
+	s.SetQuest(where, finds)
+	a.questKey, a.questLabel = game.DailyKey(day), dailyLabel(day)
+	return true
+}
+
+func dailyLabel(day time.Time) string {
+	return "Daily expedition, " + day.UTC().Format("2 January 2006")
+}
+
+// Daily sets out on today's expedition from home.
+func (a *App) Daily() string {
+	if !a.GameMode() {
+		return "Game mode is off — 'game on' to play the daily expedition."
+	}
+	day := a.today()
+	objectives, ok := a.drawExpedition(game.DailySeed(day))
+	if !ok {
+		return NoAffordableQuestMessage
+	}
+	a.startExpedition(objectives, game.DailyKey(day), dailyLabel(day))
+	return a.expeditionBriefing("Today's expedition")
+}
+
+// NewExpedition sets out from home on a fresh random expedition.
+func (a *App) NewExpedition() string {
+	if !a.GameMode() {
+		return "Game mode is off — 'game on' to set out on an expedition."
+	}
+	objectives, ok := a.drawExpedition(a.today().UnixNano())
+	if !ok {
+		return NoAffordableQuestMessage
+	}
+	a.startExpedition(objectives, "", "Expedition")
+	return a.expeditionBriefing("A new expedition")
+}
+
+// expeditionBriefing describes the expedition just set out on.
+func (a *App) expeditionBriefing(title string) string {
+	var b strings.Builder
+	finds := a.session.Finds()
+	fmt.Fprintf(&b, "%s — recover %d artefacts, bringing each one home before setting out for the next:", title, len(finds))
+	for i := range finds {
+		fmt.Fprintf(&b, "\n  %d. %s", i+1, a.objectiveLabel(i))
+	}
+	fmt.Fprintf(&b, "\nFind each where it lies (in the walk view it is hidden about the place; 'search' finds it for %.0f). Par %.0f.", game.SearchCost, a.objectivePar())
+	if best, ok := a.bests[a.questKey]; ok && a.questKey != "" {
+		fmt.Fprintf(&b, "\nYour best: %s (%.0f).", starBar(best.Stars), best.Cost)
+	}
+	return b.String()
+}
+
+// objectiveLabel says what objective i asks for: an artefact and where it
+// lies, or a waypoint to reach.
+func (a *App) objectiveLabel(i int) string {
+	targets, finds := a.session.Targets(), a.session.Finds()
+	if i < 0 || i >= len(targets) {
+		return ""
+	}
+	if finds[i] != "" {
+		return fmt.Sprintf("Recover %s from %s", finds[i], a.placeInWords(targets[i]))
+	}
+	return "Reach " + targets[i].ShortOntoAddress()
+}
+
+// placeInWords says where c is, in words, as it differs from home: "Kirkstall
+// Abbey, as an owl senses it", "the Park in quantum branch Q2, one
+// simulation deep".
+func (a *App) placeInWords(c universe.CoordinateVO) string {
+	home, ok := a.univ.GetLocation(a.homeID)
+	if !ok {
+		return c.ShortOntoAddress()
+	}
+	h := home.Coordinate
+	var parts []string
+	if c.Quantum != h.Quantum {
+		parts = append(parts, "in quantum branch "+c.Quantum)
+	}
+	if c.Simulation != h.Simulation {
+		deep := map[int]string{1: "one simulation deep", 2: "two simulations deep", 3: "three simulations deep"}[c.Simulation]
+		if deep == "" {
+			deep = fmt.Sprintf("%d simulations deep", c.Simulation)
+		}
+		parts = append(parts, deep)
+	}
+	if c.Consensus != h.Consensus {
+		parts = append(parts, fmt.Sprintf("where consensus has drifted (c%d)", c.Consensus))
+	}
+	if c.Observer != h.Observer {
+		parts = append(parts, "as "+article(c.Observer)+" senses it")
+	}
+	for _, other := range []bool{c.HubbleVolume != h.HubbleVolume, c.Universe != h.Universe, c.Mathematics != h.Mathematics, !c.Time.Equal(h.Time)} {
+		if other {
+			return c.ShortOntoAddress()
+		}
+	}
+	place := c.Location
+	if place == h.Location {
+		place = "home"
+	}
+	if len(parts) == 0 {
+		return place
+	}
+	if len(parts) == 1 && !strings.HasPrefix(parts[0], "in ") {
+		return place + ", " + parts[0]
+	}
+	return place + " " + strings.Join(parts, ", ")
+}
+
+// article puts "a" or "an" before a noun.
+func article(noun string) string {
+	if noun != "" && strings.ContainsRune("aeiou", rune(strings.ToLower(noun)[0])) {
+		return "an " + noun
+	}
+	return "a " + noun
+}
+
+// Take picks up the artefact lying here: the walk view sends it when you
+// reach the artefact.
+func (a *App) Take() string {
+	find := a.session.Find()
+	if !a.session.Take() {
+		return a.nothingHere()
+	}
+	a.markDirty()
+	return fmt.Sprintf("You take %s.", find)
+}
+
+// Search finds the artefact lying here without looking for it, for
+// game.SearchCost.
+func (a *App) Search() string {
+	if !a.session.AtFind() {
+		return a.nothingHere()
+	}
+	if msg, ok := a.afford("search", game.SearchCost); !ok {
+		return msg
+	}
+	find := a.session.Find()
+	a.session.Search(game.SearchCost)
+	a.markDirty()
+	return fmt.Sprintf("You search the place and find %s. (%.0f)", find, game.SearchCost)
+}
+
+func (a *App) nothingHere() string {
+	if c := a.session.Carrying(); c != "" {
+		return fmt.Sprintf("You're carrying %s — take it home.", c)
+	}
+	if f := a.session.Find(); f != "" {
+		return fmt.Sprintf("%s isn't here: it lies at %s.", capitalise(f), a.placeInWords(a.session.Target()))
+	}
+	return "There's nothing here to find."
+}
+
+func capitalise(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// recordBest keeps the finished run as the quest's personal best when it is
+// one, saying so.
+func (a *App) recordBest() string {
+	if a.questKey == "" {
+		return ""
+	}
+	par := a.objectivePar()
+	run := game.Best{Stars: game.Stars(a.session.CumulativeCost(), par), Cost: a.session.CumulativeCost(), Par: par}
+	if a.bests == nil {
+		a.bests = map[string]game.Best{}
+	}
+	prev, had := a.bests[a.questKey]
+	if had && !run.Beats(prev) {
+		return fmt.Sprintf("Your best: %s (%.0f).", starBar(prev.Stars), prev.Cost)
+	}
+	a.bests[a.questKey] = run
+	if a.bestsStore != nil {
+		_ = a.bestsStore.Save(a.bests)
+	}
+	if had {
+		return "A new personal best!"
+	}
+	return ""
+}
+
+// Best returns the personal best on the current quest, if there is one.
+func (a *App) Best() (game.Best, bool) {
+	if a.questKey == "" {
+		return game.Best{}, false
+	}
+	b, ok := a.bests[a.questKey]
+	return b, ok
+}
+
+// Bests lists the personal bests on daily expeditions, latest first.
+func (a *App) Bests() string {
+	var keys []string
+	for k := range a.bests {
+		if strings.HasPrefix(k, "daily-") {
+			keys = append(keys, k)
+		}
+	}
+	if len(keys) == 0 {
+		return "No personal bests yet — 'daily' sets out on today's expedition."
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(keys)))
+	var b strings.Builder
+	b.WriteString("Personal bests on the daily expeditions:")
+	for _, k := range keys {
+		best := a.bests[k]
+		fmt.Fprintf(&b, "\n  %s  %s  %.0f (par %.0f)", strings.TrimPrefix(k, "daily-"), starBar(best.Stars), best.Cost, best.Par)
+	}
+	return b.String()
+}

@@ -7,8 +7,10 @@ package facade
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/petherin/onto/internal/domain/exploration"
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/navigation"
 	"github.com/petherin/onto/internal/domain/universe"
 )
@@ -89,6 +91,18 @@ type App struct {
 	// gameOff is set by 'game off' (SetGameMode): the configured rules above
 	// are kept but not applied, to the session or to a reset one.
 	gameOff bool
+	// expeditions makes the standard quest the day's expedition (artefacts to
+	// recover; WithDailyExpedition), and 'quest' roll random ones.
+	expeditions bool
+	// questKey names the quest being played, for its personal best
+	// (game.DailyKey for a day's expedition; "" for one not kept), and
+	// questLabel says what it is.
+	questKey, questLabel string
+	// bests are the personal bests by quest key, kept in bestsStore.
+	bests      map[string]game.Best
+	bestsStore BestsStore
+	// now is the time (which day's expedition is today's); nil for the clock.
+	now func() time.Time
 
 	// initialLocations/initialEdges are the map Reset rebuilds: by default
 	// the universe as it was at construction (startup), or the built-in base

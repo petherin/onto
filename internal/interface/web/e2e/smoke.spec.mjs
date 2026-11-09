@@ -394,3 +394,37 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
 });
+
+test("sets out on the day's expedition and finds the first artefact by walking to it", async ({ page, request }) => {
+  test.setTimeout(90000);
+  const errors = watchErrors(page);
+  await page.goto("/");
+  const view = page.locator("#world-view");
+  await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
+  await page.fill("#cmd", "daily");
+  await page.press("#cmd", "Enter");
+  await expect(page.locator("#objective")).toContainText("recover");
+
+  // To where the first artefact lies (by the server's moves: the walk there
+  // is another test's business).
+  const exec = async (command) => (await (await request.post("/api/execute", { data: { command } })).json()).session;
+  let sess = await exec("where");
+  const goal = sess.Goal;
+  for (let i = 0; i < Number(goal.Quantum.slice(1)); i++) sess = await exec("shift");
+  for (let i = 0; i < goal.Simulation; i++) sess = await exec("simulate");
+  for (let i = 0; i < goal.Consensus; i++) sess = await exec("drift");
+  if (goal.Observer !== "Human") sess = await exec(`observe ${goal.Observer}`);
+  if (goal.Location !== "Home") sess = await exec(`travel ${goal.Location}`);
+  expect(sess.ArtefactHere).toBeTruthy();
+  await page.reload();
+
+  // It lies hidden about the place; walk up to it and it is taken.
+  await expect.poll(() => view.evaluate((v) => v.walkState().artefact), { timeout: 30_000 }).toBeTruthy();
+  const a = await view.evaluate((v) => v.walkState().artefact);
+  expect(a.name).toBe(sess.ArtefactHere.Name);
+  await view.evaluate((v, p) => v.walkPose({ x: p.x + 1, z: p.z, yaw: -Math.PI / 2, pitch: 0 }), a);
+  await expect(page.locator("#objective")).toContainText("carrying", { timeout: 15_000 });
+  await expect.poll(() => view.evaluate((v) => v.walkState().artefact)).toBe(null);
+  expect((await exec("where")).Carrying).toBe(a.name);
+  expect(errors).toEqual([]);
+});

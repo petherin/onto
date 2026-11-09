@@ -28,6 +28,14 @@ export default defineConfig({
     env: {
       ONTO_WEB_ADDR: `127.0.0.1:${PORT}`,
       ONTO_DATA_FILE: join(tmpdir(), `onto-e2e-${process.pid}.json`),
+      ONTO_BESTS_FILE: join(tmpdir(), `onto-e2e-bests-${process.pid}.json`),
+      // A fixed quest (Q2 of home, then one simulation deep), so the tests
+      // don't hang on the day's expedition; the expedition test sets out on
+      // that itself.
+      ONTO_QUEST: [
+        "onto://Classical/Origin/Local/Q2/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home@Human",
+        "onto://Classical/Origin/Local/Q0/Milky_Way/Solar_System/Earth/United_Kingdom/Yorkshire/Leeds/Home/sim:1@Human",
+      ].join(","),
     },
   },
 });
