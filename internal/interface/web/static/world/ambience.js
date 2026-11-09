@@ -2,7 +2,8 @@
 //
 // Each place has its sound, made on the spot with Web Audio (no recordings):
 // wind, always, stronger in rain and mist; rain hissing when it rains; the
-// shimmering hum of a rift close by, louder the nearer it is;
+// shimmering hum of a rift close by, louder the nearer it is; below ground,
+// only a draught and water dripping;
 // birdsong by day in the park and the streets, crickets at night; trains
 // rumbling at the station, a tram's bell in the 1950s, hooves and cart
 // wheels in the 1800s; a hum under everything inside a simulation, deeper
@@ -117,15 +118,19 @@ export function createAmbience() {
     if (!running || !world) return;
     const L = world.look, day = world.light ? world.light.day : 1, wx = world.weather ? world.weather.kind : "clear";
     const wet = wx === "rain" || wx === "snow";
-    const outdoors = L.place !== "well";
-    if (outdoors && day > 0.4 && !wet && ["park", "home", "street", "kirkstall-abbey"].includes(L.place) && Math.random() < 0.7) {
+    const outdoors = L.place !== "well" && !world.indoor;
+    if (outdoors && day > 0.4 && !wet && L.place !== "station" && L.place !== "city-centre" && Math.random() < 0.7) {
       const base = 2400 + Math.random() * 2200; // a few notes of song
       for (let i = 0; i < 2 + Math.floor(Math.random() * 4); i++) chirp(base * (1 + Math.random() * 0.3), base * (0.7 + Math.random() * 0.6), 0.07 + Math.random() * 0.06, 0.05, i * 0.11);
     }
     if (outdoors && day < 0.3 && !wet) { // crickets
       for (let i = 0; i < 6; i++) chirp(4600, 4500, 0.025, 0.018, i * 0.06);
     }
-    if (L.place === "station" && Math.random() < 0.12) swell(110, 7, 0.22);
+    if ((L.place === "station" || world.kind === "railway") && Math.random() < 0.12) swell(110, 7, 0.22);
+    if (world.indoor && Math.random() < 0.5) { // Water dripping somewhere in the dark.
+      const f = 900 + Math.random() * 900;
+      chirp(f, f * 0.55, 0.09, 0.05);
+    }
     if (L.era === "trams" && Math.random() < 0.08) { chirp(1650, 1640, 0.5, 0.06); chirp(1650, 1640, 0.5, 0.06, 0.35); }
     if ((L.era === "gaslight" || L.era === "candlelight") && Math.random() < 0.12) {
       for (let i = 0; i < 10; i++) { thud(900, 0.05, 0.25, i * 0.27); thud(700, 0.05, 0.2, i * 0.27 + 0.11); }
@@ -140,7 +145,7 @@ export function createAmbience() {
     const muted = isMuted() || !running;
     const wx = world.weather ? world.weather.kind : "clear";
     ramp(master.gain, muted ? 0 : 0.55, 0.6);
-    ramp(wind.gain, wx === "clear" ? 0.06 : wx === "cloudy" ? 0.1 : 0.16);
+    ramp(wind.gain, world.indoor ? 0.015 : wx === "clear" ? 0.06 : wx === "cloudy" ? 0.1 : 0.16);
     ramp(rain.gain, wx === "rain" ? 0.12 : 0);
     const sim = (world.look.strength && world.look.strength.simulation) || 0;
     ramp(hum.gain, sim ? 0.012 + 0.01 * Math.min(4, sim) : 0);

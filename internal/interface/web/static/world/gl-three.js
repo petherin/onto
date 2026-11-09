@@ -606,7 +606,11 @@ export function createRenderer(canvas) {
   // edges), then soft shadows in corners, bloom, and tone mapping to the
   // screen.
   const hdr = renderer.extensions.has("EXT_color_buffer_float") || renderer.extensions.has("EXT_color_buffer_half_float");
-  const target = new THREE.WebGLRenderTarget(1, 1, hdr ? { type: THREE.HalfFloatType, samples: 4 } : { samples: 4 });
+  // Multisampling costs a phone dearly in memory (four copies of the
+  // picture); a phone's small, dense screen does without.
+  const phone = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  const samples = phone ? 0 : 4;
+  const target = new THREE.WebGLRenderTarget(1, 1, hdr ? { type: THREE.HalfFloatType, samples } : { samples });
   const composer = new EffectComposer(renderer, target);
   composer.setPixelRatio(1);
   const renderPass = new RenderPass(scene, camera);

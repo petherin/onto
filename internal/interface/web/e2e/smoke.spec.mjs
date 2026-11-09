@@ -272,7 +272,13 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   await page.waitForTimeout(3000);
   expect(await view.evaluate((v) => v.walkState().renderer)).toBe("three");
   await expect.poll(drawn).toBe(true);
-  expect(errors).toEqual([]);
+
+  // The GPU drops the drawing (as phones do, short of memory): plain WebGL
+  // takes over, not the canvas, and draws.
+  await view.evaluate((v) => v.querySelector(".world-gl").getContext("webgl2").getExtension("WEBGL_lose_context").loseContext());
+  await expect.poll(() => view.evaluate((v) => v.walkState().renderer), { timeout: 10_000 }).toBe("webgl");
+  await expect.poll(drawn).toBe(true);
+  expect(errors.filter((e) => !/CONTEXT_LOST/.test(e))).toEqual([]);
 });
 
 test("walks through a rift and a gate in the 3D world", async ({ page }) => {

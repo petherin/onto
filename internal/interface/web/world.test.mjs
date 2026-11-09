@@ -167,7 +167,9 @@ test("the rifts forward hide about the outskirts; the ways home stay in the plaz
 
 test("every place has its own layout, the same in each reality", () => {
   const outskirts = (place, address) => buildWorld(session(place, [], address ? { OntoAddress: address } : {}), graph(place))
-    .polys.filter((p) => p.group === "outskirts").map((p) => p.pts[0].join(","));
+    // The place's fabric: what is built and grown (everything with a
+    // surface), not the people about or the portals.
+    .polys.filter((p) => p.mat && p.mat !== "glow" && !p.tag && !p.surface).map((p) => p.pts[0].map((v) => v.toFixed(2)).join(","));
   const seen = new Set();
   for (const place of [...PLACES.filter((p) => p !== "well"), "briggate", "headingley"]) {
     const key = outskirts(place).join("|");
@@ -176,6 +178,81 @@ test("every place has its own layout, the same in each reality", () => {
   }
   // Another reality of the same street: the same streets round it.
   assert.deepEqual(outskirts("briggate", "onto://Q1/Leeds/briggate"), outskirts("briggate", "onto://Q2/Leeds/briggate"));
+});
+
+// ── Kinds of place (kinds.js) ────────────────────────────────────────────────
+
+import { characterOf, FAMILY, remotenessOf } from "./static/world/kinds.js";
+
+test("how far a place lies from home is read from its ID", () => {
+  assert.equal(remotenessOf("home"), 0);
+  assert.equal(remotenessOf("park"), 1);
+  assert.equal(remotenessOf("park-1-2"), 3);
+  assert.equal(remotenessOf("kirkstall-abbey-2"), 4);
+  assert.equal(remotenessOf("city-centre-3-1-4"), 5);
+});
+
+test("a place is what its name says, and the further from home the wilder", () => {
+  const share = (ids, name, want) => ids.filter((id) => want(characterOf(id, name).kind)).length / ids.length;
+  const ids = (root) => Array.from({ length: 300 }, (_, i) => `${root}-${i}`);
+  assert.ok(share(ids("home"), "The Sunken Undercroft", (k) => k === "cellar") > 0.9, "an undercroft is a cellar");
+  assert.ok(share(ids("home"), "The Salt Wharf", (k) => k === "waterside") > 0.85, "a wharf is waterside");
+  assert.ok(share(ids("park"), "The Hidden Culvert", (k) => k === "tunnels") > 0.85, "a culvert is a tunnel");
+  assert.ok(share(ids("park-1"), "The Moss Hollow", (k) => k === "forest" || k === "cavern") > 0.7, "moss and a hollow: woods or a cave");
+  assert.equal(characterOf("station", "Station").kind, "railway");
+  assert.equal(characterOf("park", "Park").kind, "parkland");
+  // Names that say little: built up near home, wild and strange far out.
+  const vague = ["The Quiet Lane", "The Grey Steps", "The Pale Gate", "The Amber Crossing"];
+  const mix = (root) => {
+    const all = vague.flatMap((n) => ids(root).map((id) => FAMILY[characterOf(id, n).kind]));
+    return (f) => all.filter((x) => x === f).length / all.length;
+  };
+  const near = mix("home"), far = mix("park-1-2-3-4-5-6");
+  assert.ok(near("urban") > far("urban") + 0.2, `towns near home (${near("urban")}) not far out (${far("urban")})`);
+  assert.ok(far("wild") + far("under") > near("wild") + near("under") + 0.2, "wild and underground far out");
+});
+
+test("every kind of place builds, its rifts reachable; below ground it is roofed in", () => {
+  const places = [
+    ["home-1", "The Sunken Undercroft", "cellar"], ["park-1-1", "The Hidden Culvert", "tunnels"], ["home-2", "The Lantern Arcade", "high-street"],
+    ["station-1", "The Iron Sidings", "railway"], ["park-2", "The Marsh Causeway", "marsh"], ["home-3", "The Narrow Court", null],
+    ["home-4", "The Quiet Green", null], ["park-1-2-3", "The Frostbitten Reach", null], ["park-1-2", "The Moss Hollow", null],
+  ];
+  const seen = new Set();
+  for (const [id, name, want] of places) {
+    const g = { Nodes: [{ ID: id, Name: name, Reachable: true }, { ID: "home", Name: "Home", Reachable: true }], Edges: [{ From: id, To: "home", Mode: "walk", Cost: 1 }] };
+    const w = buildWorld(session(id, [], { Place: id, Location: id, OntoAddress: "onto://Leeds/" + id }), g);
+    if (want) assert.equal(w.kind, want, name);
+    seen.add(w.kind);
+    const start = spawnFor(w, null);
+    assert.ok(!blockedAt(w.colliders, start.x, start.z, 0.4), `${name}: you arrive somewhere open`);
+    const rifts = w.portals.filter((p) => p.kind === "rift" && !p.back);
+    assert.equal(rifts.length, 8, name);
+    for (const r of w.portals) {
+      assert.ok(!blockedAt(w.colliders, r.x, r.z, 0.3), `${name}: ${r.title} stands in the open`);
+      const path = findPath(w, start, r, { avoid: w.portals.filter((q) => q !== r) });
+      walked(w, start, path.slice(0, -1), [], 0);
+    }
+    if (FAMILY[w.kind] === "under") {
+      assert.ok(w.indoor && w.bounds.half < 30, `${name}: a close place below ground`);
+      assert.equal(w.weather.kind, "clear");
+      assert.ok(w.polys.some((p) => p.pts.every((q) => q[1] > 4)), `${name}: a roof overhead`);
+      assert.ok(w.anim.lamps.length > 0, `${name}: something to see by`);
+    } else assert.ok(!w.indoor);
+  }
+  assert.ok(seen.size >= 7, `a variety of kinds: ${[...seen]}`);
+});
+
+test("a town has shops, pubs and its buildings of note, with squares and car parks", () => {
+  const signs = new Set();
+  for (let i = 0; i < 6; i++) {
+    const id = "city-centre-" + i;
+    const g = { Nodes: [{ ID: id, Name: "The Lantern Arcade", Reachable: true }], Edges: [] };
+    const w = buildWorld(session(id, [], { Place: id, Location: id }), g);
+    assert.equal(FAMILY[w.kind], "urban");
+    for (const s of w.sprites) if (s.box) signs.add(s);
+  }
+  assert.ok(signs.size > 20, "plenty of shop and pub signs");
 });
 
 test("trees, lamp posts, people and benches are solid", () => {
@@ -214,7 +291,8 @@ test("the same reality is built the same way; another is not", () => {
 test("realities change the world: eras, history, and how you see it", () => {
   const plain = buildWorld(session("city-centre"), graph("city-centre"));
   const never = buildWorld(session("city-centre", [{ Mode: "hubble", Visuals: ["never-built"] }]), graph("city-centre"));
-  assert.ok(never.colliders.every((c) => c.r !== undefined), "where it was never built there are only trees to bump into");
+  assert.ok(!never.polys.some((p) => p.group === "building"), "where it was never built there is nothing built");
+  assert.ok(never.colliders.every((c) => c.r !== undefined || (c.x1 - c.x0) * (c.z1 - c.z0) < 4), "only trees and fallen logs to bump into");
   assert.ok(plain.colliders.length > 0);
   const flooded = buildWorld(session("home", [{ Mode: "hubble", Visuals: ["flooded"] }]), graph("home"));
   assert.ok(flooded.anim.flood);

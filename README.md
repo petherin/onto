@@ -57,7 +57,17 @@ with a glimpse of what it would find. The map sits in the corner as a minimap.
 **Walk** (the default) — the same place in 3D, to walk about. W A S D or the arrow keys walk
 (shift hurries), dragging looks around, and clicking the ground walks you
 there; on a phone, drag to look (the view swings the opposite way to your
-finger, as if pushing the scene) and use the pad. The ways on stand round the
+finger, as if pushing the scene) and use the pad. Every place is its own kind, from its name and how
+far it lies from home: the named places keep theirs (home and the city
+centre are towns, with streets of houses, shops, pubs, offices, a museum,
+library, church and community centre, squares and car parks; the station
+its railway; the park its parkland; the abbey its ruins), and a place found
+further out is what its name says (an undercroft a vaulted cellar, a culvert
+brick tunnels, a wharf the waterside, a green parkland; sunken things lie
+below ground, moss grows in forests). The further from home, the less built
+up: towns near it, then parkland, meadows and farmland, then forbidding
+forests, moors and marshes, and far out, more and more, caverns below.
+The ways on stand round the
 plaza as gates, with the steps back home beside them; the reality moves hang
 as rifts hidden about the place's outskirts (down alleys, behind buildings,
 among trees or ruins, somewhere else in each reality), each labelled with its

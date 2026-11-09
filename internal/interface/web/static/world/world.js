@@ -102,7 +102,7 @@ function addLife(w) {
   const add = (pos, draw, range = 50) => { const s = { pos, draw, range }; w.sprites.push(s); return s; };
   const night = w.light && w.light.day < 0.3;
   const wet = w.weather && (w.weather.kind === "rain" || w.weather.kind === "snow");
-  const outdoors = !w.bounds.r;
+  const outdoors = !w.bounds.r && !w.indoor;
   // People out walking, dressed for the era; fewer at night or in the wet,
   // none where the place was abandoned or never built.
   if (outdoors && !v("abandoned") && !v("never-built")) {
@@ -292,6 +292,7 @@ function step(dt, t) {
   player.yaw += turn * 1.9 * dt;
 
   if (fwd || side) target = null;
+  unstick();
   if (target) { // Walk toward what was clicked, turning to face it.
     // Round any portal in the way first.
     while (target.via && target.via.length > 1 && Math.hypot(target.via[0].x - player.x, target.via[0].z - player.z) < 0.6) target.via.shift();
@@ -328,6 +329,20 @@ function step(dt, t) {
   let near = Infinity;
   for (const p of world.portals) if (p.kind === "rift" && !p.back) near = Math.min(near, Math.hypot(p.x - player.x, p.z - player.z));
   sound.rift(world.bounds.r ? 0 : Math.max(0, 1 - near / 24));
+}
+
+// unstick moves you out of anything solid you find yourself inside (a new
+// reality can put a monolith or someone standing just where you arrived),
+// to the nearest open spot: inside, every step would be blocked.
+function unstick() {
+  if (!blockedAt(world.colliders, player.x, player.z, RADIUS)) return;
+  for (let r = 0.25; r <= 8; r += 0.25) {
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const x = player.x + Math.sin(a) * r, z = player.z + Math.cos(a) * r;
+      if (!blockedAt(world.colliders, x, z, RADIUS + 0.05)) { player.x = x; player.z = z; return; }
+    }
+  }
 }
 
 // moveTo moves the player, sliding along walls rather than through them, and
@@ -454,13 +469,48 @@ function frame(t) {
   // Whatever goes wrong in one frame, the next one comes: an error must
   // never stop the view (it would freeze, deaf to every key and drag).
   try {
+    const t0 = performance.now();
     step(dt, t);
+    const t1 = performance.now();
     moveLife(t);
+    const t2 = performance.now();
     draw(t);
+    slowFrame(t1 - t0, t2 - t1, performance.now() - t2);
   } catch (err) {
     failed(err);
   }
   raf = requestAnimationFrame(frame);
+}
+
+// slowFrame says, now and then, when a frame took over a second and which
+// part of it did, so a stall on a phone can be told apart from a freeze and
+// reported.
+let slowSaid = -Infinity;
+function slowFrame(stepMs, lifeMs, drawMs) {
+  const total = stepMs + lifeMs + drawMs;
+  if (total < 1000 || performance.now() - slowSaid < 20000) return;
+  slowSaid = performance.now();
+  const part = drawMs >= stepMs && drawMs >= lifeMs ? "drawing" : stepMs >= lifeMs ? "walking" : "the life about";
+  const msg = `A slow frame: ${Math.round(total)} ms, mostly ${part} (${gl3d ? gl3d.kind || "webgl" : "canvas"}, quality ${quality}).`;
+  console.warn(msg);
+  say(msg);
+}
+
+// lost recovers from the GPU dropping the view's drawing (phones do, short of
+// memory): a fresh plain WebGL renderer takes over at the next frame, rather
+// than the canvas renderer, which is far too slow for a whole place on a
+// phone. If plain WebGL is lost again soon, the canvas it is.
+let lostAt = -Infinity;
+function lost(g) {
+  g.canvas.remove();
+  if (g.dispose) try { g.dispose(); } catch { /* gone already */ }
+  const again = performance.now() - lostAt < 30000;
+  lostAt = performance.now();
+  gl3d = again && g.kind !== "three" ? null : glOn(createRenderer);
+  if (gl3d && quality < QUALITY.length - 1) quality++;
+  const msg = `The GPU dropped the 3D view (${g.kind || "webgl"}); ${gl3d ? "drawing it again with plain WebGL" : "drawing on the canvas"}, at lower quality.`;
+  console.warn(msg);
+  say(msg);
 }
 
 // failed reports a frame that went wrong, once, in the console and over the
@@ -504,6 +554,7 @@ function draw(t) {
   const drawn = g && g.draw(world, cam, { ...opts, time: t, quality: QUALITY[quality], skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours") });
   drawingOnGPU = false;
   if (g) g.canvas.hidden = !drawn;
+  if (g && !drawn) lost(g);
   if (drawn) {
     // The GPU's picture shows through from underneath, with the signs and
     // effects drawn over it on this canvas. Only when an effect needs the

@@ -20,6 +20,7 @@
 
 import { axisActive, isPhysical, modeStyle, requiredTransition, TRANSITIONS_BY_COST } from "../logic.js";
 import { lookFor, PALETTES, rng, signText } from "../look.js";
+import { characterOf, countryside, FAMILY, town, UNDER_HALF, underground } from "./kinds.js";
 
 const TAU = Math.PI * 2;
 
@@ -283,12 +284,15 @@ class Builder {
 
   // building is a block with rows of windows on its south face, a door and,
   // optionally, a pitched roof.
-  building(x0, x1, z0, z1, h, rgb, { roof, door = true, rows, cols, group = "building" } = {}) {
+  // ground false leaves the ground floor bare (for a shopfront or a pub's);
+  // mat names the walls' surface (null: plain render), else red-brown walls
+  // are brick and the rest stone.
+  building(x0, x1, z0, z1, h, rgb, { roof, door = true, rows, cols, group = "building", ground = true, mat } = {}) {
     const v = (k) => this.v(k), P = this.P, R = this.R;
     if (v("war-ruins")) h = h * (0.45 + R() * 0.4);
     this.group = group;
     // Red-brown walls are brick; the rest are stone.
-    this.box(x0, x1, 0, h, z0, z1, rgb, { solid: true, mat: rgb[0] / Math.max(1, rgb[1]) > 1.35 ? "brick" : "stone" });
+    this.box(x0, x1, 0, h, z0, z1, rgb, { solid: true, mat: mat === undefined ? (rgb[0] / Math.max(1, rgb[1]) > 1.35 ? "brick" : "stone") : mat || undefined });
     this.anim.walls.push({ x0, x1, z0, h });
     const w = x1 - x0;
     cols = cols || Math.max(1, Math.round(w / 3));
@@ -296,7 +300,7 @@ class Builder {
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const wx = x0 + (w / cols) * (c + 0.5) - 0.55, wy = 1.4 + r * 3;
-        if (door && r === 0 && c === Math.floor(cols / 2)) continue;
+        if (r === 0 && (!ground || (door && c === Math.floor(cols / 2)))) continue;
         if (wy + 1.3 > h) continue;
         this.window(wx, wy, z0, 1.1, 1.3, -1, R() < 0.25);
       }
@@ -305,7 +309,7 @@ class Builder {
       this.extraWindow = true;
       this.window(x0 + w / cols - 0.3, 2.9, z0, 0.6, 0.8, -1, true);
     }
-    if (door) this.door(x0 + w / 2 - 0.6, z0, 1.2, 2.2, P.wood);
+    if (door && ground) this.door(x0 + w / 2 - 0.6, z0, 1.2, 2.2, P.wood);
     if (roof === "pitched" && !v("war-ruins")) this.gable(x0 - 0.3, x1 + 0.3, h, z0 - 0.3, z1 + 0.3, 2.6, scale(rgb, 0.6));
     else this.anim.roofs.push({ x0, x1, z0, z1, y: h, h: 0 });
     if (v("war-ruins")) this.rubble((x0 + x1) / 2, z0 - 1.5);
@@ -320,10 +324,21 @@ class Builder {
     }
   }
 
-  tree(x, z, s = 1) {
+  // tree is a conifer, or with broad a broad-leaved tree (an oak, a lime):
+  // a rounded crown in three tiers.
+  tree(x, z, s = 1, broad = false) {
     const P = this.P;
     [x, z] = this.spot(x, z, 1.4 + s);
     this.post(x, z, 0.3 * s);
+    if (broad) {
+      this.prism(x, z, 0.26 * s, 0, 2.6 * s, 6, scale(P.wood, 0.85), { mat: "wood" });
+      const crown = blend(scale(P.ground, 0.85), [90, 130, 50], 0.25);
+      this.prism(x, z, 0.9 * s, 2.2 * s, 3.2 * s, 8, crown, { rTop: 2.0 * s, mat: "leaf", cap: false });
+      this.prism(x, z, 2.0 * s, 3.2 * s, 4.6 * s, 8, scale(crown, 1.08), { rTop: 1.9 * s, mat: "leaf", cap: false });
+      this.prism(x, z, 1.9 * s, 4.6 * s, 5.8 * s, 8, scale(crown, 1.15), { rTop: 0.7 * s, mat: "leaf" });
+      this.shadow(x, z, 1.9 * s);
+      return;
+    }
     this.prism(x, z, 0.22 * s, 0, 2.2 * s, 5, P.wood, { mat: "wood" });
     const crown = scale(P.ground, 0.75);
     this.cone(x, z, 1.6 * s, 1.6 * s, 4.6 * s, 7, crown, { mat: "leaf" });
@@ -548,17 +563,6 @@ const PLACES = {
     B.label(-2.2, 1.6, 2.4, signText(B.L, "NO WAY UP"), { size: 0.3, bg: "rgba(0,0,0,0)", fg: "rgba(255,255,255,0.5)", range: 8 });
     B.small = true;
     return () => scale(B.P.stone, 0.4);
-  },
-  street(B) {
-    const P = B.P, R = B.R;
-    let x = -26;
-    while (x < 22) {
-      const w = 7 + Math.floor(R() * 6), h = 6 + Math.floor(R() * 8);
-      B.building(x, x + w, 13, 20, h, scale(R() < 0.5 ? P.brick : P.stone, 0.85 + R() * 0.3), { roof: R() < 0.5 ? "pitched" : undefined });
-      x += w + 1;
-    }
-    B.signpost(-21, 11, (B.L.name || "STREET").replace(/-/g, " ").toUpperCase());
-    return (x, z) => (z > 7 && z < 11 ? P.road : null);
   },
 };
 
@@ -904,20 +908,15 @@ function portal(B, p, at, i) {
 // CORE is the plaza and the place itself, which the outskirts surround.
 const HALF = 56;
 const CORE = { x0: -31, x1: 31, z0: -27, z1: 44 };
+// PLAZA_KEEP is the plaza alone, for a place found further out that is all
+// its kind round it.
+const PLAZA_KEEP = { x0: -23, x1: 23, z0: -27, z1: 9 };
+// RURAL_KEEP is the smaller clearing where you arrive in the country.
+const RURAL_KEEP = { x0: -20, x1: 20, z0: -26, z1: -1 };
 
-// STYLES are how a place's outskirts are built: the chance that a lot holds
-// a building (else trees, or a broken wall), how tall the buildings stand,
-// and whether the lanes between them are paved.
-const STYLES = {
-  terraces: { build: 0.85, h: [6, 8], roof: 0.8, paved: true },
-  city: { build: 0.92, h: [9, 18], roof: 0.2, paved: true },
-  yards: { build: 0.6, h: [4, 7], roof: 0.3, paved: true, sheds: true },
-  park: { build: 0.12, h: [6, 7], roof: 0.9, trees: 0.8 },
-  ruins: { build: 0, walls: 0.55, trees: 0.45 },
-  wild: { build: 0, trees: 0.9 },
-  future: { build: 0, towers: 0.55, trees: 0.15 },
-};
-const STYLE_OF = { home: "terraces", street: "terraces", "city-centre": "city", station: "yards", park: "park", "kirkstall-abbey": "ruins" };
+// STYLES are how the far future's outskirts are built (every other kind's
+// are in kinds.js): glass towers among a few trees.
+const STYLES = { future: { build: 0, towers: 0.55, trees: 0.15 } };
 
 // hashString turns a name into a seed.
 function hashString(t) {
@@ -933,7 +932,7 @@ function hashString(t) {
 // alley and clearing is noted as a nook a rift could hide in. It returns
 // what lies under foot there (paving down the lanes), or null.
 function outskirts(B, styleName) {
-  const st = STYLES[styleName] || STYLES.terraces;
+  const st = STYLES[styleName] || STYLES.future;
   // Seeded by the place's own name: every street has outskirts of its own.
   const R = rng(hashString(B.L.name || B.L.place || "street") ^ 0x5bd1e995), P = B.P;
   const paved = [];
@@ -1131,14 +1130,15 @@ function reachable(world, x, z, rad = 0.4) {
 // taken are the spots already used (the gates, the steps back) and things
 // that must keep clear of a rift; it returns { x, z, yaw } for each.
 function hideRifts(world, nooks, count, seed, taken) {
+  const half = world.bounds.half;
   const can = reachable(world, 0, -14);
   const R = rng(seed ^ 0x2545f491);
-  const fits = (p) => Math.abs(p.x) < HALF - 3 && Math.abs(p.z) < HALF - 3 && !blockedAt(world.colliders, p.x, p.z, 1.6) &&
-    can(p.x, p.z) && Math.hypot(p.x, p.z + 14) > 18 && taken.every((t) => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 6));
+  const fits = (p) => Math.abs(p.x) < half - 3 && Math.abs(p.z) < half - 3 && !blockedAt(world.colliders, p.x, p.z, 1.6) &&
+    can(p.x, p.z) && Math.hypot(p.x, p.z + 14) > (half < 40 ? 12 : 18) && taken.every((t) => Math.hypot(t.x - p.x, t.z - p.z) > (t.r || 6));
   let pool = nooks.filter(fits);
   // Too few nooks: anywhere open will do.
   for (let k = 0; pool.length < count * 2 && k < 400; k++) {
-    const p = { x: (R() - 0.5) * 2 * (HALF - 4), z: (R() - 0.5) * 2 * (HALF - 4), yaw: R() * TAU };
+    const p = { x: (R() - 0.5) * 2 * (half - 4), z: (R() - 0.5) * 2 * (half - 4), yaw: R() * TAU };
     if (fits(p)) pool.push(p);
   }
   // Shuffled by the reality, then taken far enough apart.
@@ -1171,8 +1171,14 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   const sunNow = sunAt(hour, when.day);
   SUN = sunNow.dir;
   DAY = look.era === "far-future" ? Math.max(0.6, sunNow.day) : sunNow.day;
-  const weather = weatherFor(look, when.day, !!timeOfDay(sess.Time));
+  let weather = weatherFor(look, when.day, !!timeOfDay(sess.Time));
   const B = new Builder(look, P, rng(look.seed));
+  B.night = DAY < 0.4;
+  // What kind of place this is: from its name, and how far it lies from home.
+  const node = ((graph && graph.Nodes) || []).find((n) => n.ID === sess.Location);
+  const name = placeName(node && node.Name) || look.name;
+  const character = characterOf(sess.Place || look.place, name);
+  const family = FAMILY[character.kind];
 
   // Where the gates and the steps back will stand, first, so nothing else is
   // put there; the rifts forward are hidden once the place is built.
@@ -1181,33 +1187,61 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   const at = layout(forward, rifts.filter((r) => r.back).length, doors.length, small);
   B.keepClear = small ? [...at.rifts, ...at.back, ...at.doors] : [...at.back, ...at.doors];
 
-  // The place itself, as its era and its history left it.
+  // The place itself, as its era and its history left it, and round it, as
+  // suits its kind.
   let groundAt;
-  let style = STYLE_OF[look.place] || "terraces";
-  if (look.place !== "well" && (look.vis.has("never-built") || look.era === "prehistory")) { groundAt = wilderness(B); style = "wild"; }
-  else if (look.place !== "well" && look.era === "far-future") { groundAt = farFuture(B); style = "future"; }
-  else groundAt = PLACES[look.place](B);
-  // And round it, its outskirts.
-  if (!small) {
-    const placeGround = groundAt, around = outskirts(B, style);
-    if (around) groundAt = (x, z) => placeGround(x, z) || around(x, z);
+  const named = look.place !== "street";
+  const around = (kind, keepOut) => {
+    const g = FAMILY[kind] === "urban" ? town(B, kind, { half: HALF, keepOut }) : countryside(B, kind, { half: HALF, keepOut });
+    const placeGround = groundAt;
+    groundAt = (x, z) => placeGround(x, z) || (g && g(x, z));
+  };
+  B.nooks = [];
+  if (small) groundAt = PLACES.well(B);
+  else if (family === "under" && !look.vis.has("never-built")) {
+    // Below ground: walls all round, a roof over all, lanterns.
+    B.half = UNDER_HALF;
+    groundAt = underground(B, character.kind, [...at.back, ...at.doors, { x: 0, z: -14 }]);
+    B.signpost(-6, -16, name.toUpperCase(), { bg: "#3a2e24" });
+  } else if (look.vis.has("never-built") || look.era === "prehistory") {
+    groundAt = wilderness(B);
+    around("forest", [CORE]);
+  } else if (look.era === "far-future") {
+    groundAt = farFuture(B);
+    const g = outskirts(B, "future"), placeGround = groundAt;
+    if (g) groundAt = (x, z) => placeGround(x, z) || g(x, z);
+  } else if (named) {
+    groundAt = PLACES[look.place](B);
+    if (!B.doorAt) B.doorAt = { x: 0, z: 13, h: 3 };
+    around(character.kind, [CORE]);
+  } else {
+    // A place found further out: all of it its kind, round the plaza (paved,
+    // in a town).
+    const setts = scale(P.stone, 0.8);
+    groundAt = family === "urban" ? (x, z) => (x > -22 && x < 22 && z > -26 && z < 8 ? setts : null) : () => null;
+    B.doorAt = { x: 0, z: 13, h: 3 };
+    around(character.kind, [family === "urban" ? PLAZA_KEEP : RURAL_KEEP]);
+    B.signpost(-21, 11, name.toUpperCase(), { bg: family === "urban" ? "#1d3b6e" : "#3f5a2f" });
   }
+  B.rural = family === "green" || family === "wild";
 
   // People and lamps in the plaza.
-  if (!small && !look.vis.has("never-built")) {
-    for (const [x, z] of [[-9, 8], [9, 8], [-19, 2], [19, 2]]) B.lamp(x, z);
+  if (!small && !B.indoor && !look.vis.has("never-built")) {
+    if (!B.rural) for (const [x, z] of [[-9, 8], [9, 8], [-19, 2], [19, 2]]) B.lamp(x, z);
     const R = B.R;
     B.person(-4 + R() * 2, 6 + R() * 2, [122, 59, 59]);
     B.person(5 + R() * 3, 3 + R() * 3, [59, 90, 122], 1.05);
     if (R() < 0.6) B.person(-12, 0, [90, 90, 59], 0.95);
-    eraProps(B);
+    if (!B.rural) eraProps(B);
   }
   reality(B);
 
   // The ground: metre-wide colours where the place says so, grass elsewhere.
   if (!B.flood) groundTiles(B, groundAt, small);
   else floodPlane(B);
-  if (!small) hills(B);
+  if (!small && !B.indoor) hills(B, character.kind === "moor" ? 2.2 : character.kind === "forest" ? 1.4 : 1);
+  // Underground there is no weather.
+  if (B.indoor) weather = { kind: "clear", clouds: 0 };
   // Snow lies on the ground and the roofs.
   if (weather.kind === "snow") {
     for (const p of [...B.ground, ...B.polys]) {
@@ -1223,7 +1257,7 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     const taken = [...at.back, ...at.doors].map((p) => ({ x: p.x, z: p.z, r: 8 }))
       .concat(B.anim.figures.map((f) => ({ x: f.x, z: f.z, r: 2.5 })), B.anim.lamps.map(([x, , z]) => ({ x, z, r: 2.5 })),
         B.anim.unobserved.map((u) => ({ x: u.x, z: u.z, r: 2.5 })), B.fountain ? [{ x: B.fountain[0], z: B.fountain[2], r: 4 }] : []);
-    const hid = hideRifts({ colliders: B.colliders, bounds: { half: HALF } }, B.nooks || [], forward, look.seed, taken);
+    const hid = hideRifts({ colliders: B.colliders, bounds: { half: B.half || HALF } }, B.nooks || [], forward, look.seed, taken);
     if (hid) at.rifts = hid;
   }
 
@@ -1252,15 +1286,20 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     colliders: B.colliders,
     portals,
     anim: { ...B.anim, fountain: B.fountain, dog: !!B.dog, flood: !!B.flood },
-    ...lighting(B, sunNow, hour, small, weather),
+    ...lighting(B, sunNow, hour, small, weather, character.kind),
     weather,
+    // What kind of place this is (kinds.js), how far it lies from home, and
+    // whether it is below ground (no sky, no weather, no birds).
+    kind: character.kind,
+    remote: character.remote,
+    indoor: !!B.indoor,
     // The height of the water that mirrors what stands over it: the flood,
     // or a pond or river at ground level; null where there is none.
     waterY: B.flood ? 0.45 : [...B.ground, ...B.polys].some((p) => p.mat === "water") ? 0.02 : null,
     // In another mathematics space bends (warp.js), and the renderer cuts
     // surfaces small enough to bend with it.
     warped: !!(look.strength && look.strength.math),
-    bounds: small ? { r: 2.9 } : { half: HALF },
+    bounds: small ? { r: 2.9 } : { half: B.half || HALF },
     eye: look.observer === "child" ? 1.05 : 1.65,
   };
 }
@@ -1289,7 +1328,17 @@ export function weatherFor(look, dayOfYear, timed) {
 // lighting is the light a world is seen in: the sky, the fog (the era's haze,
 // in the sky's colour at the horizon), and for the GPU the sun (or at night
 // the moon) to light and cast shadows by, with lamps lit as it gets dark.
-function lighting(B, sunNow, hour, small, weather) {
+function lighting(B, sunNow, hour, small, weather, kind) {
+  if (B.indoor) { // Below ground: lantern light, dark stone, no sky.
+    const cave = kind === "cavern";
+    return {
+      sky: { top: "rgb(12,10,10)", bottom: "rgb(26,22,20)", bodies: [], stars: 0, clouds: 0 },
+      fog: { rgb: cave ? [14, 16, 22] : [22, 18, 15], near: 6, far: cave ? 44 : 38 },
+      hour,
+      sun: [0.2, 1, 0.1],
+      light: { day: 0, dusk: 0, sunCol: [0.03, 0.03, 0.035], ambient: cave ? [0.13, 0.14, 0.18] : [0.2, 0.18, 0.17], lamps: 1 },
+    };
+  }
   const day = DAY, dusk = sunNow.dusk;
   // The afterglow lights the world a while after the sun has gone.
   const glow = Math.max(day, dusk * 0.6);
@@ -1304,6 +1353,9 @@ function lighting(B, sunNow, hour, small, weather) {
     s.bottom = dull(s.bottom, 0.5);
   }
   let [near, far] = small ? [6, 30] : HAZE[B.L.era] || HAZE.present;
+  // A forest closes in, dark under its trees; a moor or marsh is hazy.
+  if (kind === "forest") { near *= 0.4; far *= 0.55; }
+  if (kind === "moor" || kind === "marsh") { near *= 0.7; far *= 0.8; }
   if (weather.kind === "mist") { near *= 0.35; far *= 0.5; }
   if (weather.kind === "rain" || weather.kind === "snow") { near *= 0.7; far *= 0.75; }
   const fogRgb = B.v("war-ruins") ? hexRgb("#8a7a6a") : s.bottom.match(/\d+/g).map(Number);
@@ -1322,7 +1374,7 @@ function lighting(B, sunNow, hour, small, weather) {
       dusk,
       // Under cloud the sun is softer, the shadows fainter.
       sunCol: day > 0.05 ? sunCol.map((c) => c * Math.max(0.15, day) * (1 - 0.55 * Math.max(0, weather.clouds - 0.3))) : [0.12, 0.14, 0.2],
-      ambient: blend(blend([0.12, 0.14, 0.22], [0.62, 0.48, 0.42], dusk * 0.6), [0.55, 0.58, 0.64], glow === day ? day : glow * 0.85),
+      ambient: blend(blend([0.12, 0.14, 0.22], [0.62, 0.48, 0.42], dusk * 0.6), [0.55, 0.58, 0.64], glow === day ? day : glow * 0.85).map((c) => c * (kind === "forest" ? 0.72 : 1)),
       lamps: Math.max(0, 1 - day * 1.6),
     },
   };
@@ -1331,7 +1383,7 @@ function lighting(B, sunNow, hour, small, weather) {
 // groundTiles lays the ground in tiles, so fog shades it by distance.
 function groundTiles(B, groundAt, small) {
   const P = B.P, R = rng(B.L.seed ^ 0x9e3779b9);
-  const span = small ? 4 : HALF + 4, step = small ? 1 : 3;
+  const half = B.half || HALF, span = small ? 4 : B.indoor ? half : half + 4, step = small ? 1 : 3;
   for (let x = -span; x < span; x += step) {
     for (let z = -span; z < span; z += step) {
       let c = groundAt(x + step / 2, z + step / 2);
@@ -1340,7 +1392,7 @@ function groundTiles(B, groundAt, small) {
       B.ground.push({ pts: [[x, 0, z], [x + step, 0, z], [x + step, 0, z + step], [x, 0, z + step]], rgb: lit(c, [0, 1, 0]), base: c, mat });
     }
   }
-  if (small) return;
+  if (small || B.indoor) return;
   // Beyond the tiles, wide fields out to the horizon.
   const far = 160, g = lit(scale(P.ground, 0.95), [0, 1, 0]);
   for (const [x0, z0, x1, z1] of [[-far, -far, far, -span], [-far, span, far, far], [-far, -span, -span, span], [span, -span, far, span]]) {
@@ -1366,12 +1418,12 @@ function floodPlane(B) {
 }
 
 // hills are the same hills, in every era, all round the horizon.
-function hills(B) {
-  const n = 28, r = 150;
+function hills(B, tall = 1) {
+  const n = 28, r = tall > 1.5 ? 120 : 150;
   const c = lit(B.P.hills, [0, 0.7, -0.7]);
   for (let i = 0; i < n; i++) {
     const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU;
-    const h0 = 14 + Math.sin(i * 1.7) * 6 + Math.sin(i * 0.6) * 5, h1 = 14 + Math.sin((i + 1) * 1.7) * 6 + Math.sin((i + 1) * 0.6) * 5;
+    const h0 = (14 + Math.sin(i * 1.7) * 6 + Math.sin(i * 0.6) * 5) * tall, h1 = (14 + Math.sin((i + 1) * 1.7) * 6 + Math.sin((i + 1) * 0.6) * 5) * tall;
     B.polys.push({ pts: [[Math.cos(a0) * r, 0, Math.sin(a0) * r], [Math.cos(a1) * r, 0, Math.sin(a1) * r], [Math.cos(a1) * r, h1, Math.sin(a1) * r], [Math.cos(a0) * r, h0, Math.sin(a0) * r]], rgb: c, base: B.P.hills, depthBias: 400, horizon: true });
   }
 }
