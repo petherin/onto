@@ -21,7 +21,7 @@
 import { axisActive, isPhysical, modeStyle, requiredTransition, TRANSITIONS_BY_COST } from "../logic.js";
 import { lookFor, PALETTES, rng, signText } from "../look.js";
 import { characterOf, countryside, FAMILY, TERRAIN, town, UNDER_HALF, underground } from "./kinds.js";
-import { artefact as artefactModel, BROAD, car as carModel, CONIFER, person as personModel, personLook, posed, tree as treeModel } from "./models.js";
+import { artefact as artefactModel, BROAD, shard as shardModel, car as carModel, CONIFER, person as personModel, personLook, posed, tree as treeModel } from "./models.js";
 
 const TAU = Math.PI * 2;
 
@@ -863,10 +863,16 @@ export function doorsFor(sess, graph) {
 // back down each axis you have left.
 export function riftsFor(sess) {
   const peeks = sess.Peeks || {};
-  const out = TRANSITIONS_BY_COST.map((t) => ({
-    command: t.command, mode: t.mode, label: t.label, icon: t.icon, cost: t.costValue,
-    peek: peeks[t.mode] || t.what, ask: t.mode === "observer" || t.mode === "time",
-  }));
+  // A move not yet learned: its rift is sealed (walking into it is refused,
+  // and says where its shard lies), though its glimpse still shows.
+  const locked = new Set(sess.Locked || []);
+  const out = TRANSITIONS_BY_COST.map((t) => locked.has(t.mode)
+    ? { command: t.mode === "observer" ? "observe dog" : t.command, mode: t.mode, label: t.label, icon: "🔒", sealed: true,
+      peek: `Not yet learned. ${peeks[t.mode] || t.what}` }
+    : {
+      command: t.command, mode: t.mode, label: t.label, icon: t.icon, cost: t.costValue,
+      peek: peeks[t.mode] || t.what, ask: t.mode === "observer" || t.mode === "time",
+    });
   for (const t of TRANSITIONS_BY_COST) {
     if (!t.backCommand || !axisActive(t, sess[t.axis])) continue;
     out.push({ command: t.backCommand, mode: t.mode, label: t.backCommand, icon: "↩", back: true, peek: `Step back one ${t.label} level, toward home.` });
@@ -909,7 +915,7 @@ function portal(B, p, at, i) {
   const { x, z, yaw } = at;
   const cx = Math.cos(yaw), sx = Math.sin(yaw); // along the portal: (cx, -sx); facing: (sx, cx)
   const along = (u, y, d = 0) => [x + cx * u + sx * d, y, z - sx * u + cx * d];
-  const rgb = p.kind === "door" ? [110, 168, 255] : modeStyle(p.mode).rgb.split(",").map(Number);
+  const rgb = p.kind === "door" ? [110, 168, 255] : p.sealed ? [120, 120, 130] : modeStyle(p.mode).rgb.split(",").map(Number);
   const tag = "portal:" + i;
   const small = B.small;
   const w = small ? 0.7 : p.kind === "door" ? 1.6 : 1.3, h = small ? 1.9 : p.kind === "door" ? 3.0 : 2.6;
@@ -927,14 +933,14 @@ function portal(B, p, at, i) {
     for (let k = 0; k < n; k++) {
       const a0 = (k / n) * TAU, a1 = ((k + 1) / n) * TAU;
       const pt = (a, r) => along(Math.cos(a) * w * r, h / 2 + 0.3 + Math.sin(a) * (h / 2) * r);
-      B.face([pt(a0, 1), pt(a1, 1), pt(a1, 1.12), pt(a0, 1.12)], scale(rgb, p.back ? 0.8 : 1.1), { double: true, mat: "glow" });
+      B.face([pt(a0, 1), pt(a1, 1), pt(a1, 1.12), pt(a0, 1.12)], scale(rgb, p.back ? 0.8 : 1.1), { double: true, mat: p.sealed ? "metal" : "glow" });
     }
   }
   // The surface you step through.
   const surface = [];
   if (p.kind === "door") surface.push(along(-w, 0), along(w, 0), along(w, h), along(-w, h));
   else for (let k = 0; k < 20; k++) { const a = (k / 20) * TAU; surface.push(along(Math.cos(a) * w, h / 2 + 0.3 + Math.sin(a) * (h / 2))); }
-  B.polys.push({ pts: surface, rgb, alpha: 0.38, tag, surface: true, mat: p.kind === "door" ? "gate" : "portal", centre: [x, h / 2 + 0.3, z] });
+  B.polys.push({ pts: surface, rgb, alpha: p.sealed ? 0.6 : 0.38, tag, surface: true, mat: p.kind === "door" ? "gate" : p.sealed ? "glass" : "portal", centre: [x, h / 2 + 0.3, z] });
   // Neighbouring rifts' labels sit at alternate heights, so a row of them
   // seen end on stays readable.
   const lift = p.kind === "door" ? 0.95 : 1.0 + (i % 2) * (small ? 0.35 : 0.75);
@@ -1404,8 +1410,8 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   for (const r of rifts) {
     const place = r.back ? at.back[bi++] : at.rifts[ri++];
     portals.push(portal(B, {
-      kind: "rift", command: r.command, mode: r.mode, back: !!r.back, ask: !!r.ask, peek: r.peek,
-      title: `${r.icon} ${r.label}`, sub: r.cost ? String(r.cost) : r.back ? "back" : "",
+      kind: "rift", command: r.command, mode: r.mode, back: !!r.back, ask: !!r.ask, peek: r.peek, sealed: !!r.sealed,
+      title: `${r.icon} ${r.label}`, sub: r.sealed ? "not yet learned" : r.cost ? String(r.cost) : r.back ? "back" : "",
     }, place, portals.length));
   }
   doors.forEach((d, k) => {
@@ -1430,6 +1436,22 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
       B.post(x, z, 0.3);
       const glint = B.sprite([x, 1.05, z], sparkle, 40);
       found = { x, z, name: here.Name, kind: here.Kind, glint };
+    }
+  }
+
+  // The shard of the next move's rift, when it lies here: hidden the same
+  // way, a crystal in its rift's colour hanging over the ground.
+  let shard = null;
+  if (sess.Shard && sess.Shard.Here) {
+    const taken = portals.map((p) => ({ x: p.x, z: p.z, r: 5 })).concat(found ? [{ x: found.x, z: found.z, r: 6 }] : []);
+    const spot = small ? [{ x: -1.4, z: 0.6, yaw: 0 }]
+      : hideRifts({ colliders: B.colliders, bounds: { half: B.half || HALF } }, B.nooks || [], 1, sess.Shard.Seed >>> 0, taken);
+    if (spot) {
+      const [{ x, z }] = spot;
+      const rgb = modeStyle(sess.Shard.Mode).rgb.split(",").map(Number);
+      B.on(x, z, () => B.model(shardModel(rgb, sess.Shard.Seed >>> 0), x, z, ((sess.Shard.Seed >>> 4) % 360) * (TAU / 360)));
+      const glint = B.sprite([x, 1.4, z], sparkle, 40);
+      shard = { x, z, mode: sess.Shard.Mode, glint };
     }
   }
 
@@ -1471,6 +1493,8 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     heightAt: heightAt || (() => 0),
     // The artefact lying here, still to find ({ x, z, name, kind }), or null.
     artefact: found,
+    // The shard of the next move to learn, when it lies here ({ x, z, mode }).
+    shard,
   };
   if (heightAt) drape(world, heightAt);
   for (const p of portals) if (p.y === undefined) p.y = 0;

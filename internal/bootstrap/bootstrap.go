@@ -46,6 +46,11 @@ type Config struct {
 	// BestsFile is where personal bests are kept (ONTO_BESTS_FILE); by
 	// default bests.json beside DataFile.
 	BestsFile string
+	// UnlocksFile is where the reality moves learned are kept
+	// (ONTO_UNLOCKS_FILE); by default unlocks.json beside DataFile.
+	// UnlockAll (ONTO_UNLOCK_ALL) starts every move known, nothing to learn.
+	UnlocksFile string
+	UnlockAll   bool
 }
 
 // DefaultConfig builds a Config from environment variables, falling back to
@@ -78,6 +83,8 @@ func DefaultConfig() Config {
 		Quest:         parseAddressList(os.Getenv("ONTO_QUEST")),
 		Objectives:    parseAddressList(os.Getenv("ONTO_OBJECTIVES")),
 		BestsFile:     bestsFile(os.Getenv("ONTO_BESTS_FILE"), dataFile),
+		UnlocksFile:   besideData(os.Getenv("ONTO_UNLOCKS_FILE"), dataFile, "unlocks.json"),
+		UnlockAll:     truthy(os.Getenv("ONTO_UNLOCK_ALL")),
 	}
 }
 
@@ -88,6 +95,23 @@ func bestsFile(v, dataFile string) string {
 		return v
 	}
 	return filepath.Join(filepath.Dir(dataFile), "bests.json")
+}
+
+// besideData is v when set, else name beside the data file.
+func besideData(v, dataFile, name string) string {
+	if v != "" {
+		return v
+	}
+	return filepath.Join(filepath.Dir(dataFile), name)
+}
+
+// truthy reports whether v switches something on (1, true, on, yes).
+func truthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
 }
 
 // loadDotEnv reads simple KEY=VALUE lines from a .env file and sets any variable
@@ -219,6 +243,13 @@ func GameOptions(cfg Config, state State) []facade.Option {
 	}
 	if cfg.BestsFile != "" {
 		opts = append(opts, facade.WithBests(persistence.NewJSONBests(cfg.BestsFile)))
+	}
+	if !cfg.UnlockAll {
+		var store facade.UnlocksStore
+		if cfg.UnlocksFile != "" {
+			store = persistence.NewJSONUnlocks(cfg.UnlocksFile)
+		}
+		opts = append(opts, facade.WithUnlocks(store))
 	}
 	return opts
 }

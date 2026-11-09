@@ -97,6 +97,11 @@ type App struct {
 	// realityDebt puts reality debt in force while a game is played
 	// (WithRealityDebt).
 	realityDebt bool
+	// unlocks makes some reality moves something to learn (WithUnlocks);
+	// learned are those learned, kept in unlockStore.
+	unlocks     bool
+	learned     map[universe.TravelModeVO]bool
+	unlockStore UnlocksStore
 	// questKey names the quest being played, for its personal best
 	// (game.DailyKey for a day's expedition; "" for one not kept), and
 	// questLabel says what it is.

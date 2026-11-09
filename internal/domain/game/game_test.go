@@ -130,11 +130,11 @@ func TestDrawExpedition_SeededAndVaried(t *testing.T) {
 	home := universe.DefaultCoordinateVO()
 	places := []string{"Home", "Park", "Station"}
 	always := func([]universe.CoordinateVO) bool { return true }
-	a, ok := DrawExpedition(42, home, places, always)
+	a, ok := DrawExpedition(42, home, places, nil, always)
 	if !ok || len(a) < ExpeditionSizeMin || len(a) > ExpeditionSizeMax {
 		t.Fatalf("an expedition of 2-3 artefacts, got %v", a)
 	}
-	b, _ := DrawExpedition(42, home, places, always)
+	b, _ := DrawExpedition(42, home, places, nil, always)
 	if fmt.Sprint(a) != fmt.Sprint(b) {
 		t.Fatal("the same seed draws the same expedition")
 	}
@@ -148,7 +148,7 @@ func TestDrawExpedition_SeededAndVaried(t *testing.T) {
 			t.Fatal("never at home itself")
 		}
 	}
-	if _, ok := DrawExpedition(42, home, places, func([]universe.CoordinateVO) bool { return false }); ok {
+	if _, ok := DrawExpedition(42, home, places, nil, func([]universe.CoordinateVO) bool { return false }); ok {
 		t.Fatal("none fits, none drawn")
 	}
 	if DailySeed(time.Date(2026, 1, 2, 1, 0, 0, 0, time.UTC)) != DailySeed(time.Date(2026, 1, 2, 23, 0, 0, 0, time.UTC)) ||
@@ -160,5 +160,45 @@ func TestDrawExpedition_SeededAndVaried(t *testing.T) {
 func TestBest_Beats(t *testing.T) {
 	if !(Best{Stars: 3, Cost: 50}).Beats(Best{Stars: 2, Cost: 10}) || !(Best{Stars: 2, Cost: 10}).Beats(Best{Stars: 2, Cost: 11}) || (Best{Stars: 2, Cost: 11}).Beats(Best{Stars: 2, Cost: 11}) {
 		t.Fatal("more stars, then lower cost")
+	}
+}
+
+func TestDrawExpedition_OnlyWhereTheMovesYouKnowReach(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	quantumOnly := func(m universe.TravelModeVO) bool { return m == universe.QuantumShift }
+	for seed := int64(0); seed < 30; seed++ {
+		e, ok := DrawExpedition(seed, home, []string{"Home", "Park"}, quantumOnly, func([]universe.CoordinateVO) bool { return true })
+		if !ok {
+			t.Fatal("quantum branches are enough for an expedition")
+		}
+		for _, o := range e {
+			w := o.Where
+			if w.Simulation != 0 || w.Consensus != 0 || w.Observer != home.Observer || w.Quantum == home.Quantum {
+				t.Fatalf("only quantum branches: %v", w.ShortOntoAddress())
+			}
+		}
+	}
+}
+
+func TestShardFor_EachInARealityTheMoveBeforeReaches(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	places := []string{"Home", "Park", "Station"}
+	prev := universe.QuantumShift
+	for _, m := range Learnable {
+		s := ShardFor(m, home, places)
+		if s != ShardFor(m, home, places) {
+			t.Fatal("the same for everyone")
+		}
+		w := s.Where
+		got := map[universe.TravelModeVO]bool{
+			universe.QuantumShift: w.Quantum != home.Quantum, universe.ConsensusShift: w.Consensus != 0,
+			universe.ObserverShift: w.Observer != home.Observer, universe.SimulationEntry: w.Simulation != 0,
+		}
+		for mode, away := range got {
+			if away != (mode == prev) {
+				t.Fatalf("%s's shard lies in a reality only %s reaches: %s", m, prev, w.ShortOntoAddress())
+			}
+		}
+		prev = m
 	}
 }

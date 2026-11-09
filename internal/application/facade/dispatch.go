@@ -41,6 +41,10 @@ func (a *App) dispatch(input string) string {
 		}
 	}
 
+	if mode, ok := lockFor(cmd, args); ok && !a.knows(mode) {
+		return a.notYet(mode)
+	}
+
 	switch cmd {
 	case "help":
 		return a.Help()
@@ -125,13 +129,18 @@ func (a *App) dispatch(input string) string {
 	case "daily":
 		return a.Daily()
 	case "take":
-		return a.Take()
+		if args != "" && args != "shard" && args != "artefact" {
+			return "Usage: take [shard|artefact]"
+		}
+		return a.Take(args)
 	case "search":
 		return a.Search()
 	case "bests":
 		return a.Bests()
 	case "hint":
 		return a.Hint()
+	case "moves":
+		return a.Moves()
 	case "exit":
 		return "Goodbye."
 	default:

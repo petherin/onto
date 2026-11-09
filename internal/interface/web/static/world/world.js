@@ -411,19 +411,21 @@ function checkPortals(from) {
 // chimes, louder as you near it, so it can be found by ear).
 let taking = false;
 function checkArtefact() {
-  const a = world.artefact;
+  // The nearer of the artefact and the shard lying here.
+  const a = [world.artefact, world.shard].filter(Boolean)
+    .sort((p, q) => Math.hypot(p.x - player.x, p.z - player.z) - Math.hypot(q.x - player.x, q.z - player.z))[0];
   if (!a) { sound.artefact(0); return; }
   const d = Math.hypot(a.x - player.x, a.z - player.z);
   sound.artefact(Math.max(0, 1 - d / 30));
   if (d > 1.3 || taking || pending) return;
   taking = true;
-  runMove("take").catch((err) => console.warn("Taking the artefact didn't reach the server:", err)).finally(() => { taking = false; });
+  runMove(a === world.shard ? "take shard" : "take artefact").catch((err) => console.warn("Taking the artefact didn't reach the server:", err)).finally(() => { taking = false; });
 }
 
 async function enter(portal) {
   armed = false;
   target = null;
-  if (portal.ask) { ask(portal); return; }
+  if (portal.ask && !portal.sealed) { ask(portal); return; }
   await go(portal.command, portal);
 }
 
@@ -1011,6 +1013,14 @@ function beacon(cam, warp, t) {
 function celebrate(prev, sess) {
   if (!prev) return;
   const before = notice;
+  // A move learned: the biggest news of all.
+  const learned = (prev.Locked || []).filter((m) => !(sess.Locked || []).includes(m));
+  if (learned.length && sess.HasEnergy) {
+    party = { start: performance.now(), big: true, bits: confetti(160) };
+    const word = { consensus: "drift", observer: "observe as another creature", simulation: "enter simulations", hubble: "cross Hubble volumes" }[learned[0]] || learned[0];
+    notice = { text: `You learned to ${word}! Its rifts are open to you now.`, until: performance.now() + 6000, good: true };
+    return;
+  }
   cheer(prev, sess);
   if (notice !== before || !sess.DebtOn) return;
   // The reality's hold on you.
@@ -1159,7 +1169,9 @@ function showPeek() {
   const goal = way && way.portal ? `Follow the beacon: ${way.text}${state && state.session && state.session.Goal && state.session.Goal.Home ? ", on the way home" : ""}.` : null;
   const clue = clueHint(state && state.session);
   const hunt = world.artefact ? `Find ${world.artefact.name}: listen for its chime, look for its glint (or type search, for ${Math.round((state && state.session && state.session.SearchCost) || 30)}).` : null;
-  const text = p ? `${p.title} — ${p.peek}` : goal || hunt || clue || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
+  const shardHunt = world.shard ? `A shard of the ${world.shard.mode} rift hangs somewhere here: listen for it, look for its glint.` : null;
+  const learn = state && state.session && state.session.Shard && state.session.HasEnergy ? `A shard of the ${state.session.Shard.Mode} rift lies at ${state.session.Shard.Clue}` : null;
+  const text = p ? `${p.title} — ${p.peek}` : goal || hunt || shardHunt || clue || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
   if (peekEl.textContent !== text) peekEl.textContent = text;
   peekEl.classList.toggle("ahead", !!p);
 }
@@ -1331,7 +1343,8 @@ registerView({
 if (root) {
   root.walkState = () => ({
     player: { ...player },
-    portals: world ? world.portals.map(({ title, command, x, z, yaw, w, kind }) => ({ title, command, x, z, yaw, w, kind })) : [],
+    portals: world ? world.portals.map(({ title, command, x, z, yaw, w, kind, mode, sealed }) => ({ title, command, x, z, yaw, w, kind, mode, sealed: !!sealed })) : [],
+    shard: world && world.shard ? { x: world.shard.x, z: world.shard.z, mode: world.shard.mode } : null,
     visuals: world ? [...world.look.vis] : [],
     beacon: way && way.portal ? way.portal.command : null,
     weather: world && world.weather ? world.weather.kind : null,

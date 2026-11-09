@@ -66,14 +66,28 @@ const (
 // a run earns three stars.
 const SearchCost = 30.0
 
-// twist is one way a reality an artefact lies in differs from home's.
-type twist func(c *universe.CoordinateVO)
+// twist is one way a reality an artefact lies in differs from home's, and
+// the reality moves it takes to get there.
+type twist struct {
+	apply func(c *universe.CoordinateVO)
+	needs []universe.TravelModeVO
+}
 
-func quantum(level string) twist { return func(c *universe.CoordinateVO) { c.Quantum = level } }
-func sim(depth int) twist        { return func(c *universe.CoordinateVO) { c.Simulation = depth } }
-func consensus(level int) twist  { return func(c *universe.CoordinateVO) { c.Consensus = level } }
-func observer(name string) twist { return func(c *universe.CoordinateVO) { c.Observer = name } }
-func both(a, b twist) twist      { return func(c *universe.CoordinateVO) { a(c); b(c) } }
+func quantum(level string) twist {
+	return twist{func(c *universe.CoordinateVO) { c.Quantum = level }, []universe.TravelModeVO{universe.QuantumShift}}
+}
+func sim(depth int) twist {
+	return twist{func(c *universe.CoordinateVO) { c.Simulation = depth }, []universe.TravelModeVO{universe.SimulationEntry}}
+}
+func consensus(level int) twist {
+	return twist{func(c *universe.CoordinateVO) { c.Consensus = level }, []universe.TravelModeVO{universe.ConsensusShift}}
+}
+func observer(name string) twist {
+	return twist{func(c *universe.CoordinateVO) { c.Observer = name }, []universe.TravelModeVO{universe.ObserverShift}}
+}
+func both(a, b twist) twist {
+	return twist{func(c *universe.CoordinateVO) { a.apply(c); b.apply(c) }, append(append([]universe.TravelModeVO(nil), a.needs...), b.needs...)}
+}
 
 // twists are the realities artefacts are found in: the nearer quantum
 // branches, a simulation or two deep, consensus drifting, the world as
@@ -86,6 +100,24 @@ var twists = []twist{
 	consensus(1), consensus(2),
 	observer("bat"), observer("dog"), observer("owl"), observer("bee"),
 	both(quantum("Q1"), sim(1)), both(quantum("Q2"), consensus(1)), both(sim(1), observer("cat")),
+}
+
+// knownTwists are the twists every move of which known allows (all, for a
+// nil known).
+func knownTwists(known func(universe.TravelModeVO) bool) []twist {
+	var out []twist
+	for _, t := range twists {
+		ok := true
+		for _, m := range t.needs {
+			if known != nil && !known(m) {
+				ok = false
+			}
+		}
+		if ok {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // DailySeed is the seed of the day's expedition: the same for everyone on
@@ -104,10 +136,12 @@ func DailyKey(day time.Time) string { return "daily-" + day.UTC().Format("2006-0
 // names of the places in home's reality that can be walked to) in a different
 // reality, the realities twisted from home. fits accepts or refuses the
 // chain of waypoints (on its par); up to QuestBuildAttempts expeditions are
-// tried before giving up (ok=false). The same seed, home and places always
-// give the same expedition.
-func DrawExpedition(seed int64, home universe.CoordinateVO, places []string, fits func([]universe.CoordinateVO) bool) ([]Objective, bool) {
-	if len(places) == 0 {
+// tried before giving up (ok=false). Only realities reached by moves known
+// allows are used (any, for a nil known). The same seed, home, places and
+// moves always give the same expedition.
+func DrawExpedition(seed int64, home universe.CoordinateVO, places []string, known func(universe.TravelModeVO) bool, fits func([]universe.CoordinateVO) bool) ([]Objective, bool) {
+	twists := knownTwists(known)
+	if len(places) == 0 || len(twists) == 0 {
 		return nil, false
 	}
 	r := rand.New(rand.NewSource(seed)) //nolint:gosec // a game's seeded draw, not security
@@ -120,7 +154,7 @@ func DrawExpedition(seed int64, home universe.CoordinateVO, places []string, fit
 		for i := 0; i < n && i < len(ts); i++ {
 			c := home
 			c.Location = places[r.Intn(len(places))]
-			twists[ts[i]](&c)
+			twists[ts[i]].apply(&c)
 			objectives = append(objectives, Objective{Where: c, Artefact: Artefacts[artefacts[i%len(artefacts)]]})
 			where = append(where, c)
 		}

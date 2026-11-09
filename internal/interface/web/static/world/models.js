@@ -451,3 +451,22 @@ export function artefact(kind) {
   };
   return k.polys.map((q, i) => (i < plinth ? q : { ...q, pts: q.pts.map(big), from: big(q.from) }));
 }
+
+// shard is a splinter of a rift: a cluster of crystals in the rift's colour,
+// glowing, hanging over the ground (seeded, so each is its own).
+export function shard(rgb, seed = 1) {
+  const k = new Kit();
+  let n = seed >>> 0 || 1;
+  const r = () => { n = (Math.imul(n, 1664525) + 1013904223) >>> 0; return n / 4294967296; };
+  const crystal = (base, tip, w) => {
+    // A long, six-sided point.
+    k.limb(base, tip, w, 0, 6, rgb, { mat: "glow", caps: false });
+    k.limb(base, [base[0] - (tip[0] - base[0]) * 0.25, base[1] - (tip[1] - base[1]) * 0.25, base[2] - (tip[2] - base[2]) * 0.25], w, 0, 6, scaleRgb(rgb, 0.7), { mat: "glow", caps: false });
+  };
+  crystal([0, 0.95, 0], [0, 1.75, 0], 0.11);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * TAU + r(), lean = 0.35 + r() * 0.25;
+    crystal([Math.cos(a) * 0.05, 1.0, Math.sin(a) * 0.05], [Math.cos(a) * lean * 0.6, 1.0 + 0.4 + r() * 0.2, Math.sin(a) * lean * 0.6], 0.06);
+  }
+  return k.polys;
+}

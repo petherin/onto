@@ -834,3 +834,18 @@ test("an artefact lying here is hidden about the place, the same spot each time,
   // In the well, by the wall.
   assert.ok(buildWorld(session("well", [], { ArtefactHere: here }), graph("well", "a")).artefact);
 });
+
+test("a move not yet learned has its rift sealed; the next move's shard hangs where it lies", () => {
+  const s = session("park", [], { Locked: ["consensus", "observer"], Shard: { Mode: "consensus", Clue: "x", Here: true, Seed: 4242 } });
+  const rifts = riftsFor(s);
+  const drift = rifts.find((r) => r.mode === "consensus" && !r.back);
+  assert.ok(drift.sealed && drift.icon === "🔒" && !drift.ask, "sealed, and no asking");
+  assert.equal(rifts.find((r) => r.mode === "observer").command, "observe dog", "trying it says where to learn it");
+  assert.ok(!rifts.find((r) => r.mode === "quantum").sealed, "the quantum shift is always known");
+  const w = buildWorld(s, graph("park", "a", "b"));
+  const sealed = w.portals.find((p) => p.mode === "consensus" && p.kind === "rift");
+  assert.ok(sealed.sealed && sealed.rgb.join() === "120,120,130", "grey, unlit");
+  assert.ok(w.shard && w.shard.mode === "consensus", "the shard hangs here");
+  assert.ok(findPath(w, { x: 0, z: -14 }, { x: w.shard.x + 1, z: w.shard.z }, { radius: 0.4 }), "within reach");
+  assert.equal(buildWorld(session("park", [], { Shard: { Mode: "consensus", Clue: "x", Here: false, Seed: 1 } }), graph("park", "a")).shard, null);
+});

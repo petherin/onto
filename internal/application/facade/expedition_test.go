@@ -31,7 +31,14 @@ func (m *memBests) Save(b map[string]game.Best) error {
 // points set it up) on the given day.
 func expeditionApp(t *testing.T, day time.Time, bests *memBests) *facade.App {
 	t.Helper()
-	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true}
+	return gameApp(t, day, bests, false)
+}
+
+// gameApp is the real game on the given day; with learning, the moves are
+// to be learned, else all known.
+func gameApp(t *testing.T, day time.Time, bests *memBests, learning bool) *facade.App {
+	t.Helper()
+	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true, UnlockAll: !learning}
 	state, err := bootstrap.Bootstrap(cfg)
 	require.NoError(t, err)
 	opts := append(bootstrap.AppOptions(cfg, state), facade.WithClock(func() time.Time { return day }), facade.WithBests(bests))
@@ -274,4 +281,83 @@ func TestClues_HintGivesItAwayForAPrice(t *testing.T) {
 	require.NotNil(t, a.Snapshot().Goal)
 	require.Contains(t, a.Execute("hint"), "You know where", "only paid for once")
 	require.InDelta(t, facade.HintCost, a.SessionEntity().CumulativeCost(), 0.001)
+}
+
+func TestUnlocks_EachMoveLearnedOpensTheWayToTheNext(t *testing.T) {
+	a := gameApp(t, day, &memBests{}, true)
+	s := a.SessionEntity()
+	home := s.Coordinate()
+	snap := a.Snapshot()
+	require.Len(t, snap.Locked, len(game.Learnable), "only travel, shift and time to begin with")
+	for _, o := range s.Targets() {
+		require.Equal(t, home.Simulation, o.Simulation)
+		require.Equal(t, home.Consensus, o.Consensus)
+		require.Equal(t, home.Observer, o.Observer, "the day's expedition needs only the moves you know")
+	}
+	out := a.Execute("drift")
+	require.Contains(t, out, "don't know how to drift")
+	require.Contains(t, out, "shard")
+	require.Equal(t, home.OntoAddress(), s.Coordinate().OntoAddress(), "refused: nothing moved")
+	require.Contains(t, a.Execute("simulate"), "learn to drift first")
+	require.Contains(t, a.Execute("moves"), "Still to learn")
+
+	for _, mode := range game.Learnable {
+		shard, ok := a.NextShard()
+		require.True(t, ok)
+		require.Equal(t, mode, shard.Mode)
+		require.NotNil(t, a.Snapshot().Shard)
+		reach(t, a, home, shard.Where)
+		require.True(t, a.Snapshot().Shard.Here, "%s's shard lies here", mode)
+		require.Contains(t, a.Execute("take"), "teaches you", mode)
+		goHome(t, a)
+		require.Equal(t, "home", s.Location())
+	}
+	require.Empty(t, a.Snapshot().Locked)
+	require.Nil(t, a.Snapshot().Shard)
+	require.NotContains(t, a.Execute("hubble"), "don't know", "every move learned")
+	require.Contains(t, a.Execute("moves"), "hubble")
+}
+
+func TestUnlocks_KeptAndOffOutsideTheGame(t *testing.T) {
+	store := &memUnlocks{}
+	a := gameApp(t, day, &memBests{}, true)
+	require.Contains(t, a.Execute("drift"), "don't know")
+	a.Execute("game off")
+	require.NotContains(t, a.Execute("drift"), "don't know", "outside a game, every move is free to make")
+	require.Empty(t, a.Snapshot().Locked)
+
+	// Learned moves are kept.
+	store.saved = []universe.TravelModeVO{universe.ConsensusShift}
+	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true}
+	state, err := bootstrap.Bootstrap(cfg)
+	require.NoError(t, err)
+	opts := append(bootstrap.AppOptions(cfg, state), facade.WithUnlocks(store))
+	b, err := facade.New(state.Universe, state.Repo, state.StartID, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)
+	require.NoError(t, err)
+	require.Len(t, b.Snapshot().Locked, len(game.Learnable)-1)
+	require.Equal(t, string(universe.ObserverShift), b.Snapshot().Shard.Mode)
+}
+
+// memUnlocks keeps learned moves in memory.
+type memUnlocks struct{ saved []universe.TravelModeVO }
+
+func (m *memUnlocks) Load() ([]universe.TravelModeVO, error) { return m.saved, nil }
+func (m *memUnlocks) Save(modes []universe.TravelModeVO) error {
+	m.saved = append([]universe.TravelModeVO(nil), modes...)
+	return nil
+}
+
+func TestUnlocks_TakeOneThingWhereTwoLie(t *testing.T) {
+	// On this day the first artefact lies where the first shard does.
+	a := gameApp(t, day, &memBests{}, true)
+	s := a.SessionEntity()
+	shard, _ := a.NextShard()
+	require.Equal(t, shard.Where.OntoAddress(), s.Targets()[0].OntoAddress(), "the test's premise")
+	reach(t, a, s.Coordinate(), shard.Where)
+	require.Contains(t, a.Execute("take shard"), "teaches you")
+	require.Empty(t, s.Carrying(), "only the shard")
+	require.NotNil(t, a.Snapshot().ArtefactHere)
+	require.Contains(t, a.Execute("take artefact"), "You take")
+	require.NotEmpty(t, s.Carrying())
+	require.Contains(t, a.Execute("take everything"), "Usage")
 }

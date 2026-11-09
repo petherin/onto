@@ -86,7 +86,7 @@ func (a *App) drawExpedition(seed int64) ([]game.Objective, bool) {
 	if !ok {
 		return nil, false
 	}
-	return game.DrawExpedition(seed, home.Coordinate, a.expeditionPlaces(), func(chain []universe.CoordinateVO) bool {
+	return game.DrawExpedition(seed, home.Coordinate, a.expeditionPlaces(), a.knows, func(chain []universe.CoordinateVO) bool {
 		return !a.energyInForce() || a.chainPar(chain) <= a.energyMax
 	})
 }
@@ -128,9 +128,20 @@ func (a *App) applyDailyExpedition(s *exploration.Entity) bool {
 		where[i], finds[i] = o.Where, o.Artefact.Name
 	}
 	s.SetQuest(where, finds)
-	a.questKey, a.questLabel = game.DailyKey(day), dailyLabel(day)
+	a.questKey, a.questLabel = a.dailyKey(day), dailyLabel(day)
 	a.revealed = nil
 	return true
+}
+
+// dailyKey names the day's expedition for its personal best. The day's
+// expedition is drawn from the realities the moves you know reach, so one
+// played knowing more moves is another expedition, with a best of its own.
+func (a *App) dailyKey(day time.Time) string {
+	key := game.DailyKey(day)
+	if n := len(game.Learnable) - len(a.Locked()); a.unlocks && !a.gameOff && n < len(game.Learnable) {
+		key += fmt.Sprintf("-k%d", n)
+	}
+	return key
 }
 
 func dailyLabel(day time.Time) string {
@@ -147,7 +158,7 @@ func (a *App) Daily() string {
 	if !ok {
 		return NoAffordableQuestMessage
 	}
-	a.startExpedition(objectives, game.DailyKey(day), dailyLabel(day))
+	a.startExpedition(objectives, a.dailyKey(day), dailyLabel(day))
 	return a.expeditionBriefing("Today's expedition")
 }
 
@@ -247,14 +258,26 @@ func article(noun string) string {
 	return "a " + noun
 }
 
-// Take picks up the artefact lying here: the walk view sends it when you
-// reach the artefact.
-func (a *App) Take() string {
+// Take picks up what lies here: what names it ("shard" for a shard of a
+// rift, "artefact" for the expedition's), or both, for "". The walk view
+// sends the one you reach.
+func (a *App) Take(what string) string {
+	var shard string
+	learned := false
+	if what != "artefact" {
+		shard, learned = a.takeShard()
+	}
 	find := a.session.Find()
-	if !a.session.Take() {
+	if what == "shard" || !a.session.Take() {
+		if learned {
+			return shard
+		}
 		return a.nothingHere()
 	}
 	a.markDirty()
+	if learned {
+		return fmt.Sprintf("You take %s. %s", find, shard)
+	}
 	return fmt.Sprintf("You take %s.", find)
 }
 
@@ -262,6 +285,14 @@ func (a *App) Take() string {
 // game.SearchCost.
 func (a *App) Search() string {
 	if !a.session.AtFind() {
+		if _, ok := a.shardHere(); ok {
+			if msg, ok := a.afford("search", game.SearchCost); !ok {
+				return msg
+			}
+			a.session.Pay(game.SearchCost, "search")
+			shard, _ := a.takeShard()
+			return fmt.Sprintf("You search the place. (%.0f) %s", game.SearchCost, shard)
+		}
 		return a.nothingHere()
 	}
 	if msg, ok := a.afford("search", game.SearchCost); !ok {
@@ -344,7 +375,11 @@ func (a *App) Bests() string {
 	b.WriteString("Personal bests on the daily expeditions:")
 	for _, k := range keys {
 		best := a.bests[k]
-		fmt.Fprintf(&b, "\n  %s  %s  %.0f (par %.0f)", strings.TrimPrefix(k, "daily-"), starBar(best.Stars), best.Cost, best.Par)
+		day := strings.TrimPrefix(k, "daily-")
+		if i := strings.Index(day, "-k"); i > 0 {
+			day = fmt.Sprintf("%s (knowing %s of %d moves)", day[:i], day[i+2:], len(game.Learnable))
+		}
+		fmt.Fprintf(&b, "\n  %s  %s  %.0f (par %.0f)", day, starBar(best.Stars), best.Cost, best.Par)
 	}
 	return b.String()
 }
