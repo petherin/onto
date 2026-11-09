@@ -347,6 +347,45 @@ function worldMaterial(U, transparent) {
   return m;
 }
 
+// ── A rift's window ──────────────────────────────────────────────────────────
+
+// windowMaterial fills a rift's opening with the picture of the reality it
+// leads to (uPreview, drawn from where you stand, so it is sampled where it
+// lands on the screen), bending as the world bends, its rim shimmering in
+// the rift's colour.
+function windowMaterial(U, rgb) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uPreview: { value: null }, uViewport: U.uViewport, uTime: U.uTime,
+      uWarp: U.uWarp, uBreath: U.uBreath, uWarpEye: U.uWarpEye,
+      uTint: { value: new THREE.Vector3(lin(rgb[0] / 255), lin(rgb[1] / 255), lin(rgb[2] / 255)) },
+    },
+    vertexShader: `
+attribute float aRim;
+varying float vRim;
+${WARP_GLSL}
+void main() {
+  vRim = aRim;
+  vec4 p = modelMatrix * vec4(position, 1.0);
+  vec3 bent = warp(vec3(-p.x, p.y, p.z));
+  gl_Position = projectionMatrix * viewMatrix * vec4(-bent.x, bent.y, bent.z, 1.0);
+}`,
+    fragmentShader: `
+uniform sampler2D uPreview; uniform vec2 uViewport; uniform float uTime; uniform vec3 uTint;
+varying float vRim;
+void main() {
+  vec2 at = gl_FragCoord.xy / uViewport;
+  // The far reality, rippling a little as if seen through water.
+  at += vec2(sin(at.y * 40.0 + uTime * 0.003), cos(at.x * 40.0 + uTime * 0.0027)) * 0.002 * vRim;
+  vec3 c = texture2D(uPreview, at).rgb;
+  float edge = smoothstep(0.7, 1.0, vRim);
+  c = mix(c, uTint * 1.6, edge * (0.55 + 0.25 * sin(uTime * 0.004 + vRim * 9.0)));
+  gl_FragColor = vec4(c, mix(0.96, 0.75, edge));
+}`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  });
+}
+
 // ── The sky ──────────────────────────────────────────────────────────────────
 
 // The sky of gl.js on a sphere round the camera, in linear light, with the
@@ -554,7 +593,6 @@ export function createRenderer(canvas) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(60, 1, NEAR, FAR);
   const U = sharedUniforms();
   const solidMat = worldMaterial(U, false), clearMat = worldMaterial(U, true);
@@ -570,40 +608,53 @@ export function createRenderer(canvas) {
   // The shadows: only standing things cast them (a copy of those that
   // writes nothing to the picture; the shadow map draws it with its own).
   const castMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 16), skyMaterial());
-  sky.renderOrder = -1;
-  sky.frustumCulled = false;
-  scene.add(sky);
-  // The sky again, alone, for the image-based light.
-  const skyScene = new THREE.Scene();
-  const skyEnv = new THREE.Mesh(sky.geometry, sky.material);
-  skyScene.add(skyEnv);
+  const skyGeometry = new THREE.SphereGeometry(300, 32, 16);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  let envRT = null;
 
-  const sunLight = new THREE.DirectionalLight(0xffffff, Math.PI);
-  sunLight.shadow.camera.left = -SHADOW_SPAN; sunLight.shadow.camera.right = SHADOW_SPAN;
-  sunLight.shadow.camera.top = SHADOW_SPAN; sunLight.shadow.camera.bottom = -SHADOW_SPAN;
-  sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 200;
-  sunLight.shadow.bias = -0.0004;
-  sunLight.shadow.normalBias = 0.03;
-  sunLight.shadow.radius = 3;
-  scene.add(sunLight, sunLight.target);
-  const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, Math.PI);
-  scene.add(hemi);
-  const lamps = Array.from({ length: LAMPS }, () => {
-    const l = new THREE.PointLight(0xffc773, 0, 28, 1.3);
-    scene.add(l);
-    return l;
-  });
-  scene.fog = new THREE.Fog(0xffffff, 10, 100);
-
-  // The world, once for each copy space shows of it (opts.offsets).
-  const root = new THREE.Group();
-  scene.add(root);
-  let copies = [];
-  let geoms = { solid: null, clear: null, cast: null, toggle: null };
+  // A stage is one world ready to draw: its scene (sky, sun, sky light,
+  // lamps, fog) and its meshes. The world you stand in has one; so does each
+  // reality seen through a rift. The materials and textures are shared.
+  function makeStage() {
+    const scene = new THREE.Scene();
+    const sky = new THREE.Mesh(skyGeometry, skyMaterial());
+    sky.renderOrder = -1;
+    sky.frustumCulled = false;
+    scene.add(sky);
+    // The sky again, alone, for the image-based light.
+    const skyScene = new THREE.Scene();
+    const skyEnv = new THREE.Mesh(skyGeometry, sky.material);
+    skyScene.add(skyEnv);
+    const sunLight = new THREE.DirectionalLight(0xffffff, Math.PI);
+    sunLight.shadow.camera.left = -SHADOW_SPAN; sunLight.shadow.camera.right = SHADOW_SPAN;
+    sunLight.shadow.camera.top = SHADOW_SPAN; sunLight.shadow.camera.bottom = -SHADOW_SPAN;
+    sunLight.shadow.camera.near = 1; sunLight.shadow.camera.far = 200;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.03;
+    sunLight.shadow.radius = 3;
+    scene.add(sunLight, sunLight.target);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, Math.PI);
+    scene.add(hemi);
+    const lamps = Array.from({ length: LAMPS }, () => {
+      const l = new THREE.PointLight(0xffc773, 0, 28, 1.3);
+      scene.add(l);
+      return l;
+    });
+    scene.fog = new THREE.Fog(0xffffff, 10, 100);
+    // The world, once for each copy space shows of it (opts.offsets).
+    const root = new THREE.Group();
+    scene.add(root);
+    return {
+      scene, sky, skyScene, skyEnv, sunLight, hemi, lamps, root, copies: [],
+      geoms: { solid: null, clear: null, cast: null, toggle: null },
+      current: null, signature: "", toggles: new Set(), envFor: null, envRT: null,
+      release() {
+        for (const g of Object.values(this.geoms)) if (g) g.dispose();
+        if (this.envRT) this.envRT.dispose();
+        sky.material.dispose();
+      },
+    };
+  }
+  const main = makeStage();
 
   // The picture is drawn into an HDR buffer (multisampled, for smooth
   // edges), then soft shadows in corners, bloom, and tone mapping to the
@@ -616,8 +667,8 @@ export function createRenderer(canvas) {
   const target = new THREE.WebGLRenderTarget(1, 1, hdr ? { type: THREE.HalfFloatType, samples } : { samples });
   const composer = new EffectComposer(renderer, target);
   composer.setPixelRatio(1);
-  const renderPass = new RenderPass(scene, camera);
-  const gtao = new GTAOPass(scene, camera, 1, 1);
+  const renderPass = new RenderPass(main.scene, camera);
+  const gtao = new GTAOPass(main.scene, camera, 1, 1);
   gtao.blendIntensity = 0.85;
   gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.2, scale: 1.0, samples: 12 });
   gtao.updatePdMaterial({ radius: 6, rings: 2, samples: 12 });
@@ -632,50 +683,50 @@ export function createRenderer(canvas) {
   const mirrorRT = new THREE.WebGLRenderTarget(1, 1, hdr ? { type: THREE.HalfFloatType } : {});
   const below = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)];
 
-  let current = null, signature = "", toggles = new Set(), envFor = null, width = 0, height = 0;
+  let width = 0, height = 0;
 
-  function rebuild(w) {
-    current = w;
-    signature = null;
-    for (const g of Object.values(geoms)) if (g) g.dispose();
-    toggles = new Set([...w.anim.windows, ...w.anim.unobserved.flatMap((u) => u.polys)]);
+  function rebuild(st, w) {
+    st.current = w;
+    st.signature = null;
+    for (const g of Object.values(st.geoms)) if (g) g.dispose();
+    st.toggles = new Set([...w.anim.windows, ...w.anim.unobserved.flatMap((u) => u.polys)]);
     const maxEdge = w.warped ? 2.5 : 0;
-    const all = [...w.ground, ...w.polys].filter((p) => !p.painted && !toggles.has(p));
-    geoms = {
+    const all = [...w.ground, ...w.polys].filter((p) => !p.painted && !st.toggles.has(p));
+    st.geoms = {
       solid: geometry(all.filter((p) => (p.alpha ?? 1) >= 1), maxEdge),
       clear: geometry(all.filter((p) => (p.alpha ?? 1) < 1), maxEdge),
       cast: geometry(w.polys.filter((p) => !p.painted && (p.alpha ?? 1) >= 1 && !p.horizon && !p.wire), 0),
       toggle: null,
     };
-    copies = [];
-    root.clear();
+    st.copies = [];
+    st.root.clear();
   }
 
-  function prepare(w, offsets) {
-    if (current !== w) rebuild(w);
-    const sig = [...toggles].map((p) => (p.hidden ? 1 : 0)).join("");
-    if (sig !== signature) {
-      signature = sig;
-      if (geoms.toggle) geoms.toggle.dispose();
-      geoms.toggle = geometry([...toggles].filter((p) => !p.hidden && !p.painted), w.warped ? 2.5 : 0);
-      for (const c of copies) c.toggle.geometry = geoms.toggle;
+  function prepare(st, w, offsets) {
+    if (st.current !== w) rebuild(st, w);
+    const sig = [...st.toggles].map((p) => (p.hidden ? 1 : 0)).join("");
+    if (sig !== st.signature) {
+      st.signature = sig;
+      if (st.geoms.toggle) st.geoms.toggle.dispose();
+      st.geoms.toggle = geometry([...st.toggles].filter((p) => !p.hidden && !p.painted), w.warped ? 2.5 : 0);
+      for (const c of st.copies) c.toggle.geometry = st.geoms.toggle;
     }
     // One copy of the world for each offset.
-    while (copies.length < offsets.length) {
+    while (st.copies.length < offsets.length) {
       const g = new THREE.Group();
-      const solid = new THREE.Mesh(geoms.solid, solidMat);
-      const toggle = new THREE.Mesh(geoms.toggle, solidMat);
-      const clear = new THREE.Mesh(geoms.clear, clearMat);
-      const cast = new THREE.Mesh(geoms.cast, castMat);
+      const solid = new THREE.Mesh(st.geoms.solid, solidMat);
+      const toggle = new THREE.Mesh(st.geoms.toggle, solidMat);
+      const clear = new THREE.Mesh(st.geoms.clear, clearMat);
+      const cast = new THREE.Mesh(st.geoms.cast, castMat);
       solid.receiveShadow = toggle.receiveShadow = clear.receiveShadow = true;
       cast.castShadow = true;
       clear.renderOrder = 1;
       for (const m of [solid, toggle, clear, cast]) m.frustumCulled = !w.warped;
       g.add(solid, toggle, clear, cast);
-      root.add(g);
-      copies.push({ group: g, toggle, cast });
+      st.root.add(g);
+      st.copies.push({ group: g, toggle, cast });
     }
-    copies.forEach((c, i) => {
+    st.copies.forEach((c, i) => {
       c.group.visible = i < offsets.length;
       if (i < offsets.length) c.group.position.set(-offsets[i][0], 0, offsets[i][1]);
       // Only the first copy casts shadows (the others are far off anyway).
@@ -684,7 +735,8 @@ export function createRenderer(canvas) {
   }
 
   // light sets the sun, sky light, lamps and fog for w, seen from eye.
-  function light(w, eye, quality) {
+  function light(st, w, eye, quality) {
+    const { sunLight, hemi, lamps, scene } = st;
     const L = w.light || { day: 1, dusk: 0, sunCol: [0.62, 0.6, 0.55], ambient: [0.55, 0.58, 0.64], lamps: 0 };
     const s = w.sun || [-0.5, 0.55, -0.62];
     const len = Math.hypot(s[0], s[1], s[2]) || 1;
@@ -724,20 +776,27 @@ export function createRenderer(canvas) {
 
   // environment makes the sky's light for a new world (the sky barely
   // changes while you stand in one).
-  function environment(w, opts) {
-    if (envFor === w) return;
-    envFor = w;
-    setSky(sky.material, w, { ...opts, skyGrid: false, skyWeird: false });
-    skyEnv.position.set(0, 0, 0);
-    const rt = pmrem.fromScene(skyScene, 0, 0.1, 1000);
-    if (envRT) envRT.dispose();
-    envRT = rt;
-    scene.environment = rt.texture;
+  function environment(st, w, opts) {
+    if (st.envFor === w) return;
+    st.envFor = w;
+    setSky(st.sky.material, w, { ...opts, skyGrid: false, skyWeird: false });
+    st.skyEnv.position.set(0, 0, 0);
+    const rt = pmrem.fromScene(st.skyScene, 0, 0.1, 1000);
+    if (st.envRT) st.envRT.dispose();
+    st.envRT = rt;
+    st.scene.environment = rt.texture;
   }
 
-  function view(cam) {
-    aim(camera, cam);
-    sky.position.copy(camera.position);
+  // setUniforms sets what the world's materials read for a world drawn with
+  // opts, seen from cam.
+  function setUniforms(cam, opts) {
+    U.uTime.value = opts.time || 0;
+    U.uWireFar.value = opts.wireFar || 0;
+    U.uFlatFar.value = opts.flatFar || 0;
+    const W = opts.warpParams;
+    U.uWarp.value.set(W ? W.curve : 0, W ? W.twist : 0, W ? W.stretch : 0, W ? W.bend : 0);
+    U.uBreath.value = W ? W.breath : 0;
+    U.uWarpEye.value.fromArray(cam.pos);
   }
 
   function resize(w, h) {
@@ -747,6 +806,7 @@ export function createRenderer(canvas) {
     composer.setSize(w, h);
     gtao.setSize(w, h);
     mirrorRT.setSize(Math.max(2, Math.round(w / 2)), Math.max(2, Math.round(h / 2)));
+    for (const rt of previewRTs) { rt.setSize(Math.max(2, Math.round(w * PREVIEW_SCALE)), Math.max(2, Math.round(h * PREVIEW_SCALE))); rt.drawnFor = null; }
     U.uViewport.value.set(w, h);
   }
 
@@ -754,6 +814,7 @@ export function createRenderer(canvas) {
   // the world turned upside down about the water, and its lights with it,
   // keeping only what was above the water.
   function reflect(waterY) {
+    const { root, sunLight, lamps, hemi, sky, scene } = main;
     const flip = (o) => { o.position.y = 2 * waterY - o.position.y; };
     root.scale.y = -1;
     root.position.y = 2 * waterY;
@@ -778,6 +839,105 @@ export function createRenderer(canvas) {
     root.position.y = 0;
   }
 
+  // ── Through the rifts ──────────────────────────────────────────────────────
+
+  // Each rift worth showing (opts.previews: the nearest few ahead of you)
+  // has the reality it leads to drawn from where you stand into a picture,
+  // and its opening shows that picture, lined up with the screen, as a
+  // window onto it. Through a rift you come out where you went in, so it is
+  // just what you would see there.
+  const PREVIEW_SCALE = phone ? 0.4 : 0.6;
+  const previewRTs = [0, 1].map(() => new THREE.WebGLRenderTarget(2, 2, hdr ? { type: THREE.HalfFloatType } : {}));
+  const previewCamera = new THREE.PerspectiveCamera(60, 1, NEAR, FAR);
+  const stages = new Map(); // preview world → its stage
+  const windows = new Map(); // portal → its window mesh
+  const windowGroup = new THREE.Group();
+  main.scene.add(windowGroup);
+  let frame = 0, windowsFor = null;
+
+  // stageFor is the stage for a preview world, made once; the oldest are let
+  // go beyond a few.
+  function stageFor(w) {
+    let st = stages.get(w);
+    if (st) { stages.delete(w); stages.set(w, st); return st; }
+    st = makeStage();
+    stages.set(w, st);
+    while (stages.size > 3) {
+      const [oldW, old] = stages.entries().next().value;
+      old.release();
+      stages.delete(oldW);
+    }
+    return st;
+  }
+
+  // windowFor is the mesh that fills a rift's opening with its picture: its
+  // surface polygon, fanned from the middle (so the rim can shimmer).
+  function windowFor(w, portal) {
+    if (windowsFor !== w) {
+      for (const m of windows.values()) { m.geometry.dispose(); m.material.dispose(); }
+      windows.clear();
+      windowGroup.clear();
+      windowsFor = w;
+    }
+    let m = windows.get(portal);
+    if (m) return m;
+    const poly = w.polys.find((p) => p.tag === portal.tag && p.surface);
+    if (!poly) return null;
+    const n = poly.pts.length;
+    const c = poly.pts.reduce((a, q) => [a[0] + q[0] / n, a[1] + q[1] / n, a[2] + q[2] / n], [0, 0, 0]);
+    const pos = [], rim = [];
+    for (let i = 0; i < n; i++) {
+      const a = poly.pts[i], b = poly.pts[(i + 1) % n];
+      pos.push(-c[0], c[1], c[2], -a[0], a[1], a[2], -b[0], b[1], b[2]);
+      rim.push(0, 1, 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("aRim", new THREE.Float32BufferAttribute(rim, 1));
+    m = new THREE.Mesh(g, windowMaterial(U, portal.rgb));
+    m.renderOrder = 2;
+    m.frustumCulled = !w.warped;
+    windows.set(portal, m);
+    windowGroup.add(m);
+    return m;
+  }
+
+  // drawPreviews draws each preview into its picture (the nearest every
+  // frame on a computer; on a phone, every third), and shows them.
+  function drawPreviews(w, cam, opts) {
+    const list = (opts.previews || []).slice(0, previewRTs.length);
+    for (const m of windows.values()) m.visible = false;
+    frame++;
+    list.forEach((pv, i) => {
+      const win = windowFor(w, pv.portal);
+      if (!win) return;
+      const rt = previewRTs[i];
+      const due = rt.drawnFor !== pv.world || frame % (phone ? 3 : i + 1) === 0;
+      if (due) {
+        const st = stageFor(pv.world);
+        const o = { ...pv.opts, time: opts.time, quality: { shadows: 0, reflections: false } };
+        prepare(st, pv.world, [[0, 0]]);
+        light(st, pv.world, cam.pos, o.quality);
+        environment(st, pv.world, o);
+        setSky(st.sky.material, pv.world, o);
+        setUniforms(cam, o);
+        U.uHasReflect.value = 0;
+        U.uReflect.value = null;
+        // Only what lies beyond the rift: nothing between you and it.
+        previewCamera.copy(camera);
+        previewCamera.near = Math.max(NEAR, Math.hypot(pv.portal.x - cam.pos[0], pv.portal.z - cam.pos[2]) - 0.6);
+        previewCamera.updateProjectionMatrix();
+        st.sky.position.copy(camera.position);
+        renderer.setRenderTarget(rt);
+        renderer.render(st.scene, previewCamera);
+        renderer.setRenderTarget(null);
+        rt.drawnFor = pv.world;
+      }
+      win.material.uniforms.uPreview.value = rt.texture;
+      win.visible = true;
+    });
+  }
+
   return {
     canvas,
     kind: "three",
@@ -787,42 +947,43 @@ export function createRenderer(canvas) {
       const quality = opts.quality || { shadows: 2048, reflections: true, bloom: true, ao: true };
       const offsets = opts.offsets || [[0, 0]];
       resize(canvas.width, canvas.height);
-      prepare(w, offsets);
-      view(cam);
-      light(w, cam.pos, quality);
-      environment(w, opts);
-      setSky(sky.material, w, opts);
+      aim(camera, cam);
+      // The realities through the rifts first, into their pictures.
+      drawPreviews(w, cam, opts);
 
-      U.uTime.value = opts.time || 0;
-      U.uWireFar.value = opts.wireFar || 0;
-      U.uFlatFar.value = opts.flatFar || 0;
-      const W = opts.warpParams;
-      U.uWarp.value.set(W ? W.curve : 0, W ? W.twist : 0, W ? W.stretch : 0, W ? W.bend : 0);
-      U.uBreath.value = W ? W.breath : 0;
-      U.uWarpEye.value.fromArray(cam.pos);
+      prepare(main, w, offsets);
+      main.sky.position.copy(camera.position);
+      light(main, w, cam.pos, quality);
+      environment(main, w, opts);
+      setSky(main.sky.material, w, opts);
+      setUniforms(cam, opts);
 
-      // Water mirrors what stands over it.
+      // Water mirrors what stands over it (and the rifts' swirl, not their windows).
       const waterY = quality.reflections ? w.waterY : null;
       const reflecting = waterY !== undefined && waterY !== null;
+      windowGroup.visible = false;
       if (reflecting) reflect(waterY);
+      windowGroup.visible = true;
       U.uHasReflect.value = reflecting ? 1 : 0;
       U.uReflect.value = reflecting ? mirrorRT.texture : null;
 
       // Soft shadows in corners, where the place keeps its shape (bent
       // space would leave them behind) and the device can afford them.
-      gtao.enabled = !!quality.ao && !W && offsets.length === 1;
+      gtao.enabled = !!quality.ao && !opts.warpParams && offsets.length === 1;
       bloom.enabled = quality.bloom !== false;
       composer.render();
       if (shaderError) throw new Error("three.js shader: " + shaderError);
       return true;
     },
     dispose() {
-      for (const g of Object.values(geoms)) if (g) g.dispose();
+      main.release();
+      for (const st of stages.values()) st.release();
+      for (const m of windows.values()) { m.geometry.dispose(); m.material.dispose(); }
       if (textures) { textures.detail.dispose(); textures.surface.dispose(); }
-      if (envRT) envRT.dispose();
       pmrem.dispose();
       composer.dispose();
       mirrorRT.dispose();
+      for (const rt of previewRTs) rt.dispose();
       renderer.dispose();
     },
   };

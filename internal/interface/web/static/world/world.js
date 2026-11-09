@@ -66,6 +66,7 @@ on("state", ({ state: s, prev, mode }) => {
   const travelledFrom = prev && !mode && prev.Location !== sess.Location ? prev.Location : null;
   const wasSmall = world && !!world.bounds.r;
   world = buildWorld(sess, s.graph);
+  previewCache = new Map();
   addLife(world);
   sound.set(world);
   if (!placed || travelledFrom || wasSmall !== !!world.bounds.r) {
@@ -564,7 +565,10 @@ function draw(t) {
   if (S.consensus && Math.sin(t / 900) > 0.985 - S.consensus * 0.004) ctx.translate((Math.sin(t) * 6) | 0, 0);
   const g = renderer();
   drawingOnGPU = !!g;
-  const drawn = g && g.draw(world, cam, { ...opts, time: t, quality: QUALITY[quality], skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours") });
+  const drawn = g && g.draw(world, cam, {
+    ...opts, time: t, quality: QUALITY[quality], skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours"),
+    previews: (shown = g.kind === "three" ? previews(t) : []),
+  });
   drawingOnGPU = false;
   if (g) g.canvas.hidden = !drawn;
   if (g && !drawn) lost(g);
@@ -589,6 +593,57 @@ function draw(t) {
   drawEffect(t);
   showPeek();
   if (notice && t < notice.until) drawNotice(notice.text);
+}
+
+// ── Through the rifts ────────────────────────────────────────────────────────
+
+// previews are the rifts to show the far side of (the nearest one or two
+// within reach and ahead of you; none when frames are slow): each with the
+// world its reality would be here (built once for this world), and how to
+// draw it. The server sends each rift's reality (sess.Previews); observing
+// and time travel, which need a value first, have none.
+let previewCache = new Map();
+let shown = []; // the previews drawn in the last frame
+function previews(t) {
+  const pv = state && state.session && state.session.Previews;
+  if (!pv || quality >= 2 || world.bounds.r) return [];
+  const ahead = [];
+  for (const p of world.portals) {
+    if (p.kind !== "rift" || p.ask) continue;
+    const key = p.back ? p.mode + "-back" : p.mode;
+    if (!pv[key]) continue;
+    const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz);
+    if (d > 26 || dx * Math.sin(player.yaw) + dz * Math.cos(player.yaw) < -1) continue;
+    ahead.push({ p, key, d });
+  }
+  ahead.sort((a, b) => a.d - b.d);
+  return ahead.slice(0, coarse ? 1 : 2).map(({ p, key }) => {
+    const w = previewWorld(key);
+    return { portal: p, world: w, opts: realityOpts(w, t) };
+  });
+}
+
+// previewWorld is the world through the rift keyed key: this place, in that
+// reality (with no portals of its own).
+function previewWorld(key) {
+  if (!previewCache.has(key)) {
+    const pv = state.session.Previews[key];
+    const sess = { ...state.session, ...pv, Scene: pv.Scene || [], Previews: null };
+    previewCache.set(key, buildWorld(sess, state.graph, { doors: [], rifts: [] }));
+  }
+  return previewCache.get(key);
+}
+
+// realityOpts is how a reality is drawn: its bent space, its wireframe, its
+// flickering textures, its sky.
+function realityOpts(w, t) {
+  const v = (k) => w.look.vis.has(k), S = w.look.strength;
+  const o = { skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours") };
+  if (S.simulation >= 2) o.wireFar = 34 - S.simulation * 3;
+  if (v("texture-pop") && (t / 1600) % 1 < 0.45) o.flatFar = 16;
+  const bend = warpParams(w.look, t);
+  if (bend) o.warpParams = bend;
+  return o;
 }
 
 // renderer is the GPU's renderer on a canvas the size of the view's, made on
@@ -641,7 +696,7 @@ function renderer() {
     const soft = gl3d && software(gl3d.canvas);
     if (gl3d && (wanted === "three" || (wanted !== "gl" && !soft))) loadThree();
     // three.js asked for without a GPU: start at the lightest it draws.
-    if (soft && wanted === "three") quality = QUALITY.length - 1;
+    if (soft && wanted === "three" && pinned === null) quality = QUALITY.length - 1;
   }
   if (gl3d && (gl3d.canvas.width !== canvas.width || gl3d.canvas.height !== canvas.height)) {
     gl3d.canvas.width = canvas.width;
@@ -676,12 +731,16 @@ export const QUALITY = [
   { scale: 0.55, shadows: 0, reflections: false, ao: false, bloom: false },
 ];
 const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-let quality = coarse ? 1 : 0;
+// ?quality=0 (finest) to 3 in the address pins the level, and the view
+// leaves it there however the frames go.
+const pinned = (() => { try { const q = new URLSearchParams(location.search).get("quality"); return q !== null && /^[0-3]$/.test(q) ? Number(q) : null; } catch { return null; } })();
+let quality = pinned ?? (coarse ? 1 : 0);
 let frameMs = 16, slowFor = 0, quickFor = 0;
 
 // govern takes each frame's time and steps the quality down after a second
 // and a half of slow frames, or up after five seconds of quick ones.
 function govern(ms) {
+  if (pinned !== null) { frameMs = ms; return; }
   frameMs += (Math.min(ms, 500) - frameMs) * 0.1;
   if (frameMs > 45) { slowFor += ms; quickFor = 0; } else if (frameMs < 22) { quickFor += ms; slowFor = 0; } else { slowFor = quickFor = 0; }
   if (slowFor > 1500 && quality < QUALITY.length - 1) { quality++; slowFor = 0; frameMs = 30; resize(); }
@@ -1145,6 +1204,7 @@ if (root) {
     beacon: way && way.portal ? way.portal.command : null,
     weather: world && world.weather ? world.weather.kind : null,
     life: { strollers: (live.strollers || []).length, birds: (live.birds || []).length },
+    previews: shown.map((pv) => pv.portal.command),
     pending, armed, keys: [...keys], renderer: gl3d ? gl3d.kind || "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
   });
   root.walkInto = (command) => {
