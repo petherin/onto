@@ -1304,9 +1304,9 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   };
 }
 
-// weatherFor is the weather in a reality, seeded from it so it is the same
-// each time you come back: fair in home reality, and otherwise mostly fair
-// or cloudy, sometimes rain or mist; snow instead of rain in winter. The era
+// weatherFor is the weather in a reality, seeded from it (not the place) so
+// it is the same in every place in it, and each time you come back: fair in
+// home reality, and otherwise mostly fair or cloudy, sometimes rain or mist; snow instead of rain in winter. The era
 // and the reality's history weigh in: coal smoke hangs in the 1800s, war
 // ruins sit under rain, the far future is clear. clouds is how much of the
 // sky they cover (0 to 1).
@@ -1314,7 +1314,8 @@ export function weatherFor(look, dayOfYear, timed) {
   const v = (k) => look.vis.has(k);
   if (!look.vis.size && !timed) return { kind: "clear", clouds: 0.25 };
   if (look.era === "far-future") return { kind: "clear", clouds: 0.1 };
-  const r = (look.seed % 1000) / 1000;
+  // The same weather everywhere in one reality, as you walk from place to place.
+  const r = ((look.realitySeed ?? look.seed) % 1000) / 1000;
   let kind = r < 0.35 ? "clear" : r < 0.65 ? "cloudy" : r < 0.85 ? "rain" : "mist";
   if (look.era === "gaslight" || look.era === "candlelight") kind = r < 0.5 ? "mist" : kind;
   if (v("war-ruins")) kind = r < 0.5 ? "rain" : "mist";

@@ -1,6 +1,7 @@
 package universe
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -48,19 +49,38 @@ func TestSceneNotes_Deterministic(t *testing.T) {
 	assert.Equal(t, SceneNotes(c), SceneNotes(c))
 }
 
-// TestSceneNotes_VaryByBranchAndPlace: different branches, and different
-// places in one branch, don't all read the same.
-func TestSceneNotes_VaryByBranchAndPlace(t *testing.T) {
-	seen := map[string]bool{}
-	for _, place := range []string{"Home", "Station", "Park", "Library"} {
-		for _, h := range []string{"H1", "H2", "H3"} {
-			c := DefaultCoordinateVO()
-			c.Location = place
-			c.HubbleVolume = h
-			seen[SceneNotes(c)[0].Text] = true
+// TestSceneNotes_SameRealitySameChanges: a reality's changes hold in every
+// place in it (walking on through the same reality finds the same physics,
+// history and glitches), while different realities differ.
+func TestSceneNotes_SameRealitySameChanges(t *testing.T) {
+	visuals := func(place string, set func(*CoordinateVO)) [][]string {
+		c := DefaultCoordinateVO()
+		c.Location = place
+		set(&c)
+		var out [][]string
+		for _, n := range SceneNotes(c) {
+			out = append(out, n.Visuals)
+		}
+		return out
+	}
+	realities := map[string]func(*CoordinateVO){
+		"U1":    func(c *CoordinateVO) { c.Universe = "U1" },
+		"Q3 H2": func(c *CoordinateVO) { c.Quantum = "Q3"; c.HubbleVolume = "H2" },
+		"M2 s2": func(c *CoordinateVO) { c.Mathematics = "M2"; c.Simulation = 2 },
+		"c3":    func(c *CoordinateVO) { c.Consensus = 3 },
+	}
+	for name, set := range realities {
+		home := visuals("Home", set)
+		for _, place := range []string{"Station", "Park", "The Crooked Bailey", "The Sunken Undercroft"} {
+			assert.Equal(t, home, visuals(place, set), "%s at %s changes as at Home", name, place)
 		}
 	}
-	assert.Greater(t, len(seen), 3, "Hubble volumes of different places should mostly differ")
+	// Different realities don't all read the same.
+	seen := map[string]bool{}
+	for _, h := range []string{"H1", "H2", "H3", "H4", "H5", "H6"} {
+		seen[fmt.Sprint(visuals("Home", func(c *CoordinateVO) { c.HubbleVolume = h }))] = true
+	}
+	assert.Greater(t, len(seen), 2, "different Hubble volumes have different histories")
 }
 
 // TestSceneNotes_DeeperLevelsStackMoreChanges: Q1 has one quantum difference,

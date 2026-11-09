@@ -119,7 +119,7 @@ func join(lines []lensLine) (string, []string) {
 	return strings.Join(texts, " "), visuals
 }
 
-// placeOf is the physical place a coordinate is at, for seeding and text.
+// placeOf is the physical place a coordinate is at, for the text.
 func placeOf(c CoordinateVO) string {
 	if c.Location == "" {
 		return "this place"
@@ -261,25 +261,29 @@ func Visuals() []string {
 	return out
 }
 
+// Each lens chooses its changes by the reality alone, never the place: what a
+// reality is (its physics, its mathematics, its history, its glitches) holds
+// in every place in it, so walking from one place to the next in the same
+// reality finds the same changes. Only the wording names the place.
 func init() {
 	QuantumAxis.lens = func(c CoordinateVO) (string, []string) {
-		return stacked(quantumDetails, QuantumAxis.Level(c), 3, placeOf(c), c.Quantum)
+		return stacked(quantumDetails, QuantumAxis.Level(c), 3, c.Quantum)
 	}
 	HubbleAxis.lens = func(c CoordinateVO) (string, []string) {
-		l := pick(hubbleHistories, 1, placeOf(c), c.HubbleVolume)[0]
+		l := pick(hubbleHistories, 1, c.HubbleVolume)[0]
 		return fmt.Sprintf(l.text, placeOf(c)), []string{l.visual}
 	}
 	UniverseAxis.lens = func(c CoordinateVO) (string, []string) {
-		return stacked(universePhysics, UniverseAxis.Level(c), 3, placeOf(c), c.Universe)
+		return stacked(universePhysics, UniverseAxis.Level(c), 3, c.Universe)
 	}
 	MathematicsAxis.lens = func(c CoordinateVO) (string, []string) {
-		return stacked(mathBreaks, MathematicsAxis.Level(c), 3, placeOf(c), c.Mathematics)
+		return stacked(mathBreaks, MathematicsAxis.Level(c), 3, c.Mathematics)
 	}
 	SimulationAxis.lens = func(c CoordinateVO) (string, []string) {
-		return stacked(simulationGlitches, c.Simulation, 4, placeOf(c), SimulationAxis.Value(c))
+		return stacked(simulationGlitches, c.Simulation, 4, SimulationAxis.Value(c))
 	}
 	ConsensusAxis.lens = func(c CoordinateVO) (string, []string) {
-		text, visuals := stacked(consensusDrifts, c.Consensus, 3, placeOf(c), ConsensusAxis.Value(c))
+		text, visuals := stacked(consensusDrifts, c.Consensus, 3, ConsensusAxis.Value(c))
 		return strings.ReplaceAll(text, "%s", placeOf(c)), visuals
 	}
 	ObserverAxis.lens = func(c CoordinateVO) (string, []string) {
