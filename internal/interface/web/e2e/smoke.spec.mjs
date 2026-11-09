@@ -281,6 +281,24 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   expect(errors.filter((e) => !/CONTEXT_LOST/.test(e))).toEqual([]);
 });
 
+test("walking through a rift near its rim takes it", async ({ page }) => {
+  test.setTimeout(60000);
+  const errors = watchErrors(page);
+  await page.goto("/");
+  const view = page.locator("#world-view");
+  await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
+  const rift = await view.evaluate((v) => v.walkState().portals.find((p) => p.command === "shift"));
+  // Two metres in front of it and a metre off its middle, facing through.
+  const nx = Math.sin(rift.yaw), nz = Math.cos(rift.yaw), ax = Math.cos(rift.yaw), az = -Math.sin(rift.yaw);
+  await view.evaluate((v, pose) => v.walkPose(pose), { x: rift.x + nx * 2 + ax * 1.0, z: rift.z + nz * 2 + az * 1.0, yaw: rift.yaw + Math.PI, pitch: 0 });
+  await page.waitForTimeout(300);
+  await page.locator("#world-canvas").focus();
+  await page.keyboard.down("KeyW");
+  await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Home", { timeout: 15000 });
+  await page.keyboard.up("KeyW");
+  expect(errors).toEqual([]);
+});
+
 test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   // The walks take real time: some twenty metres to the rift, more to the gate.
   test.setTimeout(90000);

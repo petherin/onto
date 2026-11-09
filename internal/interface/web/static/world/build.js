@@ -1473,6 +1473,20 @@ export function guide(sess, graph, portals) {
   return null;
 }
 
+// crossed reports whether a step from `from` to `to` ({x, z}) passes through
+// portal p's opening: across the plane it stands in, within its width (and
+// a little more, so a walk through near a post still counts). A fast step,
+// or one through the edge of a wide ring, never comes near the middle.
+export function crossed(p, from, to, margin = 0.25) {
+  const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw); // the way it faces
+  const ax = Math.cos(p.yaw), az = -Math.sin(p.yaw); // along it
+  const s0 = (from.x - p.x) * nx + (from.z - p.z) * nz, s1 = (to.x - p.x) * nx + (to.z - p.z) * nz;
+  if ((s0 > 0) === (s1 > 0) || s0 === s1) return false;
+  const t = s0 / (s0 - s1);
+  const x = from.x + (to.x - from.x) * t, z = from.z + (to.z - from.z) * t;
+  return Math.abs((x - p.x) * ax + (z - p.z) * az) <= p.w + margin;
+}
+
 // spawnFor is where you stand on arriving: by the gate that leads back where
 // you came from (so you seem to have walked through it), else south of the
 // plaza looking north at the place.
