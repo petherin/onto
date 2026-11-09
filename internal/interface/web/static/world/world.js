@@ -20,7 +20,7 @@ import { runMove, state } from "../api.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { findView, isActive, on, registerView } from "../views.js";
 import { SEEING, seePixels } from "../seeing.js";
-import { blockedAt, buildWorld, findPath, guide, spawnFor } from "./build.js";
+import { blockedAt, buildWorld, crossed, findPath, guide, spawnFor } from "./build.js";
 import { camera, drawSprites, pickables, pointInPolygon, project, render, toCamera } from "./engine.js";
 import { createRenderer } from "./gl.js";
 import { warpParams, warpPoint } from "./warp.js";
@@ -293,6 +293,7 @@ function step(dt, t) {
 
   if (fwd || side) target = null;
   unstick();
+  const from = { x: player.x, z: player.z };
   if (target) { // Walk toward what was clicked, turning to face it.
     // Round any portal in the way first.
     while (target.via && target.via.length > 1 && Math.hypot(target.via[0].x - player.x, target.via[0].z - player.z) < 0.6) target.via.shift();
@@ -324,7 +325,7 @@ function step(dt, t) {
     if (Math.floor(player.bob / Math.PI) !== before) sound.step(underfoot());
     if (live.rings && (!live.lastStep || t - live.lastStep > 420)) { live.lastStep = t; live.rings.push({ x: player.x, z: player.z, t: t + 900 }); }
   }
-  checkPortals();
+  checkPortals(from);
   // A rift close by hums, louder as you near it: hunting one down by ear.
   let near = Infinity;
   for (const p of world.portals) if (p.kind === "rift" && !p.back) near = Math.min(near, Math.hypot(p.x - player.x, p.z - player.z));
@@ -372,7 +373,9 @@ function moveTo(x, z) {
 
 // checkPortals makes a portal's move once you walk into it. After any move
 // they wait until you have stepped clear of them all.
-function checkPortals() {
+// A portal takes you when this frame's step passes through its opening
+// (anywhere across its width), or when you stand right in its middle.
+function checkPortals(from) {
   let nearest = Infinity, hit = null;
   // On a walk to a portal, only that one takes you.
   const candidates = target && target.portal ? [target.portal] : world.portals;
@@ -382,7 +385,12 @@ function checkPortals() {
   }
   const reach = world.bounds.r ? 0.45 : 0.85;
   if (!armed) { if (nearest > reach + 0.9) armed = true; return; }
-  if (nearest < reach && !pending) enter(hit);
+  if (pending) return;
+  // (Not a wrap round a looping reality, which jumps you across the place.)
+  const step = from ? Math.hypot(player.x - from.x, player.z - from.z) : 0;
+  const passed = step > 0 && step < 5 && candidates.find((p) => crossed(p, from, player));
+  if (passed) enter(passed);
+  else if (nearest < reach) enter(hit);
 }
 
 async function enter(portal) {
@@ -403,7 +411,12 @@ async function go(command, portal) {
     through = { x: portal.x, z: portal.z, dir: [dx, dz] };
   } else through = null;
   const before = state && state.session;
-  await runMove(command);
+  try {
+    await runMove(command);
+  } catch (err) {
+    // Lost on its way (the network, the server): not stuck waiting for ever.
+    console.warn("The move didn't reach the server:", err);
+  }
   if (!sessionMoved(before, state && state.session)) {
     // Refused (energy, or no way through): step back out of it.
     pending = false;
@@ -1127,7 +1140,7 @@ registerView({
 if (root) {
   root.walkState = () => ({
     player: { ...player },
-    portals: world ? world.portals.map(({ title, command, x, z, kind }) => ({ title, command, x, z, kind })) : [],
+    portals: world ? world.portals.map(({ title, command, x, z, yaw, w, kind }) => ({ title, command, x, z, yaw, w, kind })) : [],
     visuals: world ? [...world.look.vis] : [],
     beacon: way && way.portal ? way.portal.command : null,
     weather: world && world.weather ? world.weather.kind : null,
@@ -1143,7 +1156,7 @@ if (root) {
   // walkPose stands you somewhere exactly (x, z, yaw, pitch; any left out
   // stay), for tests and screenshots that must see the same view each time.
   root.walkPose = (pose) => {
-    for (const k of ["x", "z", "yaw", "pitch"]) if (typeof pose[k] === "number") player[k] = pose[k];
+    for (const k of ["x", "z", "yaw", "pitch"]) if (Number.isFinite(pose[k])) player[k] = pose[k];
     target = null;
   };
 }

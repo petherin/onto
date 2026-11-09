@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { blockedAt, buildWorld, doorsFor, findPath, layout, placeName, riftsFor, spawnFor } from "./static/world/build.js";
+import { blockedAt, buildWorld, crossed, doorsFor, findPath, layout, placeName, riftsFor, spawnFor } from "./static/world/build.js";
 import { camera, clipNear, declutter, NEAR, pointInPolygon, project, toCamera } from "./static/world/engine.js";
 import { PLACES, VISUALS } from "./static/look.js";
 
@@ -274,6 +274,27 @@ test("trees, lamp posts, people and benches are solid", () => {
   const abbey = buildWorld(session("kirkstall-abbey"), graph("kirkstall-abbey"));
   assert.ok(!blockedAt(abbey.colliders, -10.6, 14.8, 0.35), "under an arch");
   assert.ok(blockedAt(abbey.colliders, -13.2, 14.8, 0.35), "a pier");
+});
+
+test("walking through a portal anywhere across its width takes it, however fast", () => {
+  // A ring 2.6 m wide facing north (yaw 0) at the origin: its opening runs east–west.
+  const ring = { x: 0, z: 0, yaw: 0, w: 1.3 };
+  assert.ok(crossed(ring, { x: 0, z: -0.3 }, { x: 0, z: 0.3 }), "through the middle");
+  assert.ok(crossed(ring, { x: 1.2, z: 0.4 }, { x: 1.2, z: -0.4 }), "through the edge, either way");
+  assert.ok(crossed(ring, { x: -0.5, z: -0.9 }, { x: -0.6, z: 0.9 }), "a long step clean over the middle");
+  assert.ok(!crossed(ring, { x: 2.5, z: -0.4 }, { x: 2.5, z: 0.4 }), "past its side");
+  assert.ok(!crossed(ring, { x: 0, z: -2 }, { x: 0, z: -0.5 }), "up to it but not through");
+  assert.ok(!crossed(ring, { x: -3, z: 0.2 }, { x: 3, z: 0.2 }), "along it, not through it");
+  // Turned to face east, its opening runs north–south.
+  const gate = { x: 10, z: 5, yaw: Math.PI / 2, w: 1.6 };
+  assert.ok(crossed(gate, { x: 9.6, z: 6.2 }, { x: 10.4, z: 6.2 }));
+  assert.ok(!crossed(gate, { x: 9.6, z: 7.5 }, { x: 10.4, z: 7.5 }));
+  // Every portal in a world, walked straight through its middle along the way it faces.
+  const w = buildWorld(session("home"), graph("home", "station", "park"));
+  for (const p of w.portals) {
+    const nx = Math.sin(p.yaw), nz = Math.cos(p.yaw);
+    assert.ok(crossed(p, { x: p.x - nx, z: p.z - nz }, { x: p.x + nx, z: p.z + nz }), p.title);
+  }
 });
 
 test("you arrive by the gate back to where you came from, facing in", () => {
