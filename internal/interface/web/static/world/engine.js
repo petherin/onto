@@ -74,9 +74,26 @@ const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 // prepare transforms, culls, clips and projects polys into draw items.
 function prepare(cam, polys, fog, offsets, opts, out) {
   for (const off of offsets) {
+    // Where the camera looks along the ground, for a cheap first cull.
+    const fx = cam.sy, fz = cam.cy, reach = fog.far + 40;
     for (const poly of polys) {
       if (poly.hidden) continue;
       const pts = poly.pts;
+      // Before any projecting: skip what lies wholly beyond the fog, or
+      // wholly behind you (its bounding circle, worked out once).
+      if (!poly.horizon && !opts.warp) {
+        if (poly.bc === undefined) {
+          let cx = 0, cz0 = 0;
+          for (const q of pts) { cx += q[0]; cz0 += q[2]; }
+          cx /= pts.length; cz0 /= pts.length;
+          let r = 0;
+          for (const q of pts) r = Math.max(r, Math.hypot(q[0] - cx, q[2] - cz0, q[1]));
+          poly.bc = [cx, cz0, r];
+        }
+        const dx = poly.bc[0] + off[0] - cam.pos[0], dz = poly.bc[1] + off[1] - cam.pos[2];
+        if (Math.hypot(dx, dz) - poly.bc[2] > reach) continue;
+        if (dx * fx + dz * fz < -poly.bc[2] - 1) continue;
+      }
       // Back faces of solids face away from the camera: skip them (unless
       // space is bent, when facing is no longer what it was).
       if (poly.n && !opts.warp) {
