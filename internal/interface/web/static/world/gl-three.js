@@ -129,11 +129,13 @@ uniform sampler2DArray uDetail; uniform sampler2DArray uSurface; uniform float u
 int oLayer(int mat) {
   if (mat == 1) return 0; if (mat == 2) return 1; if (mat == 3) return 2;
   if (mat == 4) return 3; if (mat == 5) return 4; if (mat == 9) return 5;
+  if (mat == 15) return 6; if (mat == 16) return 7; if (mat == 17) return 8;
   return -1;
 }
 float oSpan(int layer) {
   if (layer == 0) return 2.2; if (layer == 1) return 4.0; if (layer == 2) return 4.5;
-  if (layer == 3) return 3.0; if (layer == 4) return 4.5; return 3.0;
+  if (layer == 3) return 3.0; if (layer == 4) return 4.5; if (layer == 5) return 3.0;
+  if (layer == 6) return 3.5; if (layer == 7) return 3.0; return 9.0;
 }
 // Set by the surface, used for the normal: the texture's relief and the
 // surface's frame.
@@ -204,6 +206,7 @@ const FRAG_SURFACE = `
     oRough = sf.b;
     oBump = (sf.rg * 2.0 - 1.0) * (0.35 + 0.65 * detail);
     if (layer == 2) oSheen = 0.3;
+    if (layer == 7) { oMetal = 0.6; oSheen = 0.6; }
   }
   else if (oMat == 1) {
     float row = floor(puv.y / 0.25);
@@ -457,7 +460,7 @@ function setSky(m, w, opts) {
 // TEXTURES are the real surfaces (scripts/textures.py bakes them from Poly
 // Haven's CC0 scans), in the shader's layer order: each a detail map (the
 // colour round its mean) and a surface map (normal x, y; roughness).
-export const TEXTURES = ["brick", "stone", "roof", "grass", "paving", "wood"];
+export const TEXTURES = ["brick", "stone", "roof", "grass", "paving", "wood", "plaster", "sheet", "concrete"];
 const TEX_SIZE = 512;
 
 // loadTextures fetches them all into two texture arrays, or rejects.

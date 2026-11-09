@@ -22,7 +22,7 @@ const LAMPS = 12;
 // surfaces.
 export const MATERIALS = {
   brick: 1, stone: 2, roof: 3, grass: 4, paving: 5, water: 6, "window-lit": 7, glass: 8,
-  wood: 9, leaf: 10, glow: 11, portal: 12, metal: 13, gate: 14,
+  wood: 9, leaf: 10, glow: 11, portal: 12, metal: 13, gate: 14, render: 15, sheet: 16, concrete: 17,
 };
 const NEAR = 0.05, FAR = 420;
 const SHADOW_SPAN = 46;

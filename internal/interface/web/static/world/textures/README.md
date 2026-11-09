@@ -13,6 +13,9 @@ credited here anyway.
 | `grass.*`     | [sparse_grass](https://polyhaven.com/a/sparse_grass)                     |
 | `paving.*`    | [large_grey_tiles](https://polyhaven.com/a/large_grey_tiles)             |
 | `wood.*`      | [weathered_planks](https://polyhaven.com/a/weathered_planks)             |
+| `plaster.*`   | [blue_plaster_weathered](https://polyhaven.com/a/blue_plaster_weathered) (painted render) |
+| `sheet.*`     | [box_profile_metal_sheet](https://polyhaven.com/a/box_profile_metal_sheet) (sheds) |
+| `concrete.*`  | [concrete_panels](https://polyhaven.com/a/concrete_panels) (offices)    |
 
 Each is two 512 px JPEGs: `.detail.jpg`, the colour as detail round its mean
 (the reality's palette still sets the hue), and `.surface.jpg`, the normal
