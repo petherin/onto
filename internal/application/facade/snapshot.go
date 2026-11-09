@@ -246,17 +246,11 @@ func (a *App) artefactHere() *ArtefactSnapshot {
 	return &ArtefactSnapshot{Name: name, Kind: game.ArtefactKind(name), Seed: h}
 }
 
-// Snapshot returns a read-only view of the current session state.
-func (a *App) Snapshot() SessionSnapshot {
-	coord := a.session.Coordinate()
-	par := a.objectivePar()
-	stars := 0
-	if a.session.Won() {
-		stars = game.Stars(a.session.CumulativeCost(), par)
-	}
+// questSnapshot is the quest's objectives (with their artefacts and labels)
+// and which quest it is, with the personal best on it.
+func (a *App) questSnapshot() ([]ObjectiveSnapshot, QuestSnapshot) {
 	targets := a.session.Targets()
 	done := a.session.ObjectiveIndex()
-	scene, peeks, previews := sceneSnapshot(coord)
 	objectives := make([]ObjectiveSnapshot, len(targets))
 	for i, t := range targets {
 		objectives[i] = ObjectiveSnapshot{
@@ -273,6 +267,20 @@ func (a *App) Snapshot() SessionSnapshot {
 	if best, ok := a.Best(); ok {
 		quest.Best = &best
 	}
+	return objectives, quest
+}
+
+// Snapshot returns a read-only view of the current session state.
+func (a *App) Snapshot() SessionSnapshot {
+	coord := a.session.Coordinate()
+	par := a.objectivePar()
+	stars := 0
+	if a.session.Won() {
+		stars = game.Stars(a.session.CumulativeCost(), par)
+	}
+	done := a.session.ObjectiveIndex()
+	scene, peeks, previews := sceneSnapshot(coord)
+	objectives, quest := a.questSnapshot()
 	return SessionSnapshot{
 		Location:         a.session.Location(),
 		OntoAddress:      coord.OntoAddress(),
