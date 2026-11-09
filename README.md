@@ -72,7 +72,11 @@ plaza as gates, with the steps back home beside them; the reality moves hang
 as rifts hidden about the place's outskirts (down alleys, behind buildings,
 among trees or ruins, somewhere else in each reality), each labelled with its
 cost. Find one (game mode's beacon points the way, and a rift close by hums,
-louder as you near it) and walk into it, or click it, to take it. Walls,
+louder as you near it) and walk into it, or click it, to take it. Up close,
+a rift is a window: through it you see this place as it is in the reality
+it leads to (the flood, the ruins, the woods where it was never built),
+from where you stand. ?quality=0 to 3 in the address pins the detail the
+view draws at (0 finest; previews show at 0 and 1). Walls,
 trees, lamp posts and people are solid, and a click walks you round them. Through a gate you arrive at
 the next place by the gate back; through a rift the place changes around you,
 and everything the scene notes describe is there in 3D, from the flood and the

@@ -71,10 +71,31 @@ type SessionSnapshot struct {
 	// would find (universe.AxisSpec.Peek).
 	Scene []SceneNoteSnapshot
 	Peeks map[string]string
+	// Previews are the realities the rifts from here lead to, keyed by mode
+	// for a step forward ("quantum") and mode + "-back" for a step back
+	// toward base: each one's coordinates and how it reads (its scene
+	// notes), so a view can show it through the rift. Only the level axes
+	// have them (observe and time need a value first).
+	Previews map[string]PreviewSnapshot
 	// Place is the physical place the session is at: its location ID without
 	// the reality-branch suffixes ("station" for "station-q2-s1"), so a
 	// picture of the scene knows which place to draw.
 	Place string
+}
+
+// PreviewSnapshot is a reality one rift away: its coordinates (as the
+// session's own fields) and its scene notes.
+type PreviewSnapshot struct {
+	OntoAddress  string
+	Mathematics  string
+	Universe     string
+	HubbleVolume string
+	Quantum      string
+	Simulation   int
+	Consensus    int
+	Observer     string
+	Time         time.Time
+	Scene        []SceneNoteSnapshot
 }
 
 // GoalSnapshot is a coordinate to head for, in the same fields as a node of
@@ -132,18 +153,41 @@ func placeOf(id string) string {
 	return base
 }
 
-// sceneSnapshot builds the Scene and Peeks fields for coord.
-func sceneSnapshot(coord universe.CoordinateVO) ([]SceneNoteSnapshot, map[string]string) {
+// sceneSnapshot builds the Scene, Peeks and Previews fields for coord.
+func sceneSnapshot(coord universe.CoordinateVO) ([]SceneNoteSnapshot, map[string]string, map[string]PreviewSnapshot) {
+	peeks := map[string]string{}
+	previews := map[string]PreviewSnapshot{}
+	for _, a := range universe.Axes() {
+		peeks[string(a.Mode)] = a.Peek(coord)
+		if !a.IsLevel() {
+			continue
+		}
+		level := a.Level(coord)
+		previews[string(a.Mode)] = previewOf(a.WithLevel(coord, level+1))
+		if level > 0 {
+			previews[string(a.Mode)+"-back"] = previewOf(a.WithLevel(coord, level-1))
+		}
+	}
+	return sceneNotes(coord), peeks, previews
+}
+
+// sceneNotes is how coord reads (universe.SceneNotes), as snapshots.
+func sceneNotes(coord universe.CoordinateVO) []SceneNoteSnapshot {
 	notes := universe.SceneNotes(coord)
 	scene := make([]SceneNoteSnapshot, len(notes))
 	for i, n := range notes {
 		scene[i] = SceneNoteSnapshot{Mode: string(n.Mode), Label: n.Label, Text: n.Text, Visuals: n.Visuals}
 	}
-	peeks := map[string]string{}
-	for _, a := range universe.Axes() {
-		peeks[string(a.Mode)] = a.Peek(coord)
+	return scene
+}
+
+// previewOf is the reality at c, for a view to show through a rift.
+func previewOf(c universe.CoordinateVO) PreviewSnapshot {
+	return PreviewSnapshot{
+		OntoAddress: c.OntoAddress(), Mathematics: c.Mathematics, Universe: c.Universe, HubbleVolume: c.HubbleVolume,
+		Quantum: c.Quantum, Simulation: c.Simulation, Consensus: c.Consensus, Observer: c.Observer, Time: c.Time,
+		Scene: sceneNotes(c),
 	}
-	return scene, peeks
 }
 
 // ObjectiveSnapshot is a read-only view of one objective in the quest chain.
@@ -165,7 +209,7 @@ func (a *App) Snapshot() SessionSnapshot {
 	}
 	targets := a.session.Targets()
 	done := a.session.ObjectiveIndex()
-	scene, peeks := sceneSnapshot(coord)
+	scene, peeks, previews := sceneSnapshot(coord)
 	objectives := make([]ObjectiveSnapshot, len(targets))
 	for i, t := range targets {
 		objectives[i] = ObjectiveSnapshot{
@@ -208,9 +252,10 @@ func (a *App) Snapshot() SessionSnapshot {
 		Stars:              stars,
 		Goal:               a.goalSnapshot(),
 
-		Scene: scene,
-		Peeks: peeks,
-		Place: placeOf(a.session.Location()),
+		Scene:    scene,
+		Peeks:    peeks,
+		Previews: previews,
+		Place:    placeOf(a.session.Location()),
 	}
 }
 

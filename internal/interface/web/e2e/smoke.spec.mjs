@@ -253,7 +253,7 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   // see it take over and draw.
   test.setTimeout(90000);
   const errors = watchErrors(page);
-  await page.goto("/?renderer=three");
+  await page.goto("/?renderer=three&quality=1");
   const view = page.locator("#world-view");
   await expect(view).toBeVisible();
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
@@ -272,6 +272,11 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   await page.waitForTimeout(3000);
   expect(await view.evaluate((v) => v.walkState().renderer)).toBe("three");
   await expect.poll(drawn).toBe(true);
+
+  // A rift ahead shows the reality it leads to.
+  const rift = await view.evaluate((v) => v.walkState().portals.find((p) => p.command === "hubble"));
+  await view.evaluate((v, pose) => v.walkPose(pose), { x: rift.x + Math.sin(rift.yaw) * 4, z: rift.z + Math.cos(rift.yaw) * 4, yaw: rift.yaw + Math.PI, pitch: 0 });
+  await expect.poll(() => view.evaluate((v) => v.walkState().previews), { timeout: 15_000 }).toContain("hubble");
 
   // The GPU drops the drawing (as phones do, short of memory): plain WebGL
   // takes over, not the canvas, and draws.

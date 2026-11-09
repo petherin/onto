@@ -255,7 +255,7 @@ func TestState_JSONKeysMatchFrontend(t *testing.T) {
 	}
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&payload))
 
-	for _, key := range []string{"Location", "Quantum", "ShortOntoAddress", "Place", "Scene", "Peeks"} {
+	for _, key := range []string{"Location", "Quantum", "ShortOntoAddress", "Place", "Scene", "Peeks", "Previews"} {
 		assert.Containsf(t, payload.Session, key, "session JSON must expose %q for the HUD", key)
 	}
 	require.NotEmpty(t, payload.Graph.Nodes, "graph must expose nodes")

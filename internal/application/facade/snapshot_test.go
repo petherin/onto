@@ -60,3 +60,33 @@ func TestSnapshot_GoalPointsTheWay(t *testing.T) {
 
 	assert.Nil(t, newGameApp(t).Snapshot().Goal, "no game, no goal")
 }
+
+// TestSnapshot_PreviewsAreWhatTheRiftsFind: each rift's preview is the
+// reality its move leads to (its coordinates and scene notes), and once you
+// have left base, the step back's preview is where you came from.
+func TestSnapshot_PreviewsAreWhatTheRiftsFind(t *testing.T) {
+	moves := map[string]string{"quantum": "shift", "hubble": "hubble", "universe": "universe", "math": "mathematical", "simulation": "simulate", "consensus": "drift"}
+	for mode, command := range moves {
+		app := newGameApp(t)
+		app.Execute("game off")
+		before := app.Snapshot()
+		require.Contains(t, before.Previews, mode)
+		assert.NotContains(t, before.Previews, mode+"-back", "no step back from base")
+		ahead := before.Previews[mode]
+
+		app.Execute(command)
+		after := app.Snapshot()
+		assert.Equal(t, after.OntoAddress, ahead.OntoAddress, mode)
+		assert.Equal(t, after.Scene, ahead.Scene, "%s: the preview reads as the reality the rift leads to", mode)
+		assert.Equal(t, after.Quantum, ahead.Quantum, mode)
+		assert.Equal(t, after.Simulation, ahead.Simulation, mode)
+
+		back := after.Previews[mode+"-back"]
+		assert.Equal(t, before.OntoAddress, back.OntoAddress, "%s: the step back leads home", mode)
+		assert.Empty(t, back.Scene, mode)
+	}
+	// Observing and time travel need a value first: no preview.
+	snap := newGameApp(t).Snapshot()
+	assert.NotContains(t, snap.Previews, "observer")
+	assert.NotContains(t, snap.Previews, "time")
+}
