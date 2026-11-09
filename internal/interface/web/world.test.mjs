@@ -165,6 +165,15 @@ test("the rifts forward hide about the outskirts; the ways home stay in the plaz
   for (const p of well.portals) assert.ok(Math.hypot(p.x, p.z) < 2.5);
 });
 
+test("walking from place to place in one reality, its changes and weather go with you", () => {
+  const notes = [{ Mode: "universe", Visuals: ["heat-shimmer"] }];
+  const worlds = ["home", "station", "park", "city-centre"].map((p) => buildWorld(session(p, notes, { Universe: "U1" }), graph(p, "a")));
+  for (const w of worlds) {
+    assert.deepEqual(w.weather, worlds[0].weather, `${w.look.place} has the same weather`);
+    assert.deepEqual([...w.look.vis], ["heat-shimmer"]);
+  }
+});
+
 test("every place has its own layout, the same in each reality", () => {
   const outskirts = (place, address) => buildWorld(session(place, [], address ? { OntoAddress: address } : {}), graph(place))
     // The place's fabric: what is built and grown (everything with a
@@ -659,7 +668,7 @@ test("each reality has its own weather, the same each time", () => {
 test("weather changes the world: mist closes in, snow lies on the ground", () => {
   const find = (want, extra = {}) => {
     for (let i = 0; i < 400; i++) {
-      const s = session("home", [{ Mode: "quantum", Visuals: ["door-colour"] }], { OntoAddress: "onto://Q1/" + i, ...extra });
+      const s = session("home", [{ Mode: "quantum", Visuals: ["door-colour"] }], { Quantum: "Q" + (i + 1), ...extra });
       const w = buildWorld(s, graph("home"));
       if (w.weather.kind === want) return w;
     }

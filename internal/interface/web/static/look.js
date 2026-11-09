@@ -83,6 +83,9 @@ export function lookFor(sess) {
     era,
     observer,
     seed: hash(place, sess && sess.OntoAddress),
+    // The reality alone, not the place: for what holds everywhere in it
+    // (its weather).
+    realitySeed: hash(...["Mathematics", "Universe", "HubbleVolume", "Quantum", "Simulation", "Consensus", "Observer", "Time"].map((k) => sess && sess[k])),
   };
 }
 
