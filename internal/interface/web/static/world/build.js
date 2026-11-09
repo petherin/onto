@@ -20,7 +20,7 @@
 
 import { axisActive, isPhysical, modeStyle, requiredTransition, TRANSITIONS_BY_COST } from "../logic.js";
 import { lookFor, PALETTES, rng, signText } from "../look.js";
-import { characterOf, countryside, FAMILY, town, UNDER_HALF, underground } from "./kinds.js";
+import { characterOf, countryside, FAMILY, TERRAIN, town, UNDER_HALF, underground } from "./kinds.js";
 
 const TAU = Math.PI * 2;
 
@@ -121,6 +121,18 @@ class Builder {
     this.anim = { windows: [], figures: [], lamps: [], roofs: [], walls: [], unobserved: [], clocks: [] };
     this.group = null;
     this.keepClear = []; // where the portals stand: nothing else goes there
+    // For the terrain (see terrain()): what an object's parts are lifted by
+    // together (the ground at its anchor), and where the ground stays level.
+    this.anchor = null;
+    this.flats = [];
+  }
+
+  // on builds one object standing at (x, z): its parts sit on the ground
+  // there, together, however the land slopes.
+  on(x, z, build) {
+    const was = this.anchor;
+    this.anchor = [x, z];
+    try { return build(); } finally { this.anchor = was; }
   }
   v(k) { return this.L.vis.has(k); }
 
@@ -154,7 +166,7 @@ class Builder {
     }
     // rgb is lit by the sun for the canvas renderer; base is the colour
     // itself, for a renderer that does its own lighting (gl.js).
-    const poly = { pts, base: rgb, rgb: lit(rgb, n[1] < -0.5 ? [-n[0], -n[1], -n[2]] : n), alpha, tag, wire, depthBias, mat, group: group || this.group };
+    const poly = { pts, base: rgb, rgb: lit(rgb, n[1] < -0.5 ? [-n[0], -n[1], -n[2]] : n), alpha, tag, wire, depthBias, mat, group: group || this.group, anchor: this.anchor };
     if (from && !double) poly.n = n;
     this.polys.push(poly);
     return poly;
@@ -162,6 +174,7 @@ class Builder {
 
   // box is an axis-aligned block standing from y0 to y1.
   box(x0, x1, y0, y1, z0, z1, rgb, opts = {}) {
+    if (!this.anchor) return this.on((x0 + x1) / 2, (z0 + z1) / 2, () => this.box(x0, x1, y0, y1, z0, z1, rgb, opts));
     const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
     const o = { from: c, ...opts };
     const out = [
@@ -171,12 +184,18 @@ class Builder {
       this.face([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], rgb, o),
       this.face([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], rgb, o),
     ];
-    if (opts.solid) this.colliders.push({ x0, x1, z0, z1 });
+    if (opts.solid) {
+      this.colliders.push({ x0, x1, z0, z1 });
+      // A building stands on level ground; a hedge or a wall (low) follows the slope.
+      // (With a margin of more than a cell of the land's grid, so it doesn't stand over a dip.)
+      if (!opts.low && (x1 - x0) * (z1 - z0) >= 12) this.flats.push({ x0: x0 - 3, x1: x1 + 3, z0: z0 - 3, z1: z1 + 3 });
+    }
     return out;
   }
 
   // gable is a pitched roof over a block, its ridge running east–west.
   gable(x0, x1, y, z0, z1, h, rgb) {
+    if (!this.anchor) return this.on((x0 + x1) / 2, (z0 + z1) / 2, () => this.gable(x0, x1, y, z0, z1, h, rgb));
     const zm = (z0 + z1) / 2, c = [(x0 + x1) / 2, y + h / 3, zm];
     this.face([[x0, y, z0], [x1, y, z0], [x1, y + h, zm], [x0, y + h, zm]], rgb, { from: c, mat: "roof" });
     this.face([[x0, y, z1], [x1, y, z1], [x1, y + h, zm], [x0, y + h, zm]], rgb, { from: c, mat: "roof" });
@@ -188,6 +207,7 @@ class Builder {
   // prism is an upright n-sided column (a tower, a trunk, a well shaft),
   // tapering to rTop; inward turns its faces to the inside.
   prism(x, z, r, y0, y1, sides, rgb, { rTop = r, inward = false, cap = true, ...opts } = {}) {
+    if (!this.anchor) return this.on(x, z, () => this.prism(x, z, r, y0, y1, sides, rgb, { rTop, inward, cap, ...opts }));
     const c = [x, (y0 + y1) / 2, z];
     for (let i = 0; i < sides; i++) {
       const a0 = (i / sides) * TAU, a1 = ((i + 1) / sides) * TAU;
@@ -207,6 +227,7 @@ class Builder {
 
   // cone is a pointed roof or a tree's crown.
   cone(x, z, r, y0, y1, sides, rgb, opts = {}) {
+    if (!this.anchor) return this.on(x, z, () => this.cone(x, z, r, y0, y1, sides, rgb, opts));
     const c = [x, y0 + (y1 - y0) / 4, z];
     for (let i = 0; i < sides; i++) {
       const a0 = (i / sides) * TAU, a1 = ((i + 1) / sides) * TAU;
@@ -218,13 +239,13 @@ class Builder {
   disc(x, z, y, r, rgb, { sides = 16, alpha, ground = false, mat } = {}) {
     const pts = [];
     for (let i = 0; i < sides; i++) pts.push([x + Math.cos((i / sides) * TAU) * r, y, z + Math.sin((i / sides) * TAU) * r]);
-    const poly = { pts, rgb, alpha, depthBias: 0.5, mat };
+    const poly = { pts, rgb, alpha, depthBias: 0.5, mat, anchor: this.anchor };
     (ground ? this.ground : this.polys).push(poly);
     return poly;
   }
 
   sprite(pos, draw, range) {
-    const s = { pos, draw, range };
+    const s = { pos, draw, range, anchor: this.anchor };
     this.sprites.push(s);
     return s;
   }
@@ -327,8 +348,11 @@ class Builder {
   // tree is a conifer, or with broad a broad-leaved tree (an oak, a lime):
   // a rounded crown in three tiers.
   tree(x, z, s = 1, broad = false) {
-    const P = this.P;
     [x, z] = this.spot(x, z, 1.4 + s);
+    return this.on(x, z, () => this.treeAt(x, z, s, broad));
+  }
+  treeAt(x, z, s, broad) {
+    const P = this.P;
     this.post(x, z, 0.3 * s);
     if (broad) {
       this.prism(x, z, 0.26 * s, 0, 2.6 * s, 6, scale(P.wood, 0.85), { mat: "wood" });
@@ -355,9 +379,12 @@ class Builder {
   }
 
   lamp(x, z) {
-    const L = this.L, P = this.P;
-    if (L.era === "prehistory") return;
+    if (this.L.era === "prehistory") return;
     [x, z] = this.spot(x, z, 2.4);
+    this.on(x, z, () => this.lampAt(x, z));
+  }
+  lampAt(x, z) {
+    const L = this.L, P = this.P;
     this.post(x, z, 0.15);
     const iron = L.era === "far-future" ? P.glass : [40, 40, 40];
     const glow = L.era === "candlelight" || L.era === "gaslight" ? P.lit : L.era === "far-future" ? P.glass : [245, 241, 216];
@@ -385,6 +412,9 @@ class Builder {
   person(x, z, rgb, s = 1) {
     if (this.v("abandoned")) return;
     [x, z] = this.spot(x, z);
+    this.on(x, z, () => this.personAt(x, z, rgb, s));
+  }
+  personAt(x, z, rgb, s) {
     if (!this.v("low-gravity") || this.anim.figures.length) this.post(x, z, 0.3);
     const L = this.L;
     const lift = this.v("low-gravity") && this.anim.figures.length === 0 ? 0.9 : 0;
@@ -399,8 +429,11 @@ class Builder {
   }
 
   bench(x, z) {
-    const P = this.P;
     [x, z] = this.spot(x, z, 2.6);
+    this.on(x, z, () => this.benchAt(x, z));
+  }
+  benchAt(x, z) {
+    const P = this.P;
     if (this.v("chairs-shifted")) { // Moved a little to the left; its outline stays.
       this.face([[x - 1, 0.45, z], [x + 1, 0.45, z], [x + 1, 0.45, z + 0.5], [x - 1, 0.45, z + 0.5]], [255, 255, 255], { wire: true }).wireRgb = [255, 255, 255];
       x -= 0.8;
@@ -414,7 +447,8 @@ class Builder {
 
   // signpost is a board on a post with the place's name as this reality
   // spells it.
-  signpost(x, z, text, { bg = "#1d3b6e", fg = "#fff", h = 2.6 } = {}) {
+  signpost(x, z, text, opts) { this.on(x, z, () => this.signpostAt(x, z, text, opts)); }
+  signpostAt(x, z, text, { bg = "#1d3b6e", fg = "#fff", h = 2.6 } = {}) {
     this.post(x, z, 0.12);
     this.box(x - 0.06, x + 0.06, 0, h, z - 0.06, z + 0.06, [50, 50, 50]);
     const t = signText(this.L, text);
@@ -902,6 +936,94 @@ function portal(B, p, at, i) {
 }
 
 
+
+// ── The lie of the land ──────────────────────────────────────────────────────
+
+// terrain is the height of the ground across a world: hills as big as its
+// kind has them (TERRAIN: none below ground, gentle swells in a town, rolling
+// country, the moor's great hills), seeded by the place so they are always
+// the same, and level wherever something needs it to be (the plaza, a
+// building's footprint, a street, a pond: B.flats), easing into those over
+// a few metres. It returns heightAt(x, z), smooth everywhere (from a 3 m
+// grid), or null where the ground is flat throughout.
+function terrain(B, kind, half) {
+  const t = TERRAIN[kind];
+  if (!t || !t.amp) return null;
+  const R = rng(hashString("terrain " + (B.L.name || B.L.place)));
+  // A few long, slow waves in random directions, summed: smooth hills.
+  const waves = Array.from({ length: 5 }, (_, i) => {
+    const a = R() * TAU, len = t.wave * (1 - i * 0.14);
+    return { kx: Math.cos(a) / len * TAU, kz: Math.sin(a) / len * TAU, ph: R() * TAU, w: 1 / (1 + i * 0.6) };
+  });
+  const total = waves.reduce((s, w) => s + w.w, 0);
+  const raw = (x, z) => {
+    let h = 0;
+    for (const w of waves) h += Math.sin(x * w.kx + z * w.kz + w.ph) * w.w;
+    h /= total; // about -1..1
+    return t.amp * (t.hills ? Math.max(0, h + 0.35) * 1.4 : h); // the moor: hills rising from the dale
+  };
+  const blend = 6;
+  const level = (x, z) => {
+    let m = 1;
+    for (const f of B.flats) {
+      const d = f.r !== undefined
+        ? Math.max(0, Math.hypot(x - f.x, z - f.z) - f.r)
+        : Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.z0 - z, 0, z - f.z1));
+      if (d >= blend) continue;
+      const k = d / blend;
+      m = Math.min(m, k * k * (3 - 2 * k));
+      if (m === 0) break;
+    }
+    // Down to meet the fields beyond, at the edge.
+    const edge = Math.max(0, Math.min(1, (half + 4 - Math.max(Math.abs(x), Math.abs(z))) / 12));
+    return m * edge;
+  };
+  const step = 3, span = half + 4, n = Math.round((2 * span) / step) + 1;
+  const grid = new Float32Array(n * n);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const x = -span + i * step, z = -span + j * step;
+    grid[i * n + j] = raw(x, z) * level(x, z);
+  }
+  return (x, z) => {
+    const fx = (x + span) / step, fz = (z + span) / step;
+    if (fx < 0 || fz < 0 || fx >= n - 1 || fz >= n - 1) return 0;
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    const a = grid[i * n + j], b = grid[(i + 1) * n + j], c = grid[i * n + j + 1], d = grid[(i + 1) * n + j + 1];
+    return a * (1 - u) * (1 - v) + b * u * (1 - v) + c * (1 - u) * v + d * u * v;
+  };
+}
+
+// drape lays the world on the land: the ground's every corner at the height
+// there, and each thing raised to the ground under it (under its anchor, so
+// a tree or a lamp stays upright and whole), the sprites, lamps, figures and
+// portals with them.
+function drape(world, heightAt) {
+  const lift = (pts, dy) => { for (const q of pts) q[1] += dy; };
+  const under = (p) => {
+    if (p.anchor) return heightAt(p.anchor[0], p.anchor[1]);
+    let x = 0, z = 0;
+    for (const q of p.pts) { x += q[0]; z += q[2]; }
+    return heightAt(x / p.pts.length, z / p.pts.length);
+  };
+  for (const g of world.ground) for (const q of g.pts) q[1] += heightAt(q[0], q[2]);
+  for (const p of world.polys) {
+    if (p.horizon) continue;
+    const dy = under(p);
+    if (!dy) continue;
+    lift(p.pts, dy);
+    if (p.centre) p.centre = [p.centre[0], p.centre[1] + dy, p.centre[2]];
+  }
+  for (const s of world.sprites) {
+    const dy = s.anchor ? heightAt(s.anchor[0], s.anchor[1]) : heightAt(s.pos[0], s.pos[2]);
+    s.pos = [s.pos[0], s.pos[1] + dy, s.pos[2]];
+  }
+  const a = world.anim;
+  a.lamps = a.lamps.map(([x, y, z]) => [x, y + heightAt(x, z), z]);
+  for (const f of a.figures) f.y += heightAt(f.x, f.z);
+  if (a.fountain) a.fountain = [a.fountain[0], a.fountain[1] + heightAt(a.fountain[0], a.fountain[2]), a.fountain[2]];
+  for (const p of world.portals) p.y = heightAt(p.x, p.z);
+}
+
 // ── Outskirts, and where the rifts hide ──────────────────────────────────────
 
 // HALF is how far the walkable world reaches from the middle each way;
@@ -1205,14 +1327,17 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     B.signpost(-6, -16, name.toUpperCase(), { bg: "#3a2e24" });
   } else if (look.vis.has("never-built") || look.era === "prehistory") {
     groundAt = wilderness(B);
+    B.flats.push(RURAL_KEEP);
     around("forest", [CORE]);
   } else if (look.era === "far-future") {
     groundAt = farFuture(B);
+    B.flats.push(PLAZA_KEEP);
     const g = outskirts(B, "future"), placeGround = groundAt;
     if (g) groundAt = (x, z) => placeGround(x, z) || g(x, z);
   } else if (named) {
     groundAt = PLACES[look.place](B);
     if (!B.doorAt) B.doorAt = { x: 0, z: 13, h: 3 };
+    B.flats.push(CORE); // the place itself as it always was, on its level ground
     around(character.kind, [CORE]);
   } else {
     // A place found further out: all of it its kind, round the plaza (paved,
@@ -1220,7 +1345,9 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     const setts = scale(P.stone, 0.8);
     groundAt = family === "urban" ? (x, z) => (x > -22 && x < 22 && z > -26 && z < 8 ? setts : null) : () => null;
     B.doorAt = { x: 0, z: 13, h: 3 };
-    around(character.kind, [family === "urban" ? PLAZA_KEEP : RURAL_KEEP]);
+    const plaza = family === "urban" ? PLAZA_KEEP : RURAL_KEEP;
+    B.flats.push(plaza);
+    around(character.kind, [plaza]);
     B.signpost(-21, 11, name.toUpperCase(), { bg: family === "urban" ? "#1d3b6e" : "#3f5a2f" });
   }
   B.rural = family === "green" || family === "wild";
@@ -1278,7 +1405,18 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     }, at.doors[k], portals.length));
   });
 
-  return {
+  // The lie of the land: none below ground, in the well or under a flood.
+  const landKind = look.vis.has("never-built") || look.era === "prehistory" ? "forest" : look.era === "far-future" ? "town" : character.kind;
+  for (const p of B.ground) if (p.mat === "water") { // a pond lies level
+    let x = 0, z = 0;
+    for (const q of p.pts) { x += q[0]; z += q[2]; }
+    x /= p.pts.length; z /= p.pts.length;
+    const r = Math.max(...p.pts.map((q) => Math.hypot(q[0] - x, q[2] - z)));
+    if (r < 20) B.flats.push({ x, z, r: r + 3.5 }); // more than a cell of the land's grid round it
+  }
+  const heightAt = !small && !B.indoor && !B.flood ? terrain(B, landKind, B.half || HALF) : null;
+
+  const world = {
     look,
     polys: B.polys,
     ground: B.ground,
@@ -1301,7 +1439,12 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     warped: !!(look.strength && look.strength.math),
     bounds: small ? { r: 2.9 } : { half: B.half || HALF },
     eye: look.observer === "child" ? 1.05 : 1.65,
+    // The height of the ground at (x, z).
+    heightAt: heightAt || (() => 0),
   };
+  if (heightAt) drape(world, heightAt);
+  for (const p of portals) if (p.y === undefined) p.y = 0;
+  return world;
 }
 
 // weatherFor is the weather in a reality, seeded from it (not the place) so

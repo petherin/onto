@@ -112,7 +112,7 @@ function addLife(w) {
     const hat = w.look.era === "gaslight" || w.look.era === "trams";
     live.strollers = Array.from({ length: n }, (_, i) => {
       const at = strollTarget(w, i * 7.3);
-      return { x: at[0], z: at[1], tx: at[0], tz: at[1], speed: 0.9 + ((i * 37) % 10) / 20, seed: i * 13.7, s: add([at[0], 0, at[1]], figure(cloth[i % cloth.length], hat, wet), 45) };
+      return { x: at[0], z: at[1], tx: at[0], tz: at[1], speed: 0.9 + ((i * 37) % 10) / 20, seed: i * 13.7, s: add([at[0], w.heightAt(at[0], at[1]), at[1]], figure(cloth[i % cloth.length], hat, wet), 45) };
     });
   }
   // Birds wheeling overhead by day; bats about the lamps at night.
@@ -229,7 +229,7 @@ function moveLife(t) {
     const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
     if (d < 0.3) { [p.tx, p.tz] = strollTarget(world, p.seed + t * 0.001); continue; }
     p.x += (dx / d) * p.speed * dt; p.z += (dz / d) * p.speed * dt;
-    p.s.pos = [p.x, 0, p.z];
+    p.s.pos = [p.x, world.heightAt(p.x, p.z), p.z];
   }
   if (live.birds) for (const b of live.birds) { // a flock wheeling (bats flit about the lamps)
     const k = b.i, T = t / 1000;
@@ -251,7 +251,7 @@ function moveLife(t) {
   });
   if (live.spark && a.lamps.length) live.spark.pos = Math.sin(t / 130) > 0.6 ? a.lamps[Math.floor(t / 400) % a.lamps.length] : [0, -99, 0];
   if (live.threads) live.threads.forEach((th, i) => { const p = (t / 2500 + i * 0.13) % 1; th.s.pos = [th.x, p * th.h, th.z]; });
-  if (live.walkers) live.walkers.forEach((s, i) => { s.pos = [((t * 0.0016 + i * 15) % 50) - 25, 0, 9.5]; });
+  if (live.walkers) live.walkers.forEach((s, i) => { const x = ((t * 0.0016 + i * 15) % 50) - 25; s.pos = [x, world.heightAt(x, 9.5), 9.5]; });
   // Windows you count give a different answer each time.
   if (world.look.vis.has("window-count")) {
     const tick = Math.floor(t / 700);
@@ -551,7 +551,7 @@ function draw(t) {
   const W = canvas.width, H = canvas.height;
   const v = (k) => world.look.vis.has(k);
   const S = world.look.strength;
-  const eye = world.eye + Math.sin(player.bob) * 0.04 + (v("low-gravity") ? 0.25 : 0);
+  const eye = world.heightAt(player.x, player.z) + world.eye + Math.sin(player.bob) * 0.04 + (v("low-gravity") ? 0.25 : 0);
   const cam = camera([player.x, eye, player.z], player.yaw, player.pitch, FOV, W, H);
   const opts = {};
   if (v("loop")) opts.offsets = [[0, 0], [2 * world.bounds.half, 0], [-2 * world.bounds.half, 0]];
@@ -768,7 +768,8 @@ function footRings(cam, t) {
     const pts = [];
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * TAU;
-      const q = toCamera(cam, r.x + Math.cos(a) * (0.3 + p * 3), 0.02, r.z + Math.sin(a) * (0.3 + p * 3));
+      const qx = r.x + Math.cos(a) * (0.3 + p * 3), qz = r.z + Math.sin(a) * (0.3 + p * 3);
+      const q = toCamera(cam, qx, world.heightAt(qx, qz) + 0.02, qz);
       if (q[2] < 0.2) { pts.length = 0; break; }
       pts.push(project(cam, q));
     }
@@ -891,7 +892,7 @@ function beacon(cam, warp, t) {
   const p = way.portal;
   const home = state && state.session && state.session.Goal && state.session.Goal.Home;
   const rgb = home ? "120,230,170" : "255,214,92";
-  const at = (y) => { const q = [p.x, y, p.z]; const w = warp ? warp(q) : q; return toCamera(cam, w[0], w[1], w[2]); };
+  const at = (y) => { const q = [p.x, y + (p.y || 0), p.z]; const w = warp ? warp(q) : q; return toCamera(cam, w[0], w[1], w[2]); };
   const foot = at(0.05), top = at(60);
   const pulse = 0.75 + 0.25 * Math.sin(t / 260);
   if (foot[2] > 0.5 && top[2] > 0.5) {
@@ -1129,13 +1130,18 @@ function pick(e) {
     }
     break;
   }
-  // The ground under the pointer: cast a ray from the eye to y = 0.
-  const cam = camera([player.x, world.eye, player.z], player.yaw, player.pitch, FOV, canvas.width, canvas.height);
+  // The ground under the pointer: cast a ray from the eye to the land.
+  const cam = camera([player.x, world.heightAt(player.x, player.z) + world.eye, player.z], player.yaw, player.pitch, FOV, canvas.width, canvas.height);
   const cxr = (x - canvas.width / 2) / cam.f, cyr = -(y - canvas.height / 2) / cam.f;
   const dyc = cyr * cam.cp + cam.sp, zf = -cyr * cam.sp + cam.cp;
-  if (dyc >= -0.01) return;
-  const k = -world.eye / dyc;
-  const tx = player.x + (cxr * cam.cy + zf * cam.sy) * k, tz = player.z + (-cxr * cam.sy + zf * cam.cy) * k;
+  // Along the ray from the eye until it meets the land.
+  const dx = cxr * cam.cy + zf * cam.sy, dz = -cxr * cam.sy + zf * cam.cy, y0 = cam.pos[1];
+  let k = -1;
+  for (let s = 0.5; s < 160; s += s < 20 ? 0.25 : 1) {
+    if (y0 + dyc * s <= world.heightAt(player.x + dx * s, player.z + dz * s)) { k = s; break; }
+  }
+  if (k < 0) return;
+  const tx = player.x + dx * k, tz = player.z + dz * k;
   target = { x: tx, z: tz, via: route(tx, tz, null) };
 }
 

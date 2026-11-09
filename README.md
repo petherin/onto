@@ -64,7 +64,10 @@ library, church and community centre, squares and car parks; the station
 its railway; the park its parkland; the abbey its ruins), and a place found
 further out is what its name says (an undercroft a vaulted cellar, a culvert
 brick tunnels, a wharf the waterside, a green parkland; sunken things lie
-below ground, moss grows in forests). The further from home, the less built
+below ground, moss grows in forests). The land follows suit: a town barely swells between its
+streets, parkland and meadows roll, a forest's floor rises and falls between
+the trunks and the moor heaves into great hills, while the plaza, every
+building, street and pond stays level. The further from home, the less built
 up: towns near it, then parkland, meadows and farmland, then forbidding
 forests, moors and marshes, and far out, more and more, caverns below.
 The ways on stand round the
