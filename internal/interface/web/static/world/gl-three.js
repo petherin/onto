@@ -27,6 +27,7 @@ import { GTAOPass } from "../vendor/three/addons/postprocessing/GTAOPass.js";
 import { OutputPass } from "../vendor/three/addons/postprocessing/OutputPass.js";
 import { colour, fan } from "./gl.js";
 import { WARP_GLSL } from "./warp.js";
+import { person } from "./models.js";
 
 const FLOATS = 18; // fan's layout: position 3, normal 3, colour 3, alpha 1, bary 3, edge mask 3, flags 1, material 1
 const WIRE = 1, HORIZON = 2;
@@ -105,7 +106,7 @@ ${WARP_GLSL}
 // where it is drawn bends (warp.js), round the eye, in the game's space.
 const VERT_PROJECT = `
   vec4 placeP = modelMatrix * vec4(transformed, 1.0);
-  vWorldG = placeP.xyz; vWNrm = normal; vAlpha = aAlpha; vBary = aBary; vMask = aMask; vFlags = aFlags; vMat = aMat;
+  vWorldG = placeP.xyz; vWNrm = mat3(modelMatrix) * normal; vAlpha = aAlpha; vBary = aBary; vMask = aMask; vFlags = aFlags; vMat = aMat;
   vec3 drawnP = placeP.xyz;
   if ((int(aFlags + 0.5) & ${HORIZON}) == 0) {
     vec3 bent = warp(vec3(-placeP.x, placeP.y, placeP.z));
@@ -853,6 +854,61 @@ export function createRenderer(canvas) {
   const windows = new Map(); // portal → its window mesh
   const windowGroup = new THREE.Group();
   main.scene.add(windowGroup);
+
+  // The people out walking (opts.actors): each a figure whose arms and
+  // legs turn at the hips and shoulders, made once and kept while they're
+  // about.
+  const actorGroup = new THREE.Group();
+  main.scene.add(actorGroup);
+  const actors = new Map(); // actor's key → { group, limbs, geoms }
+  const asPolys = (list) => list.map((q) => ({ pts: q.pts, rgb: q.rgb, mat: q.mat }));
+  function figureFor(a) {
+    let f = actors.get(a.key);
+    if (f) return f;
+    const p = person(a.look, a.scale || 1);
+    const group = new THREE.Group(), geoms = [];
+    const mesh = (polys) => {
+      const g = geometry(asPolys(polys), 0);
+      geoms.push(g);
+      const m = new THREE.Mesh(g, solidMat);
+      m.castShadow = m.receiveShadow = true;
+      return m;
+    };
+    group.add(mesh(p.body));
+    const limbs = {};
+    for (const k of ["legL", "legR", "armL", "armR"]) {
+      const pivot = new THREE.Group();
+      const [x, y, z] = p.pivots[k];
+      pivot.position.set(-x, y, z);
+      pivot.add(mesh(p[k]));
+      group.add(pivot);
+      limbs[k] = pivot;
+    }
+    f = { group, limbs, geoms };
+    actors.set(a.key, f);
+    actorGroup.add(group);
+    return f;
+  }
+  function placeActors(list) {
+    const seen = new Set();
+    for (const a of list || []) {
+      const f = figureFor(a);
+      seen.add(a.key);
+      f.group.position.set(-a.x, a.y, a.z);
+      f.group.rotation.y = -a.yaw;
+      const sw = a.swing || 0;
+      f.limbs.legL.rotation.x = sw;
+      f.limbs.legR.rotation.x = -sw;
+      f.limbs.armL.rotation.x = -sw * 0.8;
+      f.limbs.armR.rotation.x = sw * 0.8;
+    }
+    for (const [key, f] of actors) {
+      if (seen.has(key)) continue;
+      actorGroup.remove(f.group);
+      for (const g of f.geoms) g.dispose();
+      actors.delete(key);
+    }
+  }
   let frame = 0, windowsFor = null;
 
   // stageFor is the stage for a preview world, made once; the oldest are let
@@ -875,6 +931,7 @@ export function createRenderer(canvas) {
   function windowFor(w, portal) {
     if (windowsFor !== w) {
       for (const m of windows.values()) { m.geometry.dispose(); m.material.dispose(); }
+      placeActors([]);
       windows.clear();
       windowGroup.clear();
       windowsFor = w;
@@ -952,6 +1009,7 @@ export function createRenderer(canvas) {
       drawPreviews(w, cam, opts);
 
       prepare(main, w, offsets);
+      placeActors(opts.actors);
       main.sky.position.copy(camera.position);
       light(main, w, cam.pos, quality);
       environment(main, w, opts);
@@ -979,6 +1037,7 @@ export function createRenderer(canvas) {
       main.release();
       for (const st of stages.values()) st.release();
       for (const m of windows.values()) { m.geometry.dispose(); m.material.dispose(); }
+      placeActors([]);
       if (textures) { textures.detail.dispose(); textures.surface.dispose(); }
       pmrem.dispose();
       composer.dispose();

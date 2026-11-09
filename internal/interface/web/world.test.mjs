@@ -742,3 +742,54 @@ test("weather changes the world: mist closes in, snow lies on the ground", () =>
   const grass = snow.ground.find((p) => p.mat === "grass");
   assert.ok(grass.base[2] > 200, "the grass is white");
 });
+
+// ── Models: people, cars, trees ─────────────────────────────────────────────
+
+import { BROAD, CAR_SIZE, car as carModel, CONIFER, person, personLook, posed, tree as treeModel } from "./static/world/models.js";
+
+const span = (polys, k) => {
+  const v = polys.flatMap((p) => p.pts.map((q) => q[k]));
+  return [Math.min(...v), Math.max(...v)];
+};
+
+test("a person stands on the ground, about as tall as a person, arms and legs on pivots", () => {
+  const look = personLook([120, 60, 60], 0.3, { hat: true, umbrella: true });
+  assert.deepEqual(personLook([120, 60, 60], 0.3, { hat: true, umbrella: true }), look, "the same clothes each time");
+  const p = person(look);
+  for (const k of ["legL", "legR", "armL", "armR"]) assert.ok(p[k].length && p.pivots[k], k);
+  const whole = posed(p);
+  const [y0, y1] = span(whole, 1);
+  assert.ok(Math.abs(y0) < 0.02, `feet on the ground (${y0})`);
+  assert.ok(y1 > 1.7 && y1 < 2.4, `tall as a person with an umbrella (${y1})`);
+  // Mid-stride, a leg swings back and its foot comes up off the ground.
+  const back = span(posed(p, 0.4).filter((q) => p.legL.some((l) => l.rgb === q.rgb)), 2);
+  assert.ok(back[0] < -0.3, "the left leg swings back");
+  for (const q of whole) assert.ok(q.from && q.pts.every((v) => v.every(Number.isFinite)), "every face knows its inside");
+});
+
+test("cars come in kinds, each within its footprint, wheels on the ground", () => {
+  for (const kind of Object.keys(CAR_SIZE)) {
+    const polys = carModel(kind, [200, 30, 30], [120, 140, 160]);
+    const [hw, hl] = CAR_SIZE[kind];
+    const [x0, x1] = span(polys, 0), [z0, z1] = span(polys, 2), [y0, y1] = span(polys, 1);
+    assert.ok(x0 >= -hw - 0.1 && x1 <= hw + 0.1, `${kind}: as wide as it says`);
+    assert.ok(z0 >= -hl - 0.15 && z1 <= hl + 0.15, `${kind}: as long as it says`);
+    assert.ok(Math.abs(y0) < 0.01 && y1 > 1.3 && y1 < 2.1, `${kind}: on its wheels (${y0}..${y1})`);
+    assert.ok(polys.some((p) => p.mat === "glass"), `${kind}: has windows`);
+  }
+});
+
+test("trees of every species stand on the ground, each one different", () => {
+  for (const sp of new Set([...BROAD, ...CONIFER])) {
+    const t = treeModel(sp, 1, [60, 110, 50], [90, 60, 40], 42);
+    const [y0, y1] = span(t.polys, 1);
+    assert.ok(Math.abs(y0) < 0.01, `${sp}: on the ground`);
+    assert.ok(y1 > 4 && y1 < 8, `${sp}: tree-sized (${y1})`);
+    assert.ok(t.polys.some((p) => p.mat === "leaf") && t.spread > 0, `${sp}: has leaves`);
+    assert.notDeepEqual(treeModel(sp, 1, [60, 110, 50], [90, 60, 40], 43).polys, t.polys, `${sp}: seeded`);
+  }
+  // A park has more than one kind of tree.
+  const w = buildWorld(session("park"), graph("park", "a", "b"));
+  const crowns = new Set(w.polys.filter((p) => p.mat === "leaf").map((p) => p.pts.length));
+  assert.ok(crowns.size >= 2, "spruces' tiers and broad trees' clumps");
+});

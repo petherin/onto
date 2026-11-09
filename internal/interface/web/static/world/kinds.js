@@ -21,6 +21,7 @@
 // No DOM: unit-tested in Node (../../world.test.mjs).
 
 import { hash, rng, signText } from "../look.js";
+import { car as carModel, carFor, CAR_SIZE } from "./models.js";
 
 const TAU = Math.PI * 2;
 const scale = (c, f) => c.map((v) => Math.max(0, Math.min(255, v * f)));
@@ -314,14 +315,15 @@ function civic(B, l, R, name, h, dome) {
   sign(B, cx, h - 1.05, l.z0 + 0.2, name, [40, 40, 44], { size: 0.38, range: 40 });
 }
 
-// car is a parked car: a body, a cabin, its windows.
+// car is a parked car (a hatchback, a saloon, a van): nose out across the
+// car park's bays, or along the kerb.
 function car(B, x, z, R, across) { B.on(x, z, () => carAt(B, x, z, R, across)); }
 function carAt(B, x, z, R, across) {
-  const col = [[180, 40, 40], [40, 70, 150], [230, 230, 225], [30, 30, 32], [120, 120, 125], [60, 120, 70], [210, 170, 40]][Math.floor(R() * 7)];
-  const [hw, hl] = across ? [0.9, 2.1] : [2.1, 0.9];
-  B.box(x - hw, x + hw, 0.3, 1.0, z - hl, z + hl, col, { solid: true, mat: "metal" });
-  const [cw, cl] = across ? [0.8, 1.2] : [1.2, 0.8];
-  B.box(x - cw, x + cw, 1.0, 1.55, z - cl, z + cl, blend(col, B.P.glass, 0.6), { mat: "glass" });
+  const r = R(), { kind, rgb } = carFor((r * 7919) % 1, r);
+  const [w, l] = CAR_SIZE[kind];
+  const [hw, hl] = across ? [w, l] : [l, w];
+  B.colliders.push({ x0: x - hw, x1: x + hw, z0: z - hl, z1: z + hl });
+  B.model(carModel(kind, rgb, blend(rgb, B.P.glass, 0.75)), x, z, across ? (r < 0.5 ? 0 : Math.PI) : (r < 0.5 ? 1 : -1) * Math.PI / 2);
 }
 
 // town lays out streets round the plaza: rows of lots, each facing the
