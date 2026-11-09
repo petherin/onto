@@ -21,6 +21,7 @@
 import { axisActive, isPhysical, modeStyle, requiredTransition, TRANSITIONS_BY_COST } from "../logic.js";
 import { lookFor, PALETTES, rng, signText } from "../look.js";
 import { characterOf, countryside, FAMILY, TERRAIN, town, UNDER_HALF, underground } from "./kinds.js";
+import { BROAD, car as carModel, CONIFER, person as personModel, personLook, posed, tree as treeModel } from "./models.js";
 
 const TAU = Math.PI * 2;
 
@@ -103,6 +104,16 @@ function newell(pts) {
 function lit(rgb, n) {
   const d = Math.max(0, n[0] * SUN[0] + n[1] * SUN[1] + n[2] * SUN[2]);
   return scale(rgb, (0.55 + 0.5 * d * DAY) * (0.3 + 0.7 * DAY));
+}
+
+// spotSeed is a number belonging to a spot in a reality, to choose a
+// tree's species or someone's clothes there without drawing on the place's
+// own random sequence (which lays out the rest).
+function spotSeed(x, z, salt = 0) {
+  let h = Math.imul(Math.round(x * 100) | 0, 73856093) ^ Math.imul(Math.round(z * 100) | 0, 19349663) ^ Math.imul(salt | 0, 83492791);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return (h ^ (h >>> 16)) >>> 0;
 }
 
 // ── The kit: shapes a place is built from ───────────────────────────────────
@@ -345,29 +356,30 @@ class Builder {
     }
   }
 
-  // tree is a conifer, or with broad a broad-leaved tree (an oak, a lime):
-  // a rounded crown in three tiers.
+  // model sets down a model (models.js) at (x, z), turned by yaw (its +z
+  // to the way yaw faces), lifted by y.
+  model(polys, x, z, yaw = 0, { y = 0 } = {}) {
+    if (!this.anchor) return this.on(x, z, () => this.model(polys, x, z, yaw, { y }));
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const T = (p) => [x + p[0] * c + p[2] * s, y + p[1], z - p[0] * s + p[2] * c];
+    for (const q of polys) this.face(q.pts.map(T), q.rgb, { from: T(q.from), mat: q.mat });
+  }
+
+  // tree is a conifer (a spruce or a pine), or with broad a broad-leaved
+  // tree (an oak, a lime, a birch, a poplar); broad may name the species.
+  // Which, and its shape, are the spot's own.
   tree(x, z, s = 1, broad = false) {
     [x, z] = this.spot(x, z, 1.4 + s);
     return this.on(x, z, () => this.treeAt(x, z, s, broad));
   }
   treeAt(x, z, s, broad) {
-    const P = this.P;
-    this.post(x, z, 0.3 * s);
-    if (broad) {
-      this.prism(x, z, 0.26 * s, 0, 2.6 * s, 6, scale(P.wood, 0.85), { mat: "wood" });
-      const crown = blend(scale(P.ground, 0.85), [90, 130, 50], 0.25);
-      this.prism(x, z, 0.9 * s, 2.2 * s, 3.2 * s, 8, crown, { rTop: 2.0 * s, mat: "leaf", cap: false });
-      this.prism(x, z, 2.0 * s, 3.2 * s, 4.6 * s, 8, scale(crown, 1.08), { rTop: 1.9 * s, mat: "leaf", cap: false });
-      this.prism(x, z, 1.9 * s, 4.6 * s, 5.8 * s, 8, scale(crown, 1.15), { rTop: 0.7 * s, mat: "leaf" });
-      this.shadow(x, z, 1.9 * s);
-      return;
-    }
-    this.prism(x, z, 0.22 * s, 0, 2.2 * s, 5, P.wood, { mat: "wood" });
-    const crown = scale(P.ground, 0.75);
-    this.cone(x, z, 1.6 * s, 1.6 * s, 4.6 * s, 7, crown, { mat: "leaf" });
-    this.cone(x, z, 1.2 * s, 3.2 * s, 5.6 * s, 7, scale(crown, 1.1), { mat: "leaf" });
-    this.shadow(x, z, 1.4 * s);
+    const P = this.P, seed = spotSeed(x, z, hashString(this.L.name || this.L.place || ""));
+    const species = typeof broad === "string" ? broad : (broad ? BROAD : CONIFER)[seed % (broad ? BROAD : CONIFER).length];
+    const leaf = BROAD.includes(species) ? blend(scale(P.ground, 0.85), [90, 130, 50], 0.25) : scale(P.ground, 0.75);
+    this.post(x, z, (species === "oak" ? 0.36 : 0.26) * s);
+    const t = treeModel(species, s, leaf, scale(P.wood, 0.85), seed);
+    this.model(t.polys, x, z, (seed % 360) * (TAU / 360));
+    this.shadow(x, z, t.spread * 0.85);
   }
 
   // shadow is a dark patch on the ground; in a universe where everything
@@ -416,16 +428,13 @@ class Builder {
   }
   personAt(x, z, rgb, s) {
     if (!this.v("low-gravity") || this.anim.figures.length) this.post(x, z, 0.3);
-    const L = this.L;
+    const L = this.L, seed = spotSeed(x, z, hashString(L.name || L.place || ""));
     const lift = this.v("low-gravity") && this.anim.figures.length === 0 ? 0.9 : 0;
     this.shadow(x, z, 0.35 * s);
-    const y = lift;
-    this.box(x - 0.12 * s, x - 0.02 * s, y, y + 0.85 * s, z - 0.08, z + 0.08, [34, 34, 34]);
-    this.box(x + 0.02 * s, x + 0.12 * s, y, y + 0.85 * s, z - 0.08, z + 0.08, [34, 34, 34]);
-    this.box(x - 0.22 * s, x + 0.22 * s, y + 0.85 * s, y + 1.5 * s, z - 0.13, z + 0.13, rgb);
-    this.box(x - 0.12 * s, x + 0.12 * s, y + 1.5 * s, y + 1.75 * s, z - 0.12, z + 0.12, [224, 185, 148]);
-    if (L.era === "trams" || L.era === "gaslight") this.box(x - 0.17 * s, x + 0.17 * s, y + 1.75 * s, y + 1.86 * s, z - 0.17, z + 0.17, [30, 30, 30]);
-    this.anim.figures.push({ x, z, y: y + 1.2 * s });
+    const look = personLook(rgb, seed / 4294967296, { hat: L.era === "trams" || L.era === "gaslight" });
+    // Standing about, mid-step or at ease, facing wherever.
+    this.model(posed(personModel(look, s), ((seed >>> 4) % 5 - 2) * 0.06), x, z, (seed % 360) * (TAU / 360), { y: lift });
+    this.anim.figures.push({ x, z, y: lift + 1.2 * s });
   }
 
   bench(x, z) {
@@ -674,10 +683,8 @@ function eraProps(B) {
     B.box(-30, 30, 6.2, 6.25, 9.25, 9.3, [30, 30, 30]);
   }
   if (era === "present" && ["home", "city-centre", "street"].includes(B.L.place)) {
-    B.colliders.push({ x0: 4, x1: 8.2, z0: 8.3, z1: 10 });
-    B.box(4, 8.2, 0.3, 1.2, 8.3, 10, [61, 111, 176]);
-    B.box(5, 7.4, 1.2, 1.8, 8.4, 9.9, [61, 111, 176]);
-    B.window(5.1, 1.25, 8.35, 2.2, 0.45, -1, false);
+    B.colliders.push({ x0: 3.9, x1: 8.3, z0: 8.3, z1: 10.1 });
+    B.model(carModel("hatch", [61, 111, 176], blend([61, 111, 176], P.glass, 0.75)), 6.1, 9.2, Math.PI / 2);
   }
   if (era === "green-future") {
     for (const r of B.anim.roofs) {

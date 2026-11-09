@@ -20,7 +20,8 @@ import { runMove, state } from "../api.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { findView, isActive, on, registerView } from "../views.js";
 import { SEEING, seePixels } from "../seeing.js";
-import { blockedAt, buildWorld, crossed, findPath, guide, spawnFor } from "./build.js";
+import { blockedAt, buildWorld, crossed, findPath, guide, hexRgb, spawnFor } from "./build.js";
+import { personLook } from "./models.js";
 import { camera, drawSprites, pickables, pointInPolygon, project, render, toCamera } from "./engine.js";
 import { createRenderer } from "./gl.js";
 import { warpParams, warpPoint } from "./warp.js";
@@ -112,7 +113,11 @@ function addLife(w) {
     const hat = w.look.era === "gaslight" || w.look.era === "trams";
     live.strollers = Array.from({ length: n }, (_, i) => {
       const at = strollTarget(w, i * 7.3);
-      return { x: at[0], z: at[1], tx: at[0], tz: at[1], speed: 0.9 + ((i * 37) % 10) / 20, seed: i * 13.7, s: add([at[0], w.heightAt(at[0], at[1]), at[1]], figure(cloth[i % cloth.length], hat, wet), 45) };
+      return {
+        x: at[0], z: at[1], tx: at[0], tz: at[1], yaw: 0, stride: i * 1.3, speed: 0.9 + ((i * 37) % 10) / 20, seed: i * 13.7,
+        look: personLook(hexRgb(cloth[i % cloth.length]), i * 0.137 + w.look.seed / 4294967296, { hat, umbrella: wet }),
+        s: add([at[0], w.heightAt(at[0], at[1]), at[1]], figure(cloth[i % cloth.length], hat, wet), 45),
+      };
     });
   }
   // Birds wheeling overhead by day; bats about the lamps at night.
@@ -131,6 +136,7 @@ function addLife(w) {
   }
   if (v("repeat-walker")) { // The same passer-by, again and again.
     live.walkers = [0, 1, 2].map(() => add([0, 0, 0], walker("#6b3b7a")));
+    live.walkerLook = personLook(hexRgb("#6b3b7a"), 0.5);
   }
   if (w.anim.fountain) live.spray = add(w.anim.fountain, spray);
   if (w.anim.dog) live.dog = add([2.5, 0.35, -9], dog);
@@ -229,6 +235,8 @@ function moveLife(t) {
     const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
     if (d < 0.3) { [p.tx, p.tz] = strollTarget(world, p.seed + t * 0.001); continue; }
     p.x += (dx / d) * p.speed * dt; p.z += (dz / d) * p.speed * dt;
+    p.yaw = Math.atan2(dx, dz);
+    p.stride += p.speed * dt;
     p.s.pos = [p.x, world.heightAt(p.x, p.z), p.z];
   }
   if (live.birds) for (const b of live.birds) { // a flock wheeling (bats flit about the lamps)
@@ -568,7 +576,12 @@ function draw(t) {
   const drawn = g && g.draw(world, cam, {
     ...opts, time: t, quality: QUALITY[quality], skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours"),
     previews: (shown = g.kind === "three" ? previews(t) : []),
+    actors: g.kind === "three" ? actors(t) : null,
   });
+  // People out walking are figures in the three.js view; elsewhere, sprites.
+  const figures = g && drawn && g.kind === "three";
+  for (const p of live.strollers || []) p.s.hidden = figures;
+  for (const s of live.walkers || []) s.hidden = figures;
   drawingOnGPU = false;
   if (g) g.canvas.hidden = !drawn;
   if (g && !drawn) lost(g);
@@ -593,6 +606,20 @@ function draw(t) {
   drawEffect(t);
   showPeek();
   if (notice && t < notice.until) drawNotice(notice.text);
+}
+
+// actors are the people out walking, for a renderer that draws them as
+// figures: where each is, which way they face, and how far their legs swing
+// (a stride's swing every 1.3m or so).
+function actors(t) {
+  const out = [];
+  for (const p of live.strollers || []) {
+    out.push({ key: p, look: p.look, x: p.x, y: world.heightAt(p.x, p.z), z: p.z, yaw: p.yaw, swing: Math.sin(p.stride * 4.8) * 0.42 });
+  }
+  (live.walkers || []).forEach((s, i) => {
+    out.push({ key: s, look: live.walkerLook, x: s.pos[0], y: s.pos[1], z: s.pos[2], yaw: Math.PI / 2, swing: Math.sin(t * 0.0016 * 4.8 + i) * 0.42 });
+  });
+  return out;
 }
 
 // ── Through the rifts ────────────────────────────────────────────────────────
@@ -1209,7 +1236,7 @@ if (root) {
     visuals: world ? [...world.look.vis] : [],
     beacon: way && way.portal ? way.portal.command : null,
     weather: world && world.weather ? world.weather.kind : null,
-    life: { strollers: (live.strollers || []).length, birds: (live.birds || []).length },
+    life: { strollers: (live.strollers || []).length, birds: (live.birds || []).length, figures: (live.strollers || []).some((p) => p.s.hidden) },
     previews: shown.map((pv) => pv.portal.command),
     pending, armed, keys: [...keys], renderer: gl3d ? gl3d.kind || "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
   });

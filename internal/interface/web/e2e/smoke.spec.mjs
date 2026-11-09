@@ -264,6 +264,9 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
     return gs.length === 1 && !gs[0].hidden && gs[0].width === c.width && gs[0].height === c.height && c.width > 0;
   });
   await expect.poll(drawn).toBe(true);
+  // People out walking are figures, not sprites.
+  const life = await view.evaluate((v) => v.walkState().life);
+  if (life.strollers) expect(life.figures).toBe(true);
 
   // A new reality is a new world for it to build.
   await page.fill("#cmd", "shift");
