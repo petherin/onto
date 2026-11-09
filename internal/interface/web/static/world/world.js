@@ -102,7 +102,7 @@ function addLife(w) {
   const add = (pos, draw, range = 50) => { const s = { pos, draw, range }; w.sprites.push(s); return s; };
   const night = w.light && w.light.day < 0.3;
   const wet = w.weather && (w.weather.kind === "rain" || w.weather.kind === "snow");
-  const outdoors = !w.bounds.r;
+  const outdoors = !w.bounds.r && !w.indoor;
   // People out walking, dressed for the era; fewer at night or in the wet,
   // none where the place was abandoned or never built.
   if (outdoors && !v("abandoned") && !v("never-built")) {
