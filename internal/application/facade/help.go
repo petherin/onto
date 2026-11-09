@@ -35,6 +35,7 @@ func (a *App) Help() string {
 		"take                   Pick up the artefact you have found (the walk view does this)",
 		"search                 Search the place for its artefact (costs 30)",
 		"bests                  List your personal bests on the daily expeditions",
+		"hint                   Give away the reality the current clue describes (costs 25)",
 		"game on|off            Turn the energy limit and objectives on or off",
 		"<number>               Take a numbered possible journey",
 		"help                   Show this list",
@@ -95,6 +96,7 @@ func (a *App) Commands() []CommandInfo {
 		{Name: "take", Description: "Pick up the artefact you have found (the walk view does this when you reach it)"},
 		{Name: "search", Description: "Search the place for its artefact, for 30"},
 		{Name: "bests", Description: "List your personal bests on the daily expeditions"},
+		{Name: "hint", Description: "Give away the reality the current clue describes, for 25"},
 		{Name: "game", Description: "Turn game mode (the energy limit and objectives) on or off"},
 		{Name: "exit", Description: "Exit the app"},
 	}

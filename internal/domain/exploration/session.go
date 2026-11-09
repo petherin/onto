@@ -351,6 +351,12 @@ func (s *Entity) Take() bool {
 	return true
 }
 
+// Pay spends cost on something that isn't a move (a hint), noting what.
+func (s *Entity) Pay(cost float64, what string) {
+	s.spend(cost)
+	s.travelHistory = append(s.travelHistory, fmt.Sprintf("paid %.0f for a %s", cost, what))
+}
+
 // Search finds the current objective's artefact without looking for it,
 // spending cost (as a move does), and takes it. It reports whether there was
 // anything here to find; nothing is spent when there was not.

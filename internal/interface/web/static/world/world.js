@@ -1041,9 +1041,19 @@ function cheer(prev, sess) {
   } else if (sess.ReachedTarget && !prev.ReachedTarget) {
     party = { start: performance.now(), big: false, bits: confetti(50) };
     notice = { text: "Objective reached — now follow the beacon home.", until: performance.now() + 4000, good: true };
+  } else if (solvedNow(prev, sess)) {
+    party = { start: performance.now(), big: false, bits: confetti(40) };
+    notice = { text: sess.ArtefactHere ? "This is the reality the clue describes, and it lies somewhere here!" : "This is the reality the clue describes! Follow the beacon.", until: performance.now() + 5000, good: true };
   } else if (sess.ArtefactHere && (!prev.ArtefactHere || prev.Location !== sess.Location)) {
     notice = { text: `${cap(sess.ArtefactHere.Name)} is somewhere here. Listen for it, and look for its glint.`, until: performance.now() + 5000, good: true };
   }
+}
+
+// solvedNow reports whether the current objective's clue was just solved.
+function solvedNow(prev, sess) {
+  const i = sess.ObjectivesDone || 0;
+  const was = (prev.Objectives || [])[i], now = (sess.Objectives || [])[i];
+  return !!(was && now && now.Artefact && !was.Solved && now.Solved && (prev.ObjectivesDone || 0) === i);
 }
 
 const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
@@ -1147,10 +1157,22 @@ function showPeek() {
   }
   const p = ahead && ahead.tag.startsWith("portal:") ? world.portals[+ahead.tag.slice(7)] : null;
   const goal = way && way.portal ? `Follow the beacon: ${way.text}${state && state.session && state.session.Goal && state.session.Goal.Home ? ", on the way home" : ""}.` : null;
+  const clue = clueHint(state && state.session);
   const hunt = world.artefact ? `Find ${world.artefact.name}: listen for its chime, look for its glint (or type search, for ${Math.round((state && state.session && state.session.SearchCost) || 30)}).` : null;
-  const text = p ? `${p.title} — ${p.peek}` : goal || hunt || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
+  const text = p ? `${p.title} — ${p.peek}` : goal || hunt || clue || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
   if (peekEl.textContent !== text) peekEl.textContent = text;
   peekEl.classList.toggle("ahead", !!p);
+}
+
+// clueHint, while a clue is still to solve, sets the clue beside what is
+// seen where you stand, so you can tell when they match.
+function clueHint(sess) {
+  if (!sess || !sess.Objectives) return null;
+  const o = sess.Objectives[sess.ObjectivesDone || 0];
+  if (!o || !o.Artefact || o.Solved || sess.Carrying) return null;
+  const clue = (o.Label || "").split(" — ").slice(1).join(" — ");
+  const here = (sess.Scene || []).map((n) => n.Text).join(" ") || "Nothing out of the ordinary.";
+  return `The clue: ${clue}  Here: “${here}” (A rift's glimpse shows what lies beyond it; or type hint, for 25.)`;
 }
 
 function drawNotice(text) {
