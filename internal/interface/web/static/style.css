@@ -123,6 +123,17 @@ body { display: flex; flex-direction: column; }
 .cost-value { font-size: 20px; font-weight: 700; color: var(--good); }
 #budget .cost-value { color: var(--accent); }
 #budget.low .cost-value { color: #ff5f5f; }
+/* Reality debt: a small bar filling toward the limit. */
+.debt { align-items: center; gap: 6px; }
+.debt[hidden] { display: none; }
+.debt-bar { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: rgba(127, 127, 127, 0.25); overflow: hidden; }
+#debt-fill { display: block; height: 100%; width: 0; background: #78e6aa; transition: width 0.4s, background 0.4s; }
+.debt[data-state="unsettled"] #debt-fill { background: #ffb347; }
+.debt[data-state="slipping"] #debt-fill { background: #ff5f5f; }
+.debt[data-state="unsettled"] .cost-value { color: #ffb347; }
+.debt[data-state="slipping"] .cost-value { color: #ff5f5f; animation: debt-pulse 0.9s ease-in-out infinite; }
+@keyframes debt-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .debt[data-state="slipping"] .cost-value { animation: none; } }
 
 /* Objective badge sits on its own row below the axes. It recolours as the goal
    progresses: neutral while pending, warm once the target is reached, and green

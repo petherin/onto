@@ -39,6 +39,7 @@ func (a *App) objectiveStatus() string {
 			fmt.Fprintf(&b, " — %s", EnergyExhaustedMarker)
 		}
 	}
+	b.WriteString(a.debtLine())
 	if s.HasTarget() {
 		par := a.objectivePar()
 		done := s.ObjectiveIndex()

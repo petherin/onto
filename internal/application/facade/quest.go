@@ -39,6 +39,7 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 	if a.energyInForce() {
 		s.SetEnergy(a.energyMax, a.energyRegen)
 	}
+	s.EnableDebt(a.realityDebt)
 	a.questKey, a.questLabel = "", ""
 	switch {
 	case len(a.targets) > 0:

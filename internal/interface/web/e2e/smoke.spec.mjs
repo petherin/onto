@@ -404,6 +404,9 @@ test("sets out on the day's expedition and finds the first artefact by walking t
   await page.fill("#cmd", "daily");
   await page.press("#cmd", "Enter");
   await expect(page.locator("#objective")).toContainText("recover");
+  // Reality debt shows beside the energy, and builds as you go out.
+  await expect(page.locator("#debt")).toBeVisible();
+  await expect(page.locator("#debt-value")).toHaveText("0");
 
   // To where the first artefact lies (by the server's moves: the walk there
   // is another test's business).
@@ -424,6 +427,7 @@ test("sets out on the day's expedition and finds the first artefact by walking t
   expect(a.name).toBe(sess.ArtefactHere.Name);
   await view.evaluate((v, p) => v.walkPose({ x: p.x + 1, z: p.z, yaw: -Math.PI / 2, pitch: 0 }), a);
   await expect(page.locator("#objective")).toContainText("carrying", { timeout: 15_000 });
+  if (sess.Debt > 0) await expect(page.locator("#debt-value")).not.toHaveText("0");
   await expect.poll(() => view.evaluate((v) => v.walkState().artefact)).toBe(null);
   expect((await exec("where")).Carrying).toBe(a.name);
   expect(errors).toEqual([]);

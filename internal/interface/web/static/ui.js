@@ -21,6 +21,9 @@ const saveBtn = document.getElementById("save-btn");
 const questBtn = document.getElementById("quest-btn");
 const dailyBtn = document.getElementById("daily-btn");
 const gameBtn = document.getElementById("game-btn");
+const debtEl = document.getElementById("debt");
+const debtFill = document.getElementById("debt-fill");
+const debtValue = document.getElementById("debt-value");
 
 let logCount = 0;
 // Mirrors stateDTO.Dirty: true when the session has unsaved mutations. Drives
@@ -71,6 +74,15 @@ function renderGame(sess) {
   // sessions never do.
   if (questBtn) questBtn.disabled = !sess.HasEnergy;
   if (dailyBtn) dailyBtn.hidden = !sess.HasEnergy;
+  if (debtEl) {
+    // Reality debt: a bar filling toward the limit, amber once unsettled,
+    // red once slipping.
+    debtEl.hidden = !sess.DebtOn;
+    const debt = sess.Debt || 0, limit = sess.DebtLimit || 100;
+    debtFill.style.width = `${Math.min(100, (100 * debt) / limit)}%`;
+    debtValue.textContent = Math.round(debt);
+    debtEl.dataset.state = sess.DebtState || "steady";
+  }
   if (budgetEl) {
     // Zero max energy is not shown at all: no limit is in force (unlimited
     // spending). Finite energy spent down to nothing is shown as
@@ -80,7 +92,9 @@ function renderGame(sess) {
       budgetEl.style.display = "";
       const remaining = sess.RemainingEnergy ?? sess.Energy ?? 0;
       const exhausted = remaining <= 0;
-      const regen = sess.RegenPerMove ? " (+".concat(Math.round(sess.RegenPerMove), "/move)") : "";
+      // No energy comes back while reality debt has you unsettled.
+      const halted = sess.DebtOn && sess.DebtState && sess.DebtState !== "steady";
+      const regen = halted ? " (no regen)" : sess.RegenPerMove ? " (+".concat(Math.round(sess.RegenPerMove), "/move)") : "";
       budgetValueEl.textContent = (exhausted ? "exhausted" : Math.round(remaining)) + regen;
       budgetEl.classList.toggle("low", exhausted);
       budgetEl.title = exhausted ? "Energy exhausted — no spending left" : "Energy remaining";

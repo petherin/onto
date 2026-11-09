@@ -156,3 +156,75 @@ func TestExpedition_SearchingCostsAndBestsKeepTheBetterRun(t *testing.T) {
 	require.Equal(t, 0.0, a.Snapshot().CumulativeCost, "set out afresh from home")
 	require.True(t, strings.HasPrefix(a.LocationLabel(), "Leeds/Home"))
 }
+
+func TestRealityDebt_BuildsAwayFromHomeAndThrowsYouBack(t *testing.T) {
+	a := expeditionApp(t, day, &memBests{})
+	s := a.SessionEntity()
+	require.True(t, a.Snapshot().DebtOn)
+	for i := 0; i < 3; i++ {
+		a.Execute("shift")
+	}
+	// 4 per level away, each move: 4 + 8 + 12.
+	require.InDelta(t, 24, s.Debt(), 0.001)
+	require.Equal(t, "steady", a.Snapshot().DebtState)
+
+	// Wandering three realities out: unsettled (no energy back), then slipping.
+	var out string
+	for s.Debt() < 50 {
+		out = a.Execute("travel park")
+		if s.Debt() < 50 {
+			a.Execute("travel home")
+		}
+	}
+	require.Contains(t, out, "unsettled")
+	energy := s.RemainingEnergy()
+	a.Execute("travel home")
+	require.InDelta(t, energy-1, s.RemainingEnergy(), 0.001, "no regen while unsettled")
+	for s.Debt() < 75 {
+		out = a.Execute("travel park")
+	}
+	require.Contains(t, out, "slipping")
+	cost := s.CumulativeCost()
+	a.Execute("travel home")
+	require.InDelta(t, cost+1+10, s.CumulativeCost(), 0.001, "every move costs more while slipping")
+
+	// Too far: thrown home, debt paid off.
+	for i := 0; i < 5 && s.Location() != "home"; i++ {
+		out = a.Execute("travel park")
+	}
+	require.Contains(t, out, "throws you home")
+	require.Equal(t, "home", s.Location())
+	require.Zero(t, s.Debt())
+	require.Equal(t, "Leeds/Home", a.LocationLabel())
+}
+
+func TestRealityDebt_DropsWhatYouCarry(t *testing.T) {
+	a := expeditionApp(t, day, &memBests{})
+	s := a.SessionEntity()
+	home := s.Coordinate()
+	target := s.Targets()[0]
+	reach(t, a, home, target)
+	require.Contains(t, a.Execute("take"), "You take")
+	find := s.Carrying()
+	require.NotEmpty(t, find)
+	// Dawdle (shift on and back, never home) until the reality gives way.
+	var out string
+	for i := 0; i < 200 && s.Location() != "home"; i++ {
+		out = a.Execute("drift")
+	}
+	require.Contains(t, out, "throws you home")
+	require.Contains(t, out, "slips from your grasp")
+	require.Empty(t, s.Carrying())
+	require.Equal(t, 0, s.ObjectiveIndex(), "not banked: it's back where it lay")
+	reach(t, a, home, target)
+	require.NotNil(t, a.Snapshot().ArtefactHere, "to be found again")
+}
+
+func TestRealityDebt_OffOutsideGameMode(t *testing.T) {
+	a := expeditionApp(t, day, &memBests{})
+	a.Execute("game off")
+	a.Execute("shift")
+	a.Execute("shift")
+	require.Zero(t, a.SessionEntity().Debt())
+	require.False(t, a.Snapshot().DebtOn)
+}

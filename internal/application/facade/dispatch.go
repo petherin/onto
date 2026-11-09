@@ -10,8 +10,10 @@ import (
 // appends any objective-reached or win banner triggered by the command.
 func (a *App) Execute(input string) string {
 	doneBefore, reachedBefore, wonBefore := a.session.ObjectiveIndex(), a.session.ReachedTarget(), a.session.Won()
+	debtBefore := a.session.Debt()
 	out := a.dispatch(input)
-	return out + a.goalBanner(doneBefore, reachedBefore, wonBefore)
+	out += a.goalBanner(doneBefore, reachedBefore, wonBefore)
+	return out + a.debtNews(debtBefore)
 }
 
 // dispatch routes a raw input string to the appropriate command handler. It is

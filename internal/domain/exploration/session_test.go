@@ -379,3 +379,31 @@ func TestPlainWaypoint_ReachedByArriving(t *testing.T) {
 		t.Fatal("a plain waypoint is reached by arriving, with nothing to carry")
 	}
 }
+
+func TestRealityDebt_RulesOfTheMove(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	q1, q2 := home, home
+	q1.Quantum, q2.Quantum = "Q1", "Q2"
+	s := exploration.NewEntity("home", home)
+	s.SetEnergy(1000, 5)
+	s.TransitionTo(universe.LocationEntity{ID: "home-q1", Coordinate: q1}, 20, universe.QuantumShift, false)
+	if s.Debt() != 0 {
+		t.Fatal("off until enabled")
+	}
+	s.EnableDebt(true)
+	s.TransitionTo(universe.LocationEntity{ID: "home-q2", Coordinate: q2}, 20, universe.QuantumShift, false)
+	if s.Debt() != 2*exploration.DebtPerLevel {
+		t.Fatalf("two levels out: %v", s.Debt())
+	}
+	s.TransitionTo(universe.LocationEntity{ID: "home-q1", Coordinate: q1}, 20, universe.QuantumShift, true)
+	if s.Debt() != 2*exploration.DebtPerLevel {
+		t.Fatalf("heading home adds nothing: %v", s.Debt())
+	}
+	s.TransitionTo(universe.LocationEntity{ID: "home", Coordinate: home}, 20, universe.QuantumShift, true)
+	if s.Debt() != 0 {
+		t.Fatal("home pays it off")
+	}
+	if s.Drop() != "" {
+		t.Fatal("nothing carried, nothing dropped")
+	}
+}
