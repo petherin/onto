@@ -111,6 +111,7 @@ func (a *App) startExpedition(objectives []game.Objective, key, label string) {
 	s.SetQuest(where, finds)
 	a.session = s
 	a.questKey, a.questLabel = key, label
+	a.revealed = nil
 }
 
 // applyDailyExpedition installs today's expedition on s (used for a fresh
@@ -128,6 +129,7 @@ func (a *App) applyDailyExpedition(s *exploration.Entity) bool {
 	}
 	s.SetQuest(where, finds)
 	a.questKey, a.questLabel = game.DailyKey(day), dailyLabel(day)
+	a.revealed = nil
 	return true
 }
 
@@ -170,7 +172,7 @@ func (a *App) expeditionBriefing(title string) string {
 	for i := range finds {
 		fmt.Fprintf(&b, "\n  %d. %s", i+1, a.objectiveLabel(i))
 	}
-	fmt.Fprintf(&b, "\nFind each where it lies (in the walk view it is hidden about the place; 'search' finds it for %.0f). Par %.0f.", game.SearchCost, a.objectivePar())
+	fmt.Fprintf(&b, "\nEach is described by what its reality is like: find the reality that fits (the rifts' glimpses help; 'hint' gives it away for %.0f), then find the artefact where it lies (in the walk view it is hidden about the place; 'search' finds it for %.0f). Par %.0f.", HintCost, game.SearchCost, a.objectivePar())
 	if best, ok := a.bests[a.questKey]; ok && a.questKey != "" {
 		fmt.Fprintf(&b, "\nYour best: %s (%.0f).", starBar(best.Stars), best.Cost)
 	}
@@ -183,6 +185,9 @@ func (a *App) objectiveLabel(i int) string {
 	targets, finds := a.session.Targets(), a.session.Finds()
 	if i < 0 || i >= len(targets) {
 		return ""
+	}
+	if finds[i] != "" && !a.solved(i) {
+		return fmt.Sprintf("Recover %s from %s", finds[i], clueFor(targets[i], a.homeLocation()))
 	}
 	if finds[i] != "" {
 		return fmt.Sprintf("Recover %s from %s", finds[i], a.placeInWords(targets[i]))
@@ -273,7 +278,11 @@ func (a *App) nothingHere() string {
 		return fmt.Sprintf("You're carrying %s — take it home.", c)
 	}
 	if f := a.session.Find(); f != "" {
-		return fmt.Sprintf("%s isn't here: it lies at %s.", capitalise(f), a.placeInWords(a.session.Target()))
+		where := clueFor(a.session.Target(), a.homeLocation())
+		if a.solved(a.session.ObjectiveIndex()) {
+			where = a.placeInWords(a.session.Target())
+		}
+		return fmt.Sprintf("%s isn't here: it lies at %s.", capitalise(f), where)
 	}
 	return "There's nothing here to find."
 }

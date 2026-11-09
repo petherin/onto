@@ -412,6 +412,12 @@ test("sets out on the day's expedition and finds the first artefact by walking t
   // is another test's business).
   const exec = async (command) => (await (await request.post("/api/execute", { data: { command } })).json()).session;
   let sess = await exec("where");
+  // The artefact is described by a clue; no beacon until it's solved. A hint
+  // gives it away.
+  expect(sess.Objectives[0].Solved).toBe(false);
+  expect(sess.Goal).toBe(null);
+  sess = await exec("hint");
+  expect(sess.Objectives[0].Solved).toBe(true);
   const goal = sess.Goal;
   for (let i = 0; i < Number(goal.Quantum.slice(1)); i++) sess = await exec("shift");
   for (let i = 0; i < goal.Simulation; i++) sess = await exec("simulate");

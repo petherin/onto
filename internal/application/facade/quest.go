@@ -41,6 +41,7 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 	}
 	s.EnableDebt(a.realityDebt)
 	a.questKey, a.questLabel = "", ""
+	a.revealed = nil
 	switch {
 	case len(a.targets) > 0:
 		s.SetTargets(a.targets)

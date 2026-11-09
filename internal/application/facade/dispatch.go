@@ -13,7 +13,8 @@ func (a *App) Execute(input string) string {
 	debtBefore := a.session.Debt()
 	out := a.dispatch(input)
 	out += a.goalBanner(doneBefore, reachedBefore, wonBefore)
-	return out + a.debtNews(debtBefore)
+	out += a.debtNews(debtBefore)
+	return out + a.clueNews()
 }
 
 // dispatch routes a raw input string to the appropriate command handler. It is
@@ -129,6 +130,8 @@ func (a *App) dispatch(input string) string {
 		return a.Search()
 	case "bests":
 		return a.Bests()
+	case "hint":
+		return a.Hint()
 	case "exit":
 		return "Goodbye."
 	default:

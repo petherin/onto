@@ -508,21 +508,25 @@ Built so far:
   A par route stays steady; dawdling deep in other realities does not. The
   walk view darkens and wavers at the edges as it builds, red and tearing
   once slipping; the header shows it as a bar.
+- **Clues instead of coordinates.** An artefact is described by what its
+  reality is like, not where it is: "the Park — “Every clock runs a minute
+  fast.”", "Kirkstall Abbey — “The dark is bright enough to read by, and
+  every rustle has a direction.”" Each quoted line is a change that reality
+  shows and its neighbouring levels on that axis don't (universe.Telltales),
+  so it can be told apart: by the scene notes where you stand, the rifts'
+  glimpses of what lies beyond them, and what you see through them. There
+  is no beacon until you arrive anywhere in the right reality, which solves
+  the clue; then it guides you to the place. `hint` gives the reality away
+  for 25.
 
 ### What to build next, in order
 
-1. **Clues instead of coordinates.** An objective names what the place is
-   like, not its address: "the abbey where the bells ring underwater", "the
-   city centre where the clock strikes thirteen and it is always raining".
-   You work out which reality fits from scene notes, peeks and what you see
-   through the rifts. Every one of those clues is already generated; this
-   makes them matter. It is the detective layer over the expedition loop.
-2. **Reality moves to unlock.** Start with only `shift` and `time`. Finding
+1. **Reality moves to unlock.** Start with only `shift` and `time`. Finding
    your first rift of each other kind (in an expedition, or as a reward)
    teaches it: Hubble volume, simulation, consensus, observer, universe,
    mathematics. A progression where each move opens new ground, and early
    expeditions can be designed around the moves you have.
-3. **Traps with character** (the archetypes left over from *Random traps*):
+2. **Traps with character** (the archetypes left over from *Random traps*):
    - *Observer lock*: stuck seeing as a bat (or a bee, or a snake) until you
      get out; in the walk view, the world as that animal senses it.
    - *Time eddy*: every move brings you back round to the same place until
@@ -530,19 +534,19 @@ Built so far:
    - *Consensus collapse*: agreement about what is real breaks down; some
      moves are refused until you `align`.
    - *σ leak*: lingering here builds reality debt fast.
-4. **Field journal and photographs.** Photograph oddities in the walk view
+3. **Field journal and photographs.** Photograph oddities in the walk view
    (two moons, the dog that knows your name, rain falling up) to fill a
    journal; rarer finds score more, and a full page earns a title. Exploring
    for its own sake, rewarded. Achievements belong here too: every Tegmark
    level visited, a win with energy to spare, home restored by hand.
-5. **Collapsing realities.** Now and then a reality starts to come apart
+4. **Collapsing realities.** Now and then a reality starts to come apart
    round you: rifts begin closing, one by one, with sound and light to warn
    you, and you must get out in time. Short bursts of tension between the
    slower planning.
-6. **Your other selves.** In far realities, people who are you: they give
+5. **Your other selves.** In far realities, people who are you: they give
    hints about where an artefact lies, trade, or have left notes in places
    you haven't been yet. The dog that knows your name is the first of them.
-7. **Ghost runs.** Every reality is generated the same for everyone, so a
+6. **Ghost runs.** Every reality is generated the same for everyone, so a
    daily expedition can show other players' trails, or your own best run to
    race.
 

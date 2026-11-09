@@ -136,6 +136,10 @@ func (a *App) goalSnapshot() *GoalSnapshot {
 	if !s.HasTarget() || s.Won() {
 		return nil
 	}
+	// A clue not yet solved: no beacon; that's for you to work out.
+	if !s.ReachedTarget() && !a.solved(s.ObjectiveIndex()) {
+		return nil
+	}
 	c, home := s.Target(), false
 	if s.ReachedTarget() {
 		loc, ok := a.univ.GetLocation(a.homeID)
@@ -220,6 +224,9 @@ type ObjectiveSnapshot struct {
 	Artefact     string
 	ArtefactKind string
 	Label        string
+	// Solved reports whether the objective's reality is known (its clue
+	// solved, given away, or no clue at all).
+	Solved bool
 }
 
 // QuestSnapshot says which quest is being played: Key names it for its
@@ -266,6 +273,7 @@ func (a *App) questSnapshot() ([]ObjectiveSnapshot, QuestSnapshot) {
 			ShortAddress: t.ShortOntoAddress(),
 			Reached:      i < done,
 			Label:        a.objectiveLabel(i),
+			Solved:       a.solved(i),
 		}
 		if f := a.session.Finds()[i]; f != "" {
 			objectives[i].Artefact, objectives[i].ArtefactKind = f, game.ArtefactKind(f)

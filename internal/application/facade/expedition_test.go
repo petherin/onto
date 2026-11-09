@@ -228,3 +228,50 @@ func TestRealityDebt_OffOutsideGameMode(t *testing.T) {
 	require.Zero(t, a.SessionEntity().Debt())
 	require.False(t, a.Snapshot().DebtOn)
 }
+
+func TestClues_SolvedByFindingTheReality(t *testing.T) {
+	a := expeditionApp(t, day, &memBests{})
+	s := a.SessionEntity()
+	snap := a.Snapshot()
+	first := snap.Objectives[0]
+	require.False(t, first.Solved)
+	require.Contains(t, first.Label, "“", "a clue: what is seen there")
+	require.NotContains(t, first.Label, "quantum branch", "not where it is")
+	require.Nil(t, snap.Goal, "no beacon until the clue is solved")
+
+	// Arriving in that reality (anywhere in it) solves the clue.
+	target := s.Targets()[0]
+	home := s.Coordinate()
+	inReality := target
+	inReality.Location = home.Location
+	var out string
+	for i := home.QuantumLevel(); i < target.QuantumLevel(); i++ {
+		out = a.Execute("shift")
+	}
+	for i := home.Simulation; i < target.Simulation; i++ {
+		out = a.Execute("simulate")
+	}
+	for i := home.Consensus; i < target.Consensus; i++ {
+		out = a.Execute("drift")
+	}
+	if target.Observer != home.Observer {
+		out = a.Execute("observe " + target.Observer)
+	}
+	require.Contains(t, out, "This is the reality the clue describes")
+	snap = a.Snapshot()
+	require.True(t, snap.Objectives[0].Solved)
+	require.NotNil(t, snap.Goal, "now the beacon guides you to the place")
+	require.Equal(t, target.Location, snap.Goal.Location)
+	require.NotContains(t, snap.Objectives[0].Label, "“", "said plainly now")
+}
+
+func TestClues_HintGivesItAwayForAPrice(t *testing.T) {
+	a := expeditionApp(t, day, &memBests{})
+	out := a.Execute("hint")
+	require.Contains(t, out, "The clue points to")
+	require.InDelta(t, facade.HintCost, a.SessionEntity().CumulativeCost(), 0.001)
+	require.True(t, a.Snapshot().Objectives[0].Solved)
+	require.NotNil(t, a.Snapshot().Goal)
+	require.Contains(t, a.Execute("hint"), "You know where", "only paid for once")
+	require.InDelta(t, facade.HintCost, a.SessionEntity().CumulativeCost(), 0.001)
+}

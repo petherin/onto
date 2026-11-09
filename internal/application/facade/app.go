@@ -101,6 +101,9 @@ type App struct {
 	// (game.DailyKey for a day's expedition; "" for one not kept), and
 	// questLabel says what it is.
 	questKey, questLabel string
+	// revealed marks the objectives (by index) whose clue is solved: the
+	// reality found, or given away by a hint.
+	revealed map[int]bool
 	// bests are the personal bests by quest key, kept in bestsStore.
 	bests      map[string]game.Best
 	bestsStore BestsStore
