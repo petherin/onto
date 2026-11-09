@@ -36,6 +36,16 @@ export const FAMILY = {
   cellar: "under", tunnels: "under", cavern: "under",
 };
 
+// TERRAIN is the lie of each kind's land: how high its hills rise (amp, in
+// metres), how far apart they are (wave), and whether they rise from a
+// valley floor (hills: the moor) rather than rolling above and below.
+export const TERRAIN = {
+  town: { amp: 1.2, wave: 40 }, "high-street": { amp: 0.8, wave: 45 }, civic: { amp: 0.8, wave: 45 },
+  waterside: { amp: 0.6, wave: 50 }, railway: { amp: 0.6, wave: 50 },
+  parkland: { amp: 2.5, wave: 38 }, meadow: { amp: 2.6, wave: 34 }, farmland: { amp: 2, wave: 42 }, ruins: { amp: 2.4, wave: 30 },
+  forest: { amp: 3.2, wave: 22 }, moor: { amp: 9, wave: 46, hills: true }, marsh: { amp: 0.5, wave: 30 },
+};
+
 // The named places, as they always are.
 const NAMED = { home: "town", station: "railway", park: "parkland", "city-centre": "civic", "kirkstall-abbey": "ruins", well: "well" };
 
@@ -305,7 +315,8 @@ function civic(B, l, R, name, h, dome) {
 }
 
 // car is a parked car: a body, a cabin, its windows.
-function car(B, x, z, R, across) {
+function car(B, x, z, R, across) { B.on(x, z, () => carAt(B, x, z, R, across)); }
+function carAt(B, x, z, R, across) {
   const col = [[180, 40, 40], [40, 70, 150], [230, 230, 225], [30, 30, 32], [120, 120, 125], [60, 120, 70], [210, 170, 40]][Math.floor(R() * 7)];
   const [hw, hl] = across ? [0.9, 2.1] : [2.1, 0.9];
   B.box(x - hw, x + hw, 0.3, 1.0, z - hl, z + hl, col, { solid: true, mat: "metal" });
@@ -364,6 +375,8 @@ export function town(B, kind, area) {
       x = lot.x1 + gap;
     }
   }
+  // Streets, squares and car parks lie level.
+  for (const r of [...plan.roads, ...plan.paved]) B.flats.push(r);
   // The roads' white lines.
   for (const r of plan.roads) {
     const mid = (r.z0 + r.z1) / 2;
@@ -443,7 +456,7 @@ const at = (c, R, m = 2) => [c.x0 + m + R() * (c.x1 - c.x0 - 2 * m), c.z0 + m + 
 const FIELDS = {
   lawn(B, c, R) { for (let i = 0; i < 2; i++) { const [x, z] = at(c, R); B.tree(x, z, 0.9 + R() * 0.7, true); } if (R() < 0.5) B.bench(...at(c, R, 3)); B.nooks.push(mid(c)); },
   copse(B, c, R) { for (let i = 0; i < 6; i++) { const [x, z] = at(c, R); B.tree(x, z, 0.8 + R() * 0.9, R() < 0.7); } },
-  pond(B, c, R) { const [x, z] = mid2(c); const r = 3 + R() * 2; B.disc(x, z, 0.03, r, B.P.glass, { ground: true, sides: 18, mat: "water" }); B.post(x, z, r - 0.4); B.nooks.push({ x: x + r + 2, z, yaw: Math.PI / 2 }); },
+  pond(B, c, R) { const [x, z] = mid2(c); const r = 3 + R() * 2; B.flats.push({ x, z, r: r + 3.5 }); B.disc(x, z, 0.03, r, B.P.glass, { ground: true, sides: 18, mat: "water" }); B.post(x, z, r - 0.4); B.nooks.push({ x: x + r + 2, z, yaw: Math.PI / 2 }); },
   flowers(B, c, R) {
     const cols = [[214, 60, 80], [240, 200, 60], [150, 90, 200], [240, 240, 240]];
     for (let i = 0; i < 6; i++) { const [x, z] = at(c, R); B.disc(x, z, 0.04, 0.9 + R() * 0.8, cols[Math.floor(R() * cols.length)], { ground: true, sides: 8 }); }
@@ -469,7 +482,8 @@ const FIELDS = {
   hedgerow(B, c, R) {
     // Hedges along two sides, each with a gap for a gate.
     const leaf = scale(B.P.ground, 0.62), h = 1.4;
-    const hedge = (x0, x1, z0, z1) => { B.box(x0, x1, 0, h, z0, z1, leaf, { solid: true, mat: "leaf" }); };
+    // In short lengths, each on the ground where it stands, following the slope.
+    const hedge = (x0, x1, z0, z1) => segments(B, x0, x1, z0, z1, 0, h, leaf, "leaf");
     const gx = c.x0 + 5 + R() * (c.x1 - c.x0 - 10);
     hedge(c.x0, gx - 2, c.z0, c.z0 + 0.8); hedge(gx + 2, c.x1, c.z0, c.z0 + 0.8);
     const gz = c.z0 + 5 + R() * (c.z1 - c.z0 - 10);
@@ -481,8 +495,10 @@ const FIELDS = {
     // Sheep, grazing.
     for (let i = 0; i < 3 + Math.floor(R() * 4); i++) {
       const [x, z] = at(c, R);
-      B.box(x - 0.45, x + 0.45, 0.35, 0.95, z - 0.3, z + 0.3, [236, 234, 224]);
-      B.box(x + 0.45, x + 0.7, 0.6, 0.95, z - 0.15, z + 0.15, [40, 36, 34]);
+      B.on(x, z, () => {
+        B.box(x - 0.45, x + 0.45, 0.35, 0.95, z - 0.3, z + 0.3, [236, 234, 224]);
+        B.box(x + 0.45, x + 0.7, 0.6, 0.95, z - 0.15, z + 0.15, [40, 36, 34]);
+      });
       B.post(x, z, 0.5);
     }
     B.nooks.push(mid(c));
@@ -499,8 +515,11 @@ const FIELDS = {
     B.group = null;
     B.post(x + 7.5, z - 4, 1.6);
     // A tractor.
-    B.box(x - 4, x - 1.6, 0.6, 1.8, z - 4.5, z - 3.1, [50, 120, 50], { solid: true, mat: "metal" });
-    B.box(x - 3.6, x - 2.4, 1.8, 2.8, z - 4.4, z - 3.2, blend([50, 120, 50], B.P.glass, 0.6));
+    B.on(x - 2.8, z - 3.8, () => {
+      B.box(x - 4, x - 1.6, 0.6, 1.8, z - 4.5, z - 3.1, [50, 120, 50], { solid: true, mat: "metal" });
+      B.box(x - 3.6, x - 2.4, 1.8, 2.8, z - 4.4, z - 3.2, blend([50, 120, 50], B.P.glass, 0.6));
+    });
+    B.flats.push({ x0: x - 7, x1: x + 8, z0: z - 6, z1: z + 7 }); // the yard
   },
   ruin(B, c, R) {
     B.group = "outskirts";
@@ -513,7 +532,7 @@ const FIELDS = {
   forest(B, c, R) {
     // Close-set trees, dark and tall, leaving few ways through.
     for (let i = 0; i < 6; i++) { const [x, z] = at(c, R, 1); B.tree(x, z, 1.3 + R() * 1.0); }
-    if (R() < 0.4) { const [x, z] = at(c, R, 3); B.box(x - 2, x + 2, 0, 0.6, z - 0.35, z + 0.35, scale(B.P.wood, 0.7), { solid: true, mat: "wood" }); }
+    if (R() < 0.4) { const [x, z] = at(c, R, 3); B.on(x, z, () => B.box(x - 2, x + 2, 0, 0.6, z - 0.35, z + 0.35, scale(B.P.wood, 0.7), { solid: true, mat: "wood", low: true })); }
   },
   clearing(B, c, R) { for (let i = 0; i < 4; i++) { const a = R() * TAU; const [x, z] = mid2(c); B.tree(x + Math.cos(a) * 6.5, z + Math.sin(a) * 6.5, 1.3 + R() * 0.6); } B.nooks.push(mid(c)); },
   heather(B, c, R) { if (R() < 0.5) rock(B, ...at(c, R, 3), 0.8 + R() * 1.2); B.nooks.push(mid(c)); },
@@ -521,8 +540,8 @@ const FIELDS = {
   wall(B, c, R) {
     // A drystone wall across the field, a gap in it.
     const z = c.z0 + 4 + R() * (c.z1 - c.z0 - 8), gx = c.x0 + 4 + R() * (c.x1 - c.x0 - 8), stone = scale(B.P.stone, 0.75);
-    B.box(c.x0, gx - 1.5, 0, 1.1, z - 0.3, z + 0.3, stone, { solid: true, mat: "stone" });
-    B.box(gx + 1.5, c.x1, 0, 1.1, z - 0.3, z + 0.3, stone, { solid: true, mat: "stone" });
+    segments(B, c.x0, gx - 1.5, z - 0.3, z + 0.3, 0, 1.1, stone, "stone");
+    segments(B, gx + 1.5, c.x1, z - 0.3, z + 0.3, 0, 1.1, stone, "stone");
     B.nooks.push({ x: gx, z: z + 3, yaw: 0 });
   },
   marsh(B, c, R) {
@@ -537,20 +556,33 @@ const FIELDS = {
   },
   reeds(B, c, R) { for (let i = 0; i < 12; i++) { const [x, z] = at(c, R, 1); for (let k = 0; k < 4; k++) reed(B, x + (R() - 0.5) * 1.5, z + (R() - 0.5) * 1.5, R); } },
 };
+// segments builds a long low thing (a hedge, a drystone wall) in lengths of
+// about four metres, each anchored where it stands, so it follows the land.
+function segments(B, x0, x1, z0, z1, y0, y1, rgb, mat) {
+  const along = x1 - x0 >= z1 - z0, len = along ? x1 - x0 : z1 - z0;
+  const n = Math.max(1, Math.round(len / 4));
+  for (let i = 0; i < n; i++) {
+    const a = along ? [x0 + (len * i) / n, x0 + (len * (i + 1)) / n, z0, z1] : [x0, x1, z0 + (len * i) / n, z0 + (len * (i + 1)) / n];
+    B.on((a[0] + a[1]) / 2, (a[2] + a[3]) / 2, () => B.box(a[0], a[1], y0, y1, a[2], a[3], rgb, { solid: true, mat, low: true }));
+  }
+}
+
 const mid = (c) => ({ x: (c.x0 + c.x1) / 2, z: (c.z0 + c.z1) / 2, yaw: 0 });
 const mid2 = (c) => [(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2];
 
 // reed is a tall reed, swaying nowhere.
-function reed(B, x, z, R) { B.cone(x, z, 0.12, 0, 1.8 + R() * 1.1, 3, blend([150, 140, 80], [90, 110, 60], R()), { mat: "leaf" }); }
+function reed(B, x, z, R) { B.on(x, z, () => B.cone(x, z, 0.12, 0, 1.8 + R() * 1.1, 3, blend([150, 140, 80], [90, 110, 60], R()), { mat: "leaf" })); }
 
-function rock(B, x, z, r) {
+function rock(B, x, z, r) { B.on(x, z, () => rockAt(B, x, z, r)); }
+function rockAt(B, x, z, r) {
   B.group = "outskirts";
   B.cone(x, z, r, 0, r * 1.3, 6, scale(B.P.stone, 0.7), { mat: "stone" });
   B.group = null;
   B.post(x, z, r * 0.8);
 }
 
-function bale(B, x, z) {
+function bale(B, x, z) { B.on(x, z, () => baleAt(B, x, z)); }
+function baleAt(B, x, z) {
   B.prism(x, z, 0.75, 0, 1.2, 10, [212, 186, 110], { mat: "wood" });
   B.post(x, z, 0.75);
 }

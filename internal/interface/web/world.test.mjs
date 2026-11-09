@@ -264,6 +264,46 @@ test("a town has shops, pubs and its buildings of note, with squares and car par
   assert.ok(signs.size > 20, "plenty of shop and pub signs");
 });
 
+test("the land rises and falls as its kind has it, level where it must be", () => {
+  const place = (id, name) => buildWorld(session(id, [], { Place: id, Location: id, OntoAddress: "onto://Leeds/" + id }),
+    { Nodes: [{ ID: id, Name: name, Reachable: true }, { ID: "home", Name: "Home", Reachable: true }], Edges: [{ From: id, To: "home", Mode: "walk", Cost: 1 }] });
+  const range = (w) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let x = -50; x <= 50; x += 2) for (let z = -50; z <= 50; z += 2) { const h = w.heightAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    return hi - lo;
+  };
+  const moor = place("park-1-2-3", "The Frostbitten Reach");
+  assert.equal(moor.kind, "moor");
+  assert.ok(range(moor) > 5, `the moor's hills (${range(moor).toFixed(1)} m)`);
+  const town = buildWorld(session("home"), graph("home", "park"));
+  assert.ok(range(town) < 3, `a town barely swells (${range(town).toFixed(1)} m)`);
+  for (const w of [moor, town, place("park-2", "The Quiet Green")]) {
+    // Level where you arrive, under every building, in every pond.
+    const start = spawnFor(w, null);
+    assert.ok(Math.abs(w.heightAt(start.x, start.z)) < 0.01, "you arrive on level ground");
+    for (const c of w.colliders) if (c.r === undefined && (c.x1 - c.x0) * (c.z1 - c.z0) >= 40) {
+      assert.ok(Math.abs(w.heightAt((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)) < 0.05, "a building stands on level ground");
+    }
+    for (const g of w.ground) if (g.mat === "water") {
+      const ys = g.pts.map((q) => q[1]);
+      assert.ok(Math.max(...ys) - Math.min(...ys) < 0.05, "a pond lies level");
+    }
+    // Everything stands on the land: the rifts and gates, and the trees.
+    for (const p of w.portals) assert.ok(Math.abs(p.y - w.heightAt(p.x, p.z)) < 1e-6, p.title);
+    for (const c of w.colliders.filter((c) => c.r !== undefined && c.r > 0.25).slice(0, 30)) {
+      const trunk = w.polys.filter((p) => p.anchor && Math.hypot(p.anchor[0] - c.x, p.anchor[1] - c.z) < 1e-6);
+      if (!trunk.length) continue;
+      const foot = Math.min(...trunk.flatMap((p) => p.pts.map((q) => q[1])));
+      assert.ok(Math.abs(foot - w.heightAt(c.x, c.z)) < 0.05, "a tree stands on the ground");
+    }
+  }
+  // Below ground, the floor is flat.
+  const cellar = place("home-1", "The Sunken Undercroft");
+  assert.equal(range(cellar), 0);
+  // The same land each time.
+  assert.equal(place("park-1-2-3", "The Frostbitten Reach").heightAt(31, 27), moor.heightAt(31, 27));
+});
+
 test("trees, lamp posts, people and benches are solid", () => {
   const w = buildWorld(session("park"), graph("park", "a"));
   for (const [x, , z] of w.anim.lamps) assert.ok(blockedAt(w.colliders, x, z), "a lamp post");
