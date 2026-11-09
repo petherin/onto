@@ -253,7 +253,8 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   // see it take over and draw.
   test.setTimeout(90000);
   const errors = watchErrors(page);
-  await page.goto("/?renderer=three");
+  // In the rain, so the wet ground and puddles are drawn too.
+  await page.goto("/?renderer=three&weather=rain");
   const view = page.locator("#world-view");
   await expect(view).toBeVisible();
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");

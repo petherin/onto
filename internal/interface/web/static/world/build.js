@@ -1287,7 +1287,9 @@ function hideRifts(world, nooks, count, seed, taken) {
 
 // buildWorld builds the world for a session (see the top of this file).
 // doors and rifts default to the session's own (doorsFor, riftsFor).
-export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts = riftsFor(sess) } = {}) {
+// weather, if given (clear, cloudy, rain, mist or snow), sets the weather
+// instead of the reality's own (for tests and screenshots).
+export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts = riftsFor(sess), weather: pinnedWeather } = {}) {
   const look = lookFor(sess);
   const pal = PALETTES[look.era] || PALETTES.present;
   const P = {
@@ -1301,6 +1303,7 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   SUN = sunNow.dir;
   DAY = look.era === "far-future" ? Math.max(0.6, sunNow.day) : sunNow.day;
   let weather = weatherFor(look, when.day, !!timeOfDay(sess.Time));
+  if (CLOUDS[pinnedWeather] !== undefined) weather = { kind: pinnedWeather, clouds: CLOUDS[pinnedWeather] };
   const B = new Builder(look, P, rng(look.seed));
   B.night = DAY < 0.4;
   // What kind of place this is: from its name, and how far it lies from home.
@@ -1460,6 +1463,7 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
 // and the reality's history weigh in: coal smoke hangs in the 1800s, war
 // ruins sit under rain, the far future is clear. clouds is how much of the
 // sky they cover (0 to 1).
+const CLOUDS = { clear: 0.25, cloudy: 0.65, rain: 0.95, mist: 0.8, snow: 0.9 };
 export function weatherFor(look, dayOfYear, timed) {
   const v = (k) => look.vis.has(k);
   if (!look.vis.size && !timed) return { kind: "clear", clouds: 0.25 };
@@ -1472,7 +1476,7 @@ export function weatherFor(look, dayOfYear, timed) {
   if (v("electric-air") || (look.strength && look.strength.consensus >= 2)) kind = kind === "clear" ? "cloudy" : kind;
   const winter = dayOfYear < 60 || dayOfYear > 334;
   if (winter && kind === "rain") kind = "snow";
-  const clouds = { clear: 0.25, cloudy: 0.65, rain: 0.95, mist: 0.8, snow: 0.9 }[kind];
+  const clouds = CLOUDS[kind];
   return { kind, clouds };
 }
 

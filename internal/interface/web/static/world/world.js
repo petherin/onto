@@ -59,6 +59,10 @@ const keys = new Set();
 const pad = new Set();
 const live = {};        // the moving parts of the current world
 
+// ?weather=rain (or clear, cloudy, mist, snow) pins the weather, for
+// screenshots and tests.
+const pinnedWeather = (() => { try { return new URLSearchParams(location.search).get("weather"); } catch { return null; } })();
+
 // ── Building a world from each state ─────────────────────────────────────────
 
 on("state", ({ state: s, prev, mode }) => {
@@ -66,7 +70,7 @@ on("state", ({ state: s, prev, mode }) => {
   const sess = s.session;
   const travelledFrom = prev && !mode && prev.Location !== sess.Location ? prev.Location : null;
   const wasSmall = world && !!world.bounds.r;
-  world = buildWorld(sess, s.graph);
+  world = buildWorld(sess, s.graph, { weather: pinnedWeather });
   previewCache = new Map();
   addLife(world);
   sound.set(world);
@@ -656,7 +660,7 @@ function previewWorld(key) {
   if (!previewCache.has(key)) {
     const pv = state.session.Previews[key];
     const sess = { ...state.session, ...pv, Scene: pv.Scene || [], Previews: null };
-    previewCache.set(key, buildWorld(sess, state.graph, { doors: [], rifts: [] }));
+    previewCache.set(key, buildWorld(sess, state.graph, { doors: [], rifts: [], weather: pinnedWeather }));
   }
   return previewCache.get(key);
 }
