@@ -94,6 +94,9 @@ type App struct {
 	// expeditions makes the standard quest the day's expedition (artefacts to
 	// recover; WithDailyExpedition), and 'quest' roll random ones.
 	expeditions bool
+	// realityDebt puts reality debt in force while a game is played
+	// (WithRealityDebt).
+	realityDebt bool
 	// questKey names the quest being played, for its personal best
 	// (game.DailyKey for a day's expedition; "" for one not kept), and
 	// questLabel says what it is.

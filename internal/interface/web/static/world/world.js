@@ -620,6 +620,7 @@ function draw(t) {
   beacon(cam, opts.warp, t);
   weather(t);
   post(cam, t);
+  unease(t);
   drawParty(t);
   drawEffect(t);
   showPeek();
@@ -825,6 +826,38 @@ function footRings(cam, t) {
 }
 
 // post layers the reality's ways of being seen over the drawn frame.
+// unease shows reality debt at the edges of the view: nothing while it is
+// steady, a darkening, wavering rim once unsettled, and once slipping a red
+// rim with bands of the picture tearing loose. (Drawn over the picture, not
+// from it, so it costs a phone nothing.)
+function unease(t) {
+  const sess = state && state.session;
+  if (!sess || !sess.DebtOn) return;
+  const f = (sess.Debt || 0) / (sess.DebtLimit || 100);
+  if (f < 0.35) return;
+  const W = canvas.width, H = canvas.height;
+  const k = Math.min(1, (f - 0.35) / 0.65), slipping = sess.DebtState === "slipping";
+  const wob = reduced ? 0 : Math.sin(t / 700) * 0.04 * k;
+  const rim = slipping ? "150,20,40" : "60,20,80";
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (0.62 - 0.22 * k + wob), W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, `rgba(${rim},0)`);
+  g.addColorStop(1, `rgba(${rim},${0.25 + 0.45 * k})`);
+  ctx.save();
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  if (slipping && !reduced) { // bands of the world tearing loose
+    ctx.globalCompositeOperation = "screen";
+    for (let i = 0; i < 3; i++) {
+      const phase = Math.floor(t / 140) * 7 + i * 13;
+      if (Math.sin(phase * 12.9898) > 0.35) continue;
+      const y = (Math.abs(Math.sin(phase * 78.233)) * H) | 0, h = 2 + (Math.abs(Math.sin(phase * 3.1)) * 10 * k) | 0;
+      ctx.fillStyle = `rgba(255,60,90,${0.08 + 0.12 * k})`;
+      ctx.fillRect(Math.sin(phase) * 12, y, W, h);
+    }
+  }
+  ctx.restore();
+}
+
 function post(cam, t) {
   const W = canvas.width, H = canvas.height;
   const v = (k) => world.look.vis.has(k);
@@ -976,7 +1009,25 @@ function beacon(cam, warp, t) {
 // celebrate marks the game's moments: a waypoint reached, an objective
 // completed on the return home, and the win.
 function celebrate(prev, sess) {
-  if (!prev || !sess.HasTarget) return;
+  if (!prev) return;
+  const before = notice;
+  cheer(prev, sess);
+  if (notice !== before || !sess.DebtOn) return;
+  // The reality's hold on you.
+  const now = performance.now();
+  if (prev.DebtState !== "slipping" && sess.DebtState === "slipping") {
+    notice = { text: "Reality is slipping: every move costs more. Head home!", until: now + 5000 };
+  } else if (prev.DebtState === "steady" && sess.DebtState === "unsettled") {
+    notice = { text: "Reality grows unsettled: no energy comes back until you go home.", until: now + 5000 };
+  } else if (state && /throws you home/.test(state.response || "")) {
+    notice = { text: prev.Carrying && !sess.Carrying && (sess.ObjectivesDone || 0) === (prev.ObjectivesDone || 0)
+      ? `Reality threw you home, and ${prev.Carrying} slipped from your grasp.` : "Reality threw you home.", until: now + 6000 };
+  }
+}
+
+// cheer marks the game's milestones: an artefact found, an objective done, the win.
+function cheer(prev, sess) {
+  if (!sess.HasTarget) return;
   if (sess.Won && !prev.Won) {
     const stars = "★".repeat(sess.Stars || 0) + "☆".repeat(Math.max(0, 3 - (sess.Stars || 0)));
     party = { start: performance.now(), big: true, bits: confetti(220) };

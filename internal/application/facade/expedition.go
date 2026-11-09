@@ -102,6 +102,7 @@ func (a *App) startExpedition(objectives []game.Objective, key, label string) {
 	if a.energyInForce() {
 		s.SetEnergy(a.energyMax, a.energyRegen)
 	}
+	s.EnableDebt(a.realityDebt)
 	where := make([]universe.CoordinateVO, len(objectives))
 	finds := make([]string, len(objectives))
 	for i, o := range objectives {

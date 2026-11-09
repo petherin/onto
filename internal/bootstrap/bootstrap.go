@@ -208,7 +208,7 @@ func GameOptions(cfg Config, state State) []facade.Option {
 	if regen <= 0 && os.Getenv("ONTO_REGEN") == "" {
 		regen = facade.DefaultRegenPerMove
 	}
-	opts := []facade.Option{facade.WithEnergy(max, regen)}
+	opts := []facade.Option{facade.WithEnergy(max, regen), facade.WithRealityDebt()}
 	switch {
 	case len(cfg.Quest) > 0:
 		opts = append(opts, facade.WithTargets(cfg.Quest...))

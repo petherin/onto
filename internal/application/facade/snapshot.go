@@ -3,6 +3,7 @@ package facade
 import (
 	"time"
 
+	"github.com/petherin/onto/internal/domain/exploration"
 	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/navigation"
 	"github.com/petherin/onto/internal/domain/universe"
@@ -73,6 +74,13 @@ type SessionSnapshot struct {
 	CarryingKind string
 	ArtefactHere *ArtefactSnapshot
 	SearchCost   float64
+	// Debt is the reality debt built up since you were last home (0 with
+	// it off: DebtOn), DebtLimit where the reality throws you home, and
+	// DebtState how it holds you (DebtState: steady, unsettled, slipping).
+	DebtOn    bool
+	Debt      float64
+	DebtLimit float64
+	DebtState string
 
 	// Scene is how the current place reads from inside its reality: one note
 	// per axis that has left base reality (universe.SceneNotes). Peeks gives,
@@ -319,6 +327,10 @@ func (a *App) Snapshot() SessionSnapshot {
 		CarryingKind:       game.ArtefactKind(a.session.Carrying()),
 		ArtefactHere:       a.artefactHere(),
 		SearchCost:         game.SearchCost,
+		DebtOn:             a.session.DebtOn(),
+		Debt:               a.session.Debt(),
+		DebtLimit:          exploration.DebtLimit,
+		DebtState:          DebtState(a.session.Debt()),
 
 		Scene:    scene,
 		Peeks:    peeks,

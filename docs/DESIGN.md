@@ -417,8 +417,8 @@ wiring; they are not yet implemented.
   disabled until `observe human` (or `home`) restores it.
 - **Time eddy.** Pins the `Time` axis into a loop — moves advance time but keep
   returning you to the same place until you `time` out to another temporal location.
-- **σ leak / debt sink.** Lingering here passively accrues reality-debt (ties into
-  the "Reality debt / instability" idea below), pressuring a quick exit.
+- **σ leak / debt sink.** Lingering here builds reality debt (see *Game
+  ideas* below) even without moving, pressuring a quick exit.
 
 This shares the tension goal of the game ideas below (risk,
 reality debt) but is a *world-generation* mechanic rather than a game-mode-only
@@ -489,7 +489,7 @@ it home, and so on to the next. Expeditions are scored against par like any
 quest, so finding things yourself, rather than paying to search, is how you
 earn three stars.
 
-Built so far (the first two steps of the order below):
+Built so far:
 
 - **Artefacts.** Objectives that name a thing to recover, not just a
   coordinate to touch. `take` picks one up where you stand by it (the walk
@@ -498,47 +498,51 @@ Built so far (the first two steps of the order below):
   else that day, seeded by the date, from home with full energy; `expedition`
   rolls a fresh random one. The best result for each day (stars, then cost)
   is kept as a personal best.
+- **Reality debt.** Distance from home is a felt pressure. Every move that
+  doesn't head home adds 4 for each level of reality you are away from base,
+  half as much again while carrying an artefact (they don't belong here);
+  moves back toward home add nothing, and reaching home pays it all off.
+  Past 50 the reality is *unsettled*: no energy comes back. Past 75 it is
+  *slipping*: every move costs 10 more. At 100 it throws you home (charging
+  the trip), and whatever you were carrying falls back where you found it.
+  A par route stays steady; dawdling deep in other realities does not. The
+  walk view darkens and wavers at the edges as it builds, red and tearing
+  once slipping; the header shows it as a bar.
 
 ### What to build next, in order
 
-1. **Reality debt.** Make distance from home a felt pressure. Debt builds
-   with every move away from base reality, faster while carrying an artefact
-   (they don't belong here). Past thresholds the reality starts to slip:
-   stray drifts, rifts that cost more, rifts that flicker shut for a while.
-   Going home pays it off. This turns "go home" into a decision rather than
-   a chore, and the visuals already have strength levels to show it.
-2. **Clues instead of coordinates.** An objective names what the place is
+1. **Clues instead of coordinates.** An objective names what the place is
    like, not its address: "the abbey where the bells ring underwater", "the
    city centre where the clock strikes thirteen and it is always raining".
    You work out which reality fits from scene notes, peeks and what you see
    through the rifts. Every one of those clues is already generated; this
    makes them matter. It is the detective layer over the expedition loop.
-3. **Reality moves to unlock.** Start with only `shift` and `time`. Finding
+2. **Reality moves to unlock.** Start with only `shift` and `time`. Finding
    your first rift of each other kind (in an expedition, or as a reward)
    teaches it: Hubble volume, simulation, consensus, observer, universe,
    mathematics. A progression where each move opens new ground, and early
    expeditions can be designed around the moves you have.
-4. **Traps with character** (the archetypes left over from *Random traps*):
+3. **Traps with character** (the archetypes left over from *Random traps*):
    - *Observer lock*: stuck seeing as a bat (or a bee, or a snake) until you
      get out; in the walk view, the world as that animal senses it.
    - *Time eddy*: every move brings you back round to the same place until
      you `time` out of the loop.
    - *Consensus collapse*: agreement about what is real breaks down; some
      moves are refused until you `align`.
-   - *σ leak*: lingering here builds reality debt fast (needs item 1).
-5. **Field journal and photographs.** Photograph oddities in the walk view
+   - *σ leak*: lingering here builds reality debt fast.
+4. **Field journal and photographs.** Photograph oddities in the walk view
    (two moons, the dog that knows your name, rain falling up) to fill a
    journal; rarer finds score more, and a full page earns a title. Exploring
    for its own sake, rewarded. Achievements belong here too: every Tegmark
    level visited, a win with energy to spare, home restored by hand.
-6. **Collapsing realities.** Now and then a reality starts to come apart
+5. **Collapsing realities.** Now and then a reality starts to come apart
    round you: rifts begin closing, one by one, with sound and light to warn
    you, and you must get out in time. Short bursts of tension between the
    slower planning.
-7. **Your other selves.** In far realities, people who are you: they give
+6. **Your other selves.** In far realities, people who are you: they give
    hints about where an artefact lies, trade, or have left notes in places
    you haven't been yet. The dog that knows your name is the first of them.
-8. **Ghost runs.** Every reality is generated the same for everyone, so a
+7. **Ghost runs.** Every reality is generated the same for everyone, so a
    daily expedition can show other players' trails, or your own best run to
    race.
 
@@ -547,7 +551,7 @@ Built so far (the first two steps of the order below):
 - **Risk shown up front.** Rather than moves that fail at random (which
   feels unfair), a risky move says how risky before you commit ("this rift
   holds 70% of the time"), deep simulation and mathematical-structure shifts
-  the riskiest. Pairs naturally with reality debt.
+  the riskiest.
 - **Leaderboards.** Once personal bests exist, compare daily results with
   other players.
 

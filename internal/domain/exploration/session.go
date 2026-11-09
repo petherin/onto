@@ -45,7 +45,29 @@ type Entity struct {
 	objectiveIndex int
 	reachedCurrent bool
 	won            bool
+
+	// Reality debt (see Debt): debtOn turns it on; debt is how much has
+	// built up since you were last home.
+	debtOn bool
+	debt   float64
 }
+
+// Reality debt builds up the further you are from home: every move that
+// doesn't head home adds DebtPerLevel for each level of reality you are away
+// from base (NestingDepth), half as much again while carrying an artefact
+// (they don't belong where you're taking them). Moves back toward home add
+// nothing, and reaching home pays it all off. Past DebtUnsettled the reality
+// stops giving back energy (no regen); past DebtSlipping every move costs
+// SlipSurcharge more; at DebtLimit it can't hold you, and you are thrown home
+// (the application layer does that, dropping what you carry).
+const (
+	DebtPerLevel       = 4.0
+	CarryingDebtFactor = 1.5
+	DebtUnsettled      = 50.0
+	DebtSlipping       = 75.0
+	DebtLimit          = 100.0
+	SlipSurcharge      = 10.0
+)
 
 // ContextTransition records one entered contextual branch so it can be
 // unwound later. There is exactly one entry per outstanding forward
@@ -67,6 +89,51 @@ func NewEntity(location string, coord universe.CoordinateVO) *Entity {
 		startLocation:     location,
 		travelHistory:     []string{},
 	}
+}
+
+// EnableDebt turns reality debt on or off (off clears it).
+func (s *Entity) EnableDebt(on bool) {
+	s.debtOn = on
+	if !on {
+		s.debt = 0
+	}
+}
+
+// Debt returns the reality debt built up since you were last home (0 when
+// debt is off).
+func (s *Entity) Debt() float64 { return s.debt }
+
+// DebtOn reports whether reality debt is in force.
+func (s *Entity) DebtOn() bool { return s.debtOn }
+
+// accrue adds a move's reality debt (see DebtPerLevel): nothing for a move
+// toward home, all of it paid off on reaching home.
+func (s *Entity) accrue(towardHome bool) {
+	if !s.debtOn {
+		return
+	}
+	if s.currentLocation == s.startLocation {
+		s.debt = 0
+		return
+	}
+	if towardHome {
+		return
+	}
+	d := float64(s.currentCoordinate.NestingDepth()) * DebtPerLevel
+	if s.Carrying() != "" {
+		d *= CarryingDebtFactor
+	}
+	s.debt += d
+}
+
+// Drop lets go of the artefact being carried (it is back where it lay, to be
+// found again), and forgets a plain waypoint reached this trip: what the
+// reality takes back when it throws you home. It returns what was dropped
+// ("" for nothing, or a waypoint).
+func (s *Entity) Drop() string {
+	dropped := s.Carrying()
+	s.reachedCurrent = false
+	return dropped
 }
 
 // SetEnergy installs a regenerating energy pool. A max of 0 (the default) means
@@ -178,12 +245,17 @@ func (s *Entity) CanAfford(cost float64) bool {
 // per-move regen capped at the pool max. Cumulative cost (used for par/stars)
 // is tracked separately and never refills.
 func (s *Entity) spend(cost float64) {
+	if s.debtOn && s.debt >= DebtSlipping {
+		cost += SlipSurcharge
+	}
 	s.cumulativeCost += cost
 	if !s.HasEnergy() {
 		return
 	}
 	s.energy -= cost
-	s.energy += s.regenPerMove
+	if !s.debtOn || s.debt < DebtUnsettled {
+		s.energy += s.regenPerMove
+	}
 	if s.energy > s.maxEnergy {
 		s.energy = s.maxEnergy
 	}
@@ -288,6 +360,7 @@ func (s *Entity) Search(cost float64) bool {
 	}
 	s.spend(cost)
 	s.travelHistory = append(s.travelHistory, fmt.Sprintf("searched %s", s.currentLocation))
+	s.accrue(false)
 	return s.Take()
 }
 
@@ -331,6 +404,7 @@ func (s *Entity) MoveTo(loc universe.LocationEntity, cost float64) {
 	s.spend(cost)
 	s.travelHistory = append(s.travelHistory, fmt.Sprintf("%s -> %s", prev, loc.ID))
 	s.evaluateGoal()
+	s.accrue(false)
 }
 
 // TransitionTo applies a contextual movement and records or removes its
@@ -344,6 +418,7 @@ func (s *Entity) TransitionTo(loc universe.LocationEntity, cost float64, mode un
 	s.currentCoordinate = loc.Coordinate
 	s.spend(cost)
 	s.evaluateGoal()
+	s.accrue(reversed)
 	label := string(mode) + " shift"
 	switch mode {
 	case universe.HubbleShift:
