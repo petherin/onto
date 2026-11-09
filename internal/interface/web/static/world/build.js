@@ -320,7 +320,7 @@ class Builder {
     for (let i = 0; i < 5; i++) {
       const s = 0.4 + this.R() * 0.7;
       const dx = (this.R() - 0.5) * 4, dz = (this.R() - 0.5) * 1.5;
-      this.box(x + dx - s, x + dx + s, 0, s, z + dz - s, z + dz + s, scale(this.P.stone, 0.7));
+      this.box(x + dx - s, x + dx + s, 0, s, z + dz - s, z + dz + s, scale(this.P.stone, 0.7), { mat: "stone" });
     }
   }
 
@@ -406,8 +406,8 @@ class Builder {
       x -= 0.8;
     }
     this.colliders.push({ x0: x - 1, x1: x + 1, z0: z, z1: z + 0.5 });
-    this.box(x - 1, x + 1, 0.42, 0.5, z, z + 0.5, P.wood);
-    this.box(x - 1, x + 1, 0.5, 1.0, z + 0.42, z + 0.5, P.wood);
+    this.box(x - 1, x + 1, 0.42, 0.5, z, z + 0.5, P.wood, { mat: "wood" });
+    this.box(x - 1, x + 1, 0.5, 1.0, z + 0.42, z + 0.5, P.wood, { mat: "wood" });
     this.box(x - 0.9, x - 0.8, 0, 0.42, z + 0.1, z + 0.4, [50, 50, 50]);
     this.box(x + 0.8, x + 0.9, 0, 0.42, z + 0.1, z + 0.4, [50, 50, 50]);
   }
@@ -461,7 +461,7 @@ const PLACES = {
     for (let i = 0; i < 4; i++) {
       const x0 = -18 + i * 9;
       B.building(x0, x0 + 8.6, 13, 20, 6.5, cols[i], { roof: "pitched" });
-      B.box(x0 + 6, x0 + 7, 7.5, 10, 16, 17, scale(cols[i], 0.7));
+      B.box(x0 + 6, x0 + 7, 7.5, 10, 16, 17, scale(cols[i], 0.7), { mat: "brick" });
     }
     B.signpost(-21, 11, "HOME ROW", { bg: "#eeeeee", fg: "#222" });
     return (x, z) => (z > 7 && z < 11 ? B.P.road : z >= 11 && z < 13 ? scale(B.P.stone, 0.95) : null);
@@ -473,10 +473,10 @@ const PLACES = {
     // The shed: a facade with a great arched window, and the train beyond it.
     B.group = "building";
     const stone = scale(P.stone, 1.08);
-    B.box(-12, -9, 0, 9, 12, 14, stone, { solid: true });
-    B.box(9, 12, 0, 9, 12, 14, stone, { solid: true });
-    B.box(-9, 9, 9, 12, 12, 14, stone);
-    B.box(-12, 12, 0, 1, 12, 14, scale(stone, 0.85));
+    B.box(-12, -9, 0, 9, 12, 14, stone, { solid: true, mat: "stone" });
+    B.box(9, 12, 0, 9, 12, 14, stone, { solid: true, mat: "stone" });
+    B.box(-9, 9, 9, 12, 12, 14, stone, { mat: "stone" });
+    B.box(-12, 12, 0, 1, 12, 14, scale(stone, 0.85), { mat: "stone" });
     // The arch over the glass, in segments.
     const arch = [];
     for (let i = 0; i <= 12; i++) { const a = Math.PI - (i / 12) * Math.PI; arch.push([Math.cos(a) * 9, 9 + Math.sin(a) * 5]); }
@@ -486,7 +486,7 @@ const PLACES = {
     }
     B.face([[-9, 1, 12.95], [9, 1, 12.95], [9, 9, 12.95], [-9, 9, 12.95]], P.glass, { alpha: 0.45, double: true });
     B.face(arch.map(([x, y]) => [x, y, 12.95]).concat([[9, 9, 12.95]]), P.glass, { alpha: 0.45 });
-    for (let i = 1; i < 8; i++) B.box(-9 + i * 2.25 - 0.06, -9 + i * 2.25 + 0.06, 1, 9 + Math.sin((i / 8) * Math.PI) * 5, 12.8, 12.9, scale(P.stone, 0.6));
+    for (let i = 1; i < 8; i++) B.box(-9 + i * 2.25 - 0.06, -9 + i * 2.25 + 0.06, 1, 9 + Math.sin((i / 8) * Math.PI) * 5, 12.8, 12.9, scale(P.stone, 0.6), { mat: "stone" });
     B.box(-7, 7, 1.2, 4, 18, 21, [110, 40, 40]);
     for (let i = 0; i < 6; i++) B.window(-6.4 + i * 2.2, 2.4, 18, 1.2, 0.9, -1, true);
     B.group = null;
@@ -515,11 +515,11 @@ const PLACES = {
     B.building(16, 26, 12, 22, 18, scale(P.stone, 0.8));
     // The town hall: pillars, a pediment and a clock tower.
     B.group = "building";
-    B.box(-8, 8, 0, 8, 15, 24, P.stone, { solid: true });
-    for (let i = 0; i < 7; i++) { B.prism(-6.6 + i * 2.2, 14.2, 0.35, 0, 7, 8, scale(P.stone, 1.12)); B.post(-6.6 + i * 2.2, 14.2, 0.35); }
-    B.box(-8, 8, 7, 8, 13.6, 15, P.stone);
+    B.box(-8, 8, 0, 8, 15, 24, P.stone, { solid: true, mat: "stone" });
+    for (let i = 0; i < 7; i++) { B.prism(-6.6 + i * 2.2, 14.2, 0.35, 0, 7, 8, scale(P.stone, 1.12), { mat: "stone" }); B.post(-6.6 + i * 2.2, 14.2, 0.35); }
+    B.box(-8, 8, 7, 8, 13.6, 15, P.stone, { mat: "stone" });
     B.face([[-8.3, 8, 13.6], [8.3, 8, 13.6], [0, 10.5, 13.6]], scale(P.stone, 0.9), { from: [0, 9, 18] });
-    B.box(-2, 2, 8, 20, 17, 21, P.stone);
+    B.box(-2, 2, 8, 20, 17, 21, P.stone, { mat: "stone" });
     B.cone(0, 19, 2.8, 20, 24, 4, scale(P.stone, 0.7));
     B.anim.roofs.push({ x0: -2, x1: 2, z0: 17, z1: 21, y: 20, h: 0 });
     B.group = null;
@@ -535,14 +535,14 @@ const PLACES = {
     // The nave: a long wall broken by pointed arches open to the sky.
     for (let i = 0; i < 6; i++) {
       const x = -14 + i * 4.6;
-      B.box(x, x + 1.6, 0, 7 + (i % 3 === 1 ? -2.5 : 0), 14, 15.6, stone);
-      if (i < 5) B.box(x + 1.6, x + 4.6, 5.2, 7, 14, 15.6, stone);
+      B.box(x, x + 1.6, 0, 7 + (i % 3 === 1 ? -2.5 : 0), 14, 15.6, stone, { mat: "stone" });
+      if (i < 5) B.box(x + 1.6, x + 4.6, 5.2, 7, 14, 15.6, stone, { mat: "stone" });
     }
-    B.box(-14, 14, 0, 4.5, 24, 25.5, stone);
-    B.box(14, 15.6, 0, 6, 14, 25.5, stone);
+    B.box(-14, 14, 0, 4.5, 24, 25.5, stone, { mat: "stone" });
+    B.box(14, 15.6, 0, 6, 14, 25.5, stone, { mat: "stone" });
     // The tower, its top broken.
-    B.box(15, 20, 0, 15, 14, 19, scale(stone, 0.95), { solid: true });
-    B.box(15, 17.5, 15, 17, 14, 19, scale(stone, 0.95));
+    B.box(15, 20, 0, 15, 14, 19, scale(stone, 0.95), { solid: true, mat: "stone" });
+    B.box(15, 17.5, 15, 17, 14, 19, scale(stone, 0.95), { mat: "stone" });
     B.group = null;
     // Solid where the stone stands; open through the arches.
     for (let i = 0; i < 6; i++) B.colliders.push({ x0: -14 + i * 4.6, x1: -12.4 + i * 4.6, z0: 14, z1: 15.6 });
@@ -556,8 +556,8 @@ const PLACES = {
   well(B) {
     // At the bottom of the shaft: stone all round, sky far above.
     const stone = scale(B.P.stone, 0.55);
-    B.prism(0, 0, 3.4, 0, 16, 18, stone, { inward: true, cap: false });
-    for (let r = 1; r < 6; r++) B.prism(0, 0, 3.36, r * 2.8, r * 2.8 + 0.12, 18, scale(stone, 0.75), { inward: true, cap: false });
+    B.prism(0, 0, 3.4, 0, 16, 18, stone, { inward: true, cap: false, mat: "stone" });
+    for (let r = 1; r < 6; r++) B.prism(0, 0, 3.36, r * 2.8, r * 2.8 + 0.12, 18, scale(stone, 0.75), { inward: true, cap: false, mat: "stone" });
     B.box(0.9, 0.95, 1.1, 16, 0.9, 0.95, [107, 90, 58]);
     B.box(0.65, 1.2, 0.6, 1.1, 0.65, 1.2, B.P.wood);
     B.label(-2.2, 1.6, 2.4, signText(B.L, "NO WAY UP"), { size: 0.3, bg: "rgba(0,0,0,0)", fg: "rgba(255,255,255,0.5)", range: 8 });
@@ -626,10 +626,10 @@ function eraProps(B) {
   if (B.v("never-built")) return;
   if (era === "candlelight" || era === "gaslight") { // A horse and cart.
     B.colliders.push({ x0: 6, x1: 11.7, z0: 7.4, z1: 9.6 });
-    B.box(6, 9, 0.6, 1.4, 8, 9.6, P.wood);
+    B.box(6, 9, 0.6, 1.4, 8, 9.6, P.wood, { mat: "wood" });
     for (const x of [6.4, 8.6]) B.prism(x, 7.9, 0.55, 0.55, 0.62, 10, [58, 42, 26], { cap: false });
-    B.box(9.4, 11.4, 1.0, 1.8, 8.4, 9.2, [107, 74, 47]);
-    B.box(11.1, 11.7, 1.6, 2.5, 8.5, 9.1, [107, 74, 47]);
+    B.box(9.4, 11.4, 1.0, 1.8, 8.4, 9.2, [107, 74, 47], { mat: "wood" });
+    B.box(11.1, 11.7, 1.6, 2.5, 8.5, 9.1, [107, 74, 47], { mat: "wood" });
     for (const x of [9.6, 10.0, 10.9, 11.3]) B.box(x, x + 0.15, 0, 1.0, 8.6, 8.8, [90, 58, 32]);
     if (era === "gaslight") for (const r of B.anim.roofs.slice(0, 4)) for (let i = 0; i < 4; i++) B.sprite([r.x1 - 1.5, r.y + r.h + 1 + i * 1.6, (r.z0 + r.z1) / 2], smoke(0.4 + i * 0.25), 80);
   }
@@ -685,7 +685,7 @@ function reality(B) {
     const [fx, fz] = B.spot(-6, 4, 3.6);
     B.post(fx, fz, 2.2);
     B.disc(fx, fz, 0.5, 2.2, scale(P.stone, 0.9), { alpha: 0.55 });
-    B.prism(fx, fz, 0.25, 0, 1.6, 6, scale(P.stone, 0.8), { alpha: 0.55 });
+    B.prism(fx, fz, 0.25, 0, 1.6, 6, scale(P.stone, 0.8), { alpha: 0.55, mat: "stone" });
     B.fountain = [fx, 1.6, fz];
   }
   if (v("map-wrong")) { // A map that disagrees with the street.
@@ -713,8 +713,8 @@ function reality(B) {
   if (v("unobserved")) { // Only there while someone else is looking.
     const start = B.polys.length;
     const [ux, uz] = B.spot(9, -2, 2);
-    B.prism(ux, uz, 0.35, 0, 2.6, 6, [138, 138, 138]);
-    B.box(ux - 0.4, ux + 0.4, 2.6, 3.2, uz - 0.4, uz + 0.4, [150, 150, 150]);
+    B.prism(ux, uz, 0.35, 0, 2.6, 6, [138, 138, 138], { mat: "stone" });
+    B.box(ux - 0.4, ux + 0.4, 2.6, 3.2, uz - 0.4, uz + 0.4, [150, 150, 150], { mat: "stone" });
     B.anim.unobserved.push({ x: ux, z: uz, polys: B.polys.slice(start) });
   }
   if (v("flooded")) { // Water to the knees, the place reflected, a boat.

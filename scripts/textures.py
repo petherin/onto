@@ -37,6 +37,9 @@ TEXTURES = [
     ("grass", "sparse_grass"),
     ("paving", "large_grey_tiles"),
     ("wood", "weathered_planks"),
+    ("plaster", "blue_plaster_weathered"),
+    ("sheet", "box_profile_metal_sheet"),
+    ("concrete", "concrete_panels"),
 ]
 
 

@@ -147,7 +147,7 @@ function facade(B, R) {
   const P = B.P, k = R();
   if (k < 0.55) return { rgb: scale(P.brick, 0.8 + R() * 0.35), mat: "brick" };
   if (k < 0.8) return { rgb: scale(P.stone, 0.82 + R() * 0.3), mat: "stone" };
-  return { rgb: RENDER[Math.floor(R() * RENDER.length)], mat: null };
+  return { rgb: RENDER[Math.floor(R() * RENDER.length)], mat: "render" };
 }
 
 // sign is a board of text on a building's front, at height y.
@@ -194,7 +194,7 @@ const LOTS = {
   },
   office(B, l, R) {
     const h = 14 + R() * 14, glass = blend(B.P.glass, [70, 90, 110], 0.35 + R() * 0.3);
-    B.building(l.x0, l.x1, l.z0, l.z1, h, scale(B.P.stone, 0.75 + R() * 0.3), { group: "outskirts", mat: "stone", cols: Math.max(2, Math.round((l.x1 - l.x0) / 1.8)) });
+    B.building(l.x0, l.x1, l.z0, l.z1, h, scale(B.P.stone, 0.75 + R() * 0.3), { group: "outskirts", mat: "concrete", cols: Math.max(2, Math.round((l.x1 - l.x0) / 1.8)) });
     // Bands of glass across every floor.
     B.group = "outskirts";
     for (let y = 1.2; y < h - 1.5; y += 3) B.face([[l.x0 + 0.3, y, l.z0 - 0.05], [l.x1 - 0.3, y, l.z0 - 0.05], [l.x1 - 0.3, y + 1.6, l.z0 - 0.05], [l.x0 + 0.3, y + 1.6, l.z0 - 0.05]], glass, { from: [l.x0, y, l.z0 + 1], mat: "glass" });
@@ -213,7 +213,7 @@ const LOTS = {
     const h = 4 + R() * 2;
     const rgb = R() < 0.5 ? [96, 104, 110] : scale(B.P.wood, 0.9);
     B.group = "outskirts";
-    B.box(l.x0, l.x1, 0, h, l.z0, l.z1, rgb, { solid: true, mat: "metal" });
+    B.box(l.x0, l.x1, 0, h, l.z0, l.z1, rgb, { solid: true, mat: "sheet" });
     B.gable(l.x0 - 0.2, l.x1 + 0.2, h, l.z0 - 0.2, l.z1 + 0.2, 1.4, scale(rgb, 0.8));
     B.face([[l.x0 + 1, 0, l.z0 - 0.05], [l.x0 + 4, 0, l.z0 - 0.05], [l.x0 + 4, 3.4, l.z0 - 0.05], [l.x0 + 1, 3.4, l.z0 - 0.05]], scale(rgb, 0.6), { from: [l.x0 + 2, 1, l.z0 + 1] });
     B.group = null;
