@@ -475,3 +475,24 @@ test("a reality coming apart counts down, and getting out in time is a relief", 
   expect(out.session.Collapse).toBe(null);
   expect(errors).toEqual([]);
 });
+
+test("another you, in a far reality, helps when you walk up to them", async ({ page, request }) => {
+  test.setTimeout(60000);
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
+  // Q1, one drift from consensus, holds another you with a gift (universe.OtherSelfOf).
+  const exec = async (command) => (await (await request.post("/api/execute", { data: { command } })).json());
+  await exec("shift");
+  const there = await exec("drift");
+  expect(there.session.Self).toBeTruthy();
+  await page.reload();
+  const view = page.locator("#world-view");
+  await expect.poll(() => view.evaluate((v) => v.walkState().self), { timeout: 30_000 }).toBeTruthy();
+  const me = await view.evaluate((v) => v.walkState().self);
+  await view.evaluate((v, p) => v.walkPose({ x: p.x + 1.2, z: p.z, yaw: -Math.PI / 2, pitch: 0 }), me);
+  await expect(page.locator("#world-peek")).toContainText("Another you", { timeout: 15000 });
+  expect((await exec("where")).session.Self.Spoken).toBe(true);
+  expect(errors).toEqual([]);
+});
+

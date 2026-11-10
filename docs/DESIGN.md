@@ -579,13 +579,19 @@ Built so far:
   the clock (so it holds from the command line too) and sends the walk view
   its schedule, which counts down in step: closed rifts go dark, those about
   to close flicker red, the edges redden, debris falls and a rumble grows.
+- **Your other selves.** About one far reality in five (two or more levels
+  from base, never one holding a snare or coming apart) holds another you
+  (universe.OtherSelfOf, seeded by the reality), standing about the place in
+  a coat the colour of a rift's light. Walk up to them (or `talk`) and they
+  help, once a game: telling you which way the reality you're after lies
+  (which moves reach it from home, not how far, and the place), giving you
+  150 energy, steadying you against 30 of reality debt, or warning you off a
+  rift from here that leads into a snare or a collapse. Meeting one earns
+  Strange meeting.
 
 ### What to build next, in order
 
-1. **Your other selves.** In far realities, people who are you: they give
-   hints about where an artefact lies, trade, or have left notes in places
-   you haven't been yet. The dog that knows your name is the first of them.
-2. **Ghost runs.** Every reality is generated the same for everyone, so a
+1. **Ghost runs.** Every reality is generated the same for everyone, so a
    daily expedition can show other players' trails, or your own best run to
    race.
 

@@ -92,3 +92,36 @@ func IsUnstable(c CoordinateVO) bool {
 	h := realityKey(c) >> 40
 	return float64(h%10000)/10000 < UnstableChance
 }
+
+// OtherSelf is how another you, met in a far reality, can help: telling you
+// which way the reality you're after lies (SelfHint), giving you energy
+// (SelfGift), steadying you against reality debt (SelfAnchor), or warning
+// you off a rift that leads into a snare or a collapse (SelfWarning).
+type OtherSelf string
+
+// The ways another you can help.
+const (
+	NoOtherSelf OtherSelf = ""
+	SelfHint    OtherSelf = "hint"
+	SelfGift    OtherSelf = "gift"
+	SelfAnchor  OtherSelf = "anchor"
+	SelfWarning OtherSelf = "warning"
+)
+
+// OtherSelfChance is how likely a far reality (two or more levels from
+// base) is to hold another you.
+const OtherSelfChance = 0.2
+
+// OtherSelfOf is the other you the reality c is in holds (NoOtherSelf for
+// none): only far realities do, and never one holding a snare or coming
+// apart. Seeded by the reality, the same each time.
+func OtherSelfOf(c CoordinateVO) OtherSelf {
+	if c.NestingDepth() < 2 || RealityTrapOf(c) != NoRealityTrap || IsUnstable(c) {
+		return NoOtherSelf
+	}
+	h := realityKey(c) >> 24
+	if float64(h%10000)/10000 >= OtherSelfChance {
+		return NoOtherSelf
+	}
+	return []OtherSelf{SelfHint, SelfHint, SelfGift, SelfAnchor, SelfWarning}[(h>>16)%5]
+}

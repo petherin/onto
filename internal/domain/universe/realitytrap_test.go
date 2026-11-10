@@ -62,3 +62,33 @@ func TestIsUnstable_SomeRealitiesComeApart(t *testing.T) {
 		t.Fatalf("about one in ten: %d of %d", unstable, n)
 	}
 }
+
+func TestOtherSelfOf_FarRealitiesHoldAnotherYou(t *testing.T) {
+	home := DefaultCoordinateVO()
+	if OtherSelfOf(QuantumAxis.WithLevel(home, 1)) != NoOtherSelf {
+		t.Fatal("not one level out")
+	}
+	seen := map[OtherSelf]int{}
+	n := 0
+	for q := 1; q <= 30; q++ {
+		for s := 1; s <= 3; s++ {
+			c := QuantumAxis.WithLevel(home, q)
+			c.Simulation = s
+			n++
+			o := OtherSelfOf(c)
+			seen[o]++
+			if o != NoOtherSelf && (RealityTrapOf(c) != NoRealityTrap || IsUnstable(c)) {
+				t.Fatal("never where a snare or a collapse is")
+			}
+		}
+	}
+	met := n - seen[NoOtherSelf]
+	if met < n/12 || met > n/3 {
+		t.Fatalf("about one in five: %d of %d", met, n)
+	}
+	for _, k := range []OtherSelf{SelfHint, SelfGift, SelfAnchor, SelfWarning} {
+		if seen[k] == 0 {
+			t.Fatalf("every kind turns up: none of %s", k)
+		}
+	}
+}

@@ -1455,6 +1455,24 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     }
   }
 
+  // Another you, when one stands here: in a coat the colour of a rift's
+  // light, facing the way you came, a faint glow about them.
+  let self = null;
+  if (sess.Self) {
+    const taken = portals.map((p) => ({ x: p.x, z: p.z, r: 5 })).concat([found, shard].filter(Boolean).map((o) => ({ x: o.x, z: o.z, r: 6 })));
+    const spot = small ? [{ x: 0, z: 1.6, yaw: 0 }]
+      : hideRifts({ colliders: B.colliders, bounds: { half: B.half || HALF } }, B.nooks || [], 1, sess.Self.Seed >>> 0, taken);
+    if (spot) {
+      const [{ x, z }] = spot;
+      const look = personLook([70, 190, 200], (sess.Self.Seed >>> 0) / 4294967296);
+      look.skin = [224, 185, 148]; look.hair = [60, 44, 34];
+      B.on(x, z, () => B.model(posed(personModel(look, 1)), x, z, Math.atan2(-x, -14 - z)));
+      B.post(x, z, 0.35);
+      B.label(x, 2.3, z, sess.Self.Spoken ? "you" : "you?", { size: 0.3, bg: "rgba(70,190,200,0.85)", fg: "#0b0f17", range: 25 });
+      self = { x, z, spoken: !!sess.Self.Spoken };
+    }
+  }
+
   // The lie of the land: none below ground, in the well or under a flood.
   const landKind = look.vis.has("never-built") || look.era === "prehistory" ? "forest" : look.era === "far-future" ? "town" : character.kind;
   for (const p of B.ground) if (p.mat === "water") { // a pond lies level
@@ -1495,6 +1513,8 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     artefact: found,
     // The shard of the next move to learn, when it lies here ({ x, z, mode }).
     shard,
+    // Another you, when one stands here ({ x, z, spoken }).
+    self,
   };
   if (heightAt) drape(world, heightAt);
   for (const p of portals) if (p.y === undefined) p.y = 0;

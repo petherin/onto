@@ -112,7 +112,7 @@ func (a *App) startExpedition(objectives []game.Objective, key, label string) {
 	a.session = s
 	a.questKey, a.questLabel = key, label
 	a.revealed = nil
-	a.snare, a.sprung = nil, nil
+	a.snare, a.sprung, a.spoken = nil, nil, nil
 }
 
 // applyDailyExpedition installs today's expedition on s (used for a fresh
