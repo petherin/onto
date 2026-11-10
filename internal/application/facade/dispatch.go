@@ -154,6 +154,8 @@ func (a *App) dispatch(input string) string {
 		return a.Hint()
 	case "moves":
 		return a.Moves()
+	case "talk":
+		return a.Talk()
 	case "photograph", "photo":
 		return a.Photograph()
 	case "journal":

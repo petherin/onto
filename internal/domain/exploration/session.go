@@ -131,6 +131,21 @@ func (s *Entity) accrue(towardHome bool) {
 func (s *Entity) AddDebt(d float64) {
 	if s.debtOn {
 		s.debt += d
+		if s.debt < 0 {
+			s.debt = 0
+		}
+	}
+}
+
+// Restore gives back energy (a gift), up to the pool's cap; nothing with no
+// pool in force.
+func (s *Entity) Restore(amount float64) {
+	if !s.HasEnergy() {
+		return
+	}
+	s.energy += amount
+	if s.energy > s.maxEnergy {
+		s.energy = s.maxEnergy
 	}
 }
 

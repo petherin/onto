@@ -849,3 +849,13 @@ test("a move not yet learned has its rift sealed; the next move's shard hangs wh
   assert.ok(findPath(w, { x: 0, z: -14 }, { x: w.shard.x + 1, z: w.shard.z }, { radius: 0.4 }), "within reach");
   assert.equal(buildWorld(session("park", [], { Shard: { Mode: "consensus", Clue: "x", Here: false, Seed: 1 } }), graph("park", "a")).shard, null);
 });
+
+test("another you stands about the place, within reach, clear of the portals", () => {
+  const s = session("park", [], { Self: { Kind: "gift", Spoken: false, Seed: 777 } });
+  const w = buildWorld(s, graph("park", "a", "b"));
+  assert.ok(w.self && !w.self.spoken, "there");
+  assert.ok(findPath(w, { x: 0, z: -14 }, { x: w.self.x + 1.2, z: w.self.z }, { radius: 0.4 }), "within reach");
+  for (const p of w.portals) assert.ok(Math.hypot(p.x - w.self.x, p.z - w.self.z) > 4, "clear of the portals");
+  assert.ok(w.sprites.some((sp) => sp.box), "labelled");
+  assert.equal(buildWorld(session("park"), graph("park", "a")).self, null);
+});

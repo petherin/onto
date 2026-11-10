@@ -574,3 +574,65 @@ func TestCollapse_OutInTime(t *testing.T) {
 	clock = clock.Add(time.Hour)
 	require.NotContains(t, a.Execute("where"), "comes apart", "gone for good once you're out")
 }
+
+// selfApp is the real game with every move known and another you of kind
+// in every reality two quantum branches out.
+func selfApp(t *testing.T, kind universe.OtherSelf) *facade.App {
+	t.Helper()
+	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true, UnlockAll: true}
+	state, err := bootstrap.Bootstrap(cfg)
+	require.NoError(t, err)
+	opts := append(bootstrap.AppOptions(cfg, state), facade.WithClock(func() time.Time { return day }),
+		facade.WithSnareRule(func(universe.CoordinateVO) universe.RealityTrap { return universe.NoRealityTrap }),
+		facade.WithUnstableRule(func(universe.CoordinateVO) bool { return false }),
+		facade.WithOtherSelfRule(func(c universe.CoordinateVO) universe.OtherSelf {
+			if c.Quantum == "Q2" {
+				return kind
+			}
+			return universe.NoOtherSelf
+		}))
+	a, err := facade.New(state.Universe, state.Repo, state.StartID, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)
+	require.NoError(t, err)
+	return a
+}
+
+func TestOtherSelves_HelpOnceAGame(t *testing.T) {
+	a := selfApp(t, universe.SelfGift)
+	s := a.SessionEntity()
+	require.Contains(t, a.Execute("talk"), "no one here")
+	a.Execute("shift")
+	require.Nil(t, a.Snapshot().Self)
+	a.Execute("shift")
+	require.NotNil(t, a.Snapshot().Self)
+	require.False(t, a.Snapshot().Self.Spoken)
+	before := s.RemainingEnergy()
+	out := a.Execute("talk")
+	require.Contains(t, out, "Another you")
+	require.Contains(t, out, "Achievement: Strange meeting")
+	require.Greater(t, s.RemainingEnergy(), before, "a gift of energy")
+	require.True(t, a.Snapshot().Self.Spoken)
+	require.Contains(t, a.Execute("talk"), "all they can", "once a game")
+}
+
+func TestOtherSelves_HintAnchorWarning(t *testing.T) {
+	a := selfApp(t, universe.SelfHint)
+	a.Execute("shift")
+	a.Execute("shift")
+	out := a.Execute("talk")
+	require.Contains(t, out, "From home it's", "which way the reality you're after lies")
+	target := a.SessionEntity().Target()
+	require.Contains(t, out, target.Location)
+
+	b := selfApp(t, universe.SelfAnchor)
+	b.Execute("shift")
+	b.Execute("shift")
+	debt := b.SessionEntity().Debt()
+	require.Greater(t, debt, 0.0)
+	b.Execute("talk")
+	require.Less(t, b.SessionEntity().Debt(), debt, "steadied")
+
+	c := selfApp(t, universe.SelfWarning)
+	c.Execute("shift")
+	c.Execute("shift")
+	require.Contains(t, c.Execute("talk"), "rift")
+}

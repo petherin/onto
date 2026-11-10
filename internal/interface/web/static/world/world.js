@@ -344,6 +344,7 @@ function step(dt, t) {
   }
   checkPortals(from);
   checkArtefact();
+  checkSelf();
   // A rift close by hums, louder as you near it: hunting one down by ear.
   let near = Infinity;
   for (const p of world.portals) if (p.kind === "rift" && !p.back) near = Math.min(near, Math.hypot(p.x - player.x, p.z - player.z));
@@ -426,6 +427,19 @@ function checkArtefact() {
   taking = true;
   runMove(a === world.shard ? "take shard" : "take artefact").catch((err) => console.warn("Taking the artefact didn't reach the server:", err)).finally(() => { taking = false; });
 }
+
+// checkSelf talks to the other you here when you walk up to them, once.
+let talking = false;
+function checkSelf() {
+  const o = world.self;
+  if (!o || o.spoken || talking || pending || Math.hypot(o.x - player.x, o.z - player.z) > 1.8) return;
+  talking = true;
+  o.spoken = true;
+  run("talk").then(() => { speech = { text: (state && state.response) || "", until: performance.now() + 12000 }; })
+    .catch((err) => console.warn("The talk didn't reach the server:", err)).finally(() => { talking = false; });
+}
+// What another you said, shown along the bottom for a while.
+let speech = null;
 
 async function enter(portal) {
   armed = false;
@@ -1353,7 +1367,9 @@ function showPeek() {
   const snared = sn ? `Snared: ${sn.Label}${sn.Creature ? ` (you sense as a ${sn.Creature})` : ""} — ${sn.Escape}, or go home.` : null;
   const odd = state && state.session && state.session.Journal && (state.session.Journal.New || []).length
     ? "📷 Something here isn't in your field journal yet: press P, or the camera." : null;
-  const text = collapseHint() || (p ? `${p.title} — ${p.peek}` : snared || goal || hunt || shardHunt || clue || odd || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.");
+  const said = speech && performance.now() < speech.until ? speech.text.replace(/\n+🏅.*$/s, "") : null;
+  const meet = world.self && !world.self.spoken ? "Someone here looks just like you. Walk up to them." : null;
+  const text = collapseHint() || said || (p ? `${p.title} — ${p.peek}` : meet || snared || goal || hunt || shardHunt || clue || odd || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.");
   if (peekEl.textContent !== text) peekEl.textContent = text;
   peekEl.classList.toggle("ahead", !!p);
 }
@@ -1528,6 +1544,7 @@ if (root) {
     player: { ...player },
     portals: world ? world.portals.map(({ title, command, x, z, yaw, w, kind, mode, sealed }) => ({ title, command, x, z, yaw, w, kind, mode, sealed: !!sealed })) : [],
     shard: world && world.shard ? { x: world.shard.x, z: world.shard.z, mode: world.shard.mode } : null,
+    self: world && world.self ? { x: world.self.x, z: world.self.z, spoken: world.self.spoken } : null,
     visuals: world ? [...world.look.vis] : [],
     beacon: way && way.portal ? way.portal.command : null,
     weather: world && world.weather ? world.weather.kind : null,

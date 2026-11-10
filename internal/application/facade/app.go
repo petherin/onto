@@ -114,6 +114,10 @@ type App struct {
 	// none); unstableRule a test's choice of unstable realities.
 	collapsing   *collapse
 	unstableRule func(universe.CoordinateVO) bool
+	// spoken are the realities whose other you has helped this game;
+	// selfRule a test's choice of other selves.
+	spoken   map[string]bool
+	selfRule func(universe.CoordinateVO) universe.OtherSelf
 	// photos and earned are the field journal's oddities photographed and
 	// the achievements earned (by visual name and id), kept in journalStore.
 	photos       map[string]bool
