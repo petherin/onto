@@ -26,6 +26,8 @@ var helpObjective = strings.Join([]string{
 	"are learned in turn by finding a shard of each rift ('moves' says where).",
 	"Some realities hold snares (an observer lock, a time eddy, consensus collapse,",
 	"a σ leak), never on the way to what you're after; home always gets you out.",
+	"Some realities are unstable: as you arrive their rifts start closing, one by",
+	"one, over a minute; get out in time, or be thrown home without what you carry.",
 	"'photograph' notes a reality's oddities in your field journal ('journal').",
 	"",
 	"(A quest from ONTO_QUEST or ONTO_OBJECTIVES is a chain of coordinates to reach",

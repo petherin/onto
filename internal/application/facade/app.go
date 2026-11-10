@@ -110,6 +110,10 @@ type App struct {
 	sprung    map[string]bool
 	snareRule func(universe.CoordinateVO) universe.RealityTrap
 	freed     bool // a snare let go, its achievement still to award
+	// collapsing is the reality coming apart round the traveller (nil for
+	// none); unstableRule a test's choice of unstable realities.
+	collapsing   *collapse
+	unstableRule func(universe.CoordinateVO) bool
 	// photos and earned are the field journal's oddities photographed and
 	// the achievements earned (by visual name and id), kept in journalStore.
 	photos       map[string]bool

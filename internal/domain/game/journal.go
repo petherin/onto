@@ -53,6 +53,7 @@ var Achievements = []Achievement{
 	{"perfect-day", "Perfect day", "Three stars on a daily expedition"},
 	{"deep", "Deep diver", "Five levels of reality away from home at once"},
 	{"thrown", "Thrown out", "Pushed your luck until reality threw you home"},
+	{"escaped", "Out in time", "Got out of a reality as it came apart"},
 }
 
 // AchievementByID is the achievement id names: one of Achievements, or a

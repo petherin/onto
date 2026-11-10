@@ -517,3 +517,60 @@ func TestAchievements_SlippedTheSnare(t *testing.T) {
 	require.Contains(t, a.Execute("where"), "Achievement: Slipped the snare")
 	require.Contains(t, a.Execute("journal"), "Slipped the snare")
 }
+
+// collapseApp is the real game with every move known, a clock the test
+// moves on, and every reality two quantum branches out unstable.
+func collapseApp(t *testing.T, clock *time.Time) *facade.App {
+	t.Helper()
+	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true, UnlockAll: true}
+	state, err := bootstrap.Bootstrap(cfg)
+	require.NoError(t, err)
+	opts := append(bootstrap.AppOptions(cfg, state), facade.WithClock(func() time.Time { return *clock }),
+		facade.WithSnareRule(func(universe.CoordinateVO) universe.RealityTrap { return universe.NoRealityTrap }),
+		facade.WithUnstableRule(func(c universe.CoordinateVO) bool { return c.Quantum == "Q2" && c.Consensus == 1 }))
+	a, err := facade.New(state.Universe, state.Repo, state.StartID, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)
+	require.NoError(t, err)
+	return a
+}
+
+func TestCollapse_RiftsCloseThenItThrowsYouHome(t *testing.T) {
+	clock := day
+	a := collapseApp(t, &clock)
+	s := a.SessionEntity()
+	a.Execute("drift")
+	a.Execute("shift")
+	out := a.Execute("shift")
+	require.Contains(t, out, "coming apart")
+	snap := a.Snapshot()
+	require.NotNil(t, snap.Collapse)
+	require.Equal(t, clock.Add(facade.CollapseTime).UnixMilli(), snap.Collapse.EndsAt)
+	require.Less(t, snap.Collapse.Closes["hubble"], snap.Collapse.Closes["shift back"], "the far-reaching close first")
+
+	// Twenty seconds on: the furthest rifts have closed; ordinary travel goes on.
+	clock = clock.Add(20 * time.Second)
+	require.Contains(t, a.Execute("hubble"), "That rift has closed")
+	require.Contains(t, a.Execute("travel park"), "Arrived")
+	require.NotNil(t, a.Snapshot().Collapse, "still coming apart")
+
+	// At the end, thrown home.
+	clock = clock.Add(45 * time.Second)
+	out = a.Execute("where")
+	require.Contains(t, out, "comes apart round you")
+	require.Equal(t, "home", s.Location())
+	require.Nil(t, a.Snapshot().Collapse)
+}
+
+func TestCollapse_OutInTime(t *testing.T) {
+	clock := day
+	a := collapseApp(t, &clock)
+	a.Execute("drift")
+	a.Execute("shift")
+	require.Contains(t, a.Execute("shift"), "coming apart")
+	clock = clock.Add(30 * time.Second)
+	out := a.Execute("shift back")
+	require.Contains(t, out, "You're out")
+	require.Contains(t, out, "Achievement: Out in time")
+	require.Nil(t, a.Snapshot().Collapse)
+	clock = clock.Add(time.Hour)
+	require.NotContains(t, a.Execute("where"), "comes apart", "gone for good once you're out")
+}

@@ -33,3 +33,32 @@ func TestRealityTrapOf_SomeRealitiesHoldSnares(t *testing.T) {
 		}
 	}
 }
+
+func TestIsUnstable_SomeRealitiesComeApart(t *testing.T) {
+	home := DefaultCoordinateVO()
+	if IsUnstable(home) {
+		t.Fatal("base reality holds")
+	}
+	n, unstable := 0, 0
+	for q := 1; q <= 40; q++ {
+		for s := 0; s <= 3; s++ {
+			c := QuantumAxis.WithLevel(home, q)
+			c.Simulation = s
+			n++
+			if IsUnstable(c) {
+				unstable++
+				if RealityTrapOf(c) != NoRealityTrap {
+					t.Fatal("never a snared one too")
+				}
+				other := c
+				other.Location = "Park"
+				if !IsUnstable(other) {
+					t.Fatal("the whole reality")
+				}
+			}
+		}
+	}
+	if unstable < n/30 || unstable > n/4 {
+		t.Fatalf("about one in ten: %d of %d", unstable, n)
+	}
+}
