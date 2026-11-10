@@ -591,9 +591,74 @@ Built so far:
 
 ### What to build next, in order
 
-1. **Ghost runs.** Every reality is generated the same for everyone, so a
-   daily expedition can show other players' trails, or your own best run to
-   race.
+Everything in the first plan is built except ghost runs (parked, below).
+This is the next plan: first what makes a finished run feel like one, then
+what gives a traveller something to come back to, then the larger pieces.
+
+1. **The end of a run.** Winning today is a line of text and confetti. Show
+   a summary instead: the route taken, reality by reality; cost against par,
+   and where it went (moves, searches, hints, debt's surcharge); the snares
+   met, the collapses escaped, the other selves who helped; the oddities
+   photographed on the way. For the daily expedition, a **share card**: a
+   few lines of emoji anyone can paste (an artefact per row, a mark for each
+   hint, search or throw home, the stars), the same idea that made daily
+   word games spread, with no accounts needed.
+2. **The journal as a page, not text.** The field journal and achievements
+   are only readable with `journal`. Give them a panel in the browser: a
+   page per move, each oddity a card (a small picture of its visual, its
+   sentence, whether you have it), the titles and achievements as badges,
+   and the gaps showing what is still out there.
+3. **A cabinet at home.** Recovered artefacts are forgotten once the run
+   ends. Keep them: in the walk view, home gains a cabinet (or a museum of
+   your own) where each artefact you have ever brought back stands on its
+   plinth, with the date and reality you found it in; the journal's titles
+   hang beside them. Home becomes a place that shows what you have done.
+4. **Artefacts that do something.** Each artefact gives a small power while
+   you carry it, or for the next run once it is in the cabinet: the compass
+   that points home lights the beacon home whatever the clue; the lantern
+   that never went out shows which rifts lead to a snare; the pocket watch
+   running backwards slows a collapse; the bell that rings underwater rings
+   near the next artefact. Choosing which to carry adds a decision.
+5. **A first day.** A new player is dropped into the day's expedition with
+   only the ? guide. Instead, the very first game is a short, fixed
+   expedition that teaches one thing at a time: a gate, a quantum rift, a
+   clue to read, an artefact to find by its chime, carrying it home, a
+   photograph. Then the daily expedition opens.
+6. **One traveller each.** The server holds a single game that every
+   visitor shares, so two people playing the deployed site are moving the
+   same traveller. Give each browser its own session (a cookie and a game
+   per player, kept with the save), and personal bests, learned moves and
+   the journal per player. This is the foundation for leaderboards and
+   ghost runs, and fixes a real problem on its own.
+7. **Kinds of expedition.** Every run is the same shape: two or three
+   artefacts, there and back. Vary it: a *pilgrimage* (one artefact, very
+   far, with debt to manage), a *survey* (photograph oddities of a given
+   page rather than fetch things), a *rescue* (find another you trapped in a
+   snare and bring them home), a *sprint* (the whole expedition against a
+   real-time clock, as a collapse is). And a **weekly challenge** with a
+   twist on the rules: no hints, debt twice as fast, every reality unstable.
+8. **A story under it all.** Why do realities fray, and who leaves the
+   shards? A thread told in fragments: notes found with artefacts, what
+   other selves let slip, plaques in drifted consensus that remember things
+   nobody else does, building over many days to a reason and a last
+   expedition. People out walking could pass on rumours too ("they say the
+   abbey's bells ring underwater in some branch or other").
+9. **A balance pass, on evidence.** Energy barely matters on most
+   expeditions; par is generous or harsh by the day; the 60-second collapse
+   may be too short at the command line and too long in the walk view. Log
+   each finished run (anonymously: the expedition, the moves, cost, par,
+   time, what was met) and tune the numbers from what people actually do.
+10. **Sound and seasons.** Music that changes with the reality (a drone
+    deepening with simulation depth, a waltz slightly out of tune in
+    drifted consensus), and the real calendar showing through: snow and
+    lights in December, a harvest in October, the long evenings of June.
+
+### Parked
+
+- **Ghost runs.** Showing other players' trails on the daily expedition, or
+  racing your own best run. Parked: other players' trails need one session
+  per player first (item 6), and racing your own run adds less than the
+  items above.
 
 ### Smaller ideas worth keeping
 
@@ -601,8 +666,11 @@ Built so far:
   feels unfair), a risky move says how risky before you commit ("this rift
   holds 70% of the time"), deep simulation and mathematical-structure shifts
   the riskiest.
-- **Leaderboards.** Once personal bests exist, compare daily results with
-  other players.
+- **Leaderboards.** Compare daily results with other players (needs item 6).
+- **Photographs that are pictures.** Keep a small image of the view with
+  each oddity photographed, for the journal's page and the share card.
+- **Rename `quest`.** The command and the "new quest" button now start an
+  expedition; call them that.
 
 ## Web UI & navigation ideas
 
