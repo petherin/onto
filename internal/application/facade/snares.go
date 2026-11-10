@@ -170,34 +170,41 @@ func (a *App) snareNews(realityBefore, placeBefore string) string {
 	if now == realityBefore || s.Location() == a.homeID {
 		return msg
 	}
-	kind := a.snareFor(s.Coordinate())
 	if a.sprung == nil {
 		a.sprung = map[string]bool{}
 	}
+	kind := a.snareFor(s.Coordinate())
 	a.sprung[now] = true
+	return msg + a.spring(kind, now)
+}
+
+// spring springs a snare of kind on the traveller, just arrived in the
+// reality now, saying what it does and how to get free.
+func (a *App) spring(kind universe.RealityTrap, now string) string {
+	s := a.session
 	switch kind {
 	case universe.ObserverLock:
 		if s.Coordinate().Observer != universe.DefaultCoordinateVO().Observer {
-			return msg
+			return ""
 		}
 		creature := universe.LockCreature(s.Coordinate())
-		msg += fmt.Sprintf("\n\nA snare — an observer lock! As you arrive, a %s's senses close round yours.", creature)
+		msg := fmt.Sprintf("\n\nA snare — an observer lock! As you arrive, a %s's senses close round yours.", creature)
 		msg += "\n" + a.Observe(creature)
 		a.snare = &snare{kind: kind, reality: realityOf(s.Coordinate()), caughtAt: s.Location(), creature: creature}
 		a.sprung[a.snare.reality] = true
-		msg += fmt.Sprintf("\nNo rift will take you now. Walk somewhere else, then 'observe back' to break free. (Or 'home'.)")
+		return msg + "\nNo rift will take you now. Walk somewhere else, then 'observe back' to break free. (Or 'home'.)"
 	case universe.TimeEddy:
 		a.snare = &snare{kind: kind, reality: now}
-		msg += fmt.Sprintf("\n\nA snare — a time eddy! Time turns in circles here: no rift will open until you've walked the circle round (%d journeys from place to place). (Or 'home'.)", EddyJourneys)
+		return fmt.Sprintf("\n\nA snare — a time eddy! Time turns in circles here: no rift will open until you've walked the circle round (%d journeys from place to place). (Or 'home'.)", EddyJourneys)
 	case universe.ConsensusCollapse:
 		a.snare = &snare{kind: kind, reality: now}
-		msg += "\n\nA snare — consensus collapse! Nobody here agrees where the rifts go: whichever you take will leave you a level further from consensus too. (Going home is safe.)"
+		return "\n\nA snare — consensus collapse! Nobody here agrees where the rifts go: whichever you take will leave you a level further from consensus too. (Going home is safe.)"
 	case universe.SigmaLeak:
 		a.snare = &snare{kind: kind, reality: now}
 		s.AddDebt(LeakJolt)
-		msg += fmt.Sprintf("\n\nA snare — a σ leak! Reality is leaking away round you: your debt jumps by %.0f, and builds three times as fast while you stay.", LeakJolt)
+		return fmt.Sprintf("\n\nA snare — a σ leak! Reality is leaking away round you: your debt jumps by %.0f, and builds three times as fast while you stay.", LeakJolt)
 	}
-	return msg
+	return ""
 }
 
 // SnareSnapshot is the snare holding the traveller: its kind and name, how

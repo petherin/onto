@@ -10,7 +10,7 @@ import "hash/fnv"
 type RealityTrap string
 
 const (
-	// NoRealityTrap: an ordinary reality.
+	// NoRealityTrap marks an ordinary reality.
 	NoRealityTrap RealityTrap = ""
 	// ObserverLock pulls you into a creature's senses as you arrive; no rift
 	// will take you until you have walked somewhere else and stepped back
@@ -19,10 +19,10 @@ const (
 	// TimeEddy turns time in circles here: no rift opens until you have
 	// walked the circle round (three journeys).
 	TimeEddy RealityTrap = "time-eddy"
-	// ConsensusCollapse: nobody agrees where the rifts go, so each one you
+	// ConsensusCollapse means nobody agrees where the rifts go, so each one you
 	// take from here leaves you drifted a level further from consensus too.
 	ConsensusCollapse RealityTrap = "consensus-collapse"
-	// SigmaLeak: reality leaks away round you: your reality debt jumps as you
+	// SigmaLeak means reality leaks away round you: your reality debt jumps as you
 	// arrive, and builds three times as fast while you stay.
 	SigmaLeak RealityTrap = "sigma-leak"
 )
