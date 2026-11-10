@@ -192,6 +192,12 @@ export function createAmbience() {
       else if (surface === "snow") thud(500, 0.09, 0.2);
       else thud(surface === "paving" ? 1800 : 900, 0.06, 0.16);
     },
+    // shutter is a camera's click.
+    shutter() {
+      if (!running || !out || isMuted()) return;
+      thud(3200, 0.04, 0.22);
+      thud(1600, 0.05, 0.16, 0.07);
+    },
     // artefact sets how close the artefact lying here is, 0 (none, or far)
     // to 1 (here): a glassy chime, quicker and louder as you near it, so it
     // can be found by ear.

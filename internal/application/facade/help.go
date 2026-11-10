@@ -37,6 +37,8 @@ func (a *App) Help() string {
 		"bests                  List your personal bests on the daily expeditions",
 		"hint                   Give away the reality the current clue describes (costs 25)",
 		"moves                  List the reality moves you know, and where to learn the next",
+		"photograph             Photograph the oddities here for your field journal",
+		"journal                Read your field journal and achievements",
 		"game on|off            Turn the energy limit and objectives on or off",
 		"<number>               Take a numbered possible journey",
 		"help                   Show this list",
@@ -99,6 +101,8 @@ func (a *App) Commands() []CommandInfo {
 		{Name: "bests", Description: "List your personal bests on the daily expeditions"},
 		{Name: "hint", Description: "Give away the reality the current clue describes, for 25"},
 		{Name: "moves", Description: "List the reality moves you know, and where the shard of the next lies"},
+		{Name: "photograph", Description: "Photograph the oddities here for your field journal"},
+		{Name: "journal", Description: "Read your field journal and achievements"},
 		{Name: "game", Description: "Turn game mode (the energy limit and objectives) on or off"},
 		{Name: "exit", Description: "Exit the app"},
 	}

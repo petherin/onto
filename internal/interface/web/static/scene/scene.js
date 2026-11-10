@@ -85,7 +85,13 @@ function renderDoors(sess, graphNodes, edges) {
     ? `<button class="scene-door scene-search" data-search title="Search the place for it (the walk view lets you find it by looking, for nothing)">` +
       `<span class="door-name">🔍 Search for ${escapeHtml(a.Name)}</span><span class="door-how">search · ${Math.round(sess.SearchCost || 30)}</span></button>`
     : "";
-  doorsEl.innerHTML = search + (doors.length
+  // Oddities here not yet in the field journal: a photograph notes them.
+  const fresh = ((sess.Journal || {}).New || []).length;
+  const photo = fresh
+    ? `<button class="scene-door scene-photo" data-photo title="Photograph the oddities here for your field journal">` +
+      `<span class="door-name">📷 Photograph ${fresh} ${fresh === 1 ? "oddity" : "oddities"}</span><span class="door-how">journal</span></button>`
+    : "";
+  doorsEl.innerHTML = photo + search + (doors.length
     ? doors.map((e) => {
       const n = names.get(e.To);
       return `<button class="scene-door" data-travel="${escapeHtml(e.To)}" title="${escapeHtml(n.Description || "")}">` +
@@ -163,6 +169,7 @@ function askValue(mode, btn) {
 }
 
 doorsEl.addEventListener("click", (e) => {
+  if (e.target.closest("[data-photo]")) { runMove("photograph", e.target.closest("[data-photo]")); return; }
   if (e.target.closest("[data-search]")) { runMove("search", e.target.closest("[data-search]")); return; }
   const btn = e.target.closest("[data-travel]");
   if (btn) runMove("travel " + btn.dataset.travel, btn);

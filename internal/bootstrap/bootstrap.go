@@ -51,6 +51,9 @@ type Config struct {
 	// UnlockAll (ONTO_UNLOCK_ALL) starts every move known, nothing to learn.
 	UnlocksFile string
 	UnlockAll   bool
+	// JournalFile is where the field journal and achievements are kept
+	// (ONTO_JOURNAL_FILE); by default journal.json beside DataFile.
+	JournalFile string
 }
 
 // DefaultConfig builds a Config from environment variables, falling back to
@@ -85,6 +88,7 @@ func DefaultConfig() Config {
 		BestsFile:     bestsFile(os.Getenv("ONTO_BESTS_FILE"), dataFile),
 		UnlocksFile:   besideData(os.Getenv("ONTO_UNLOCKS_FILE"), dataFile, "unlocks.json"),
 		UnlockAll:     truthy(os.Getenv("ONTO_UNLOCK_ALL")),
+		JournalFile:   besideData(os.Getenv("ONTO_JOURNAL_FILE"), dataFile, "journal.json"),
 	}
 }
 
@@ -243,6 +247,9 @@ func GameOptions(cfg Config, state State) []facade.Option {
 	}
 	if cfg.BestsFile != "" {
 		opts = append(opts, facade.WithBests(persistence.NewJSONBests(cfg.BestsFile)))
+	}
+	if cfg.JournalFile != "" {
+		opts = append(opts, facade.WithJournal(persistence.NewJSONJournal(cfg.JournalFile)))
 	}
 	if !cfg.UnlockAll {
 		var store facade.UnlocksStore

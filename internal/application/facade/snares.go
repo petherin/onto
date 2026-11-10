@@ -103,7 +103,7 @@ func isRealityMove(cmd string) bool {
 // its reality, however they left (thrown home, or home confirmed).
 func (a *App) liveSnare() *snare {
 	if a.snare != nil && realityOf(a.session.Coordinate()) != a.snare.reality {
-		a.snare = nil
+		a.snare, a.freed = nil, true
 	}
 	return a.snare
 }
@@ -158,7 +158,7 @@ func (a *App) snareNews(realityBefore, placeBefore string) string {
 			}
 			return msg
 		}
-		a.snare = nil
+		a.snare, a.freed = nil, true
 		msg += fmt.Sprintf("\n\nYou're free of the %s.", sn.kind.Label())
 		if sn.kind == universe.ConsensusCollapse && s.Coordinate().NestingDepth() > 0 && s.Location() != a.homeID {
 			msg += "\n\nBut nobody agreed where that rift went: it leaves you a level further from consensus too."
