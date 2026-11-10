@@ -19,7 +19,7 @@ import { audioOut, isMuted } from "../audio.js";
 // view being shown.
 export function createAmbience() {
   let out = null, master = null, wind = null, rain = null, hum = null, riftHum = null, riftLevel = 0, riftAt = 0;
-  let world = null, running = false, timer = 0, chimeLevel = 0, chimeAt = 0;
+  let world = null, running = false, timer = 0, chimeLevel = 0, chimeAt = 0, quakeAt = 0;
 
   function init() {
     if (out) return true;
@@ -191,6 +191,15 @@ export function createAmbience() {
       if (surface === "water") thud(1400, 0.12, 0.18, 0, "bandpass");
       else if (surface === "snow") thud(500, 0.09, 0.2);
       else thud(surface === "paving" ? 1800 : 900, 0.06, 0.16);
+    },
+    // quake is a reality coming apart: a low rumble, more often and louder
+    // as the end nears (level 0 to 1).
+    quake(level) {
+      if (!running || !out || isMuted() || level <= 0) return;
+      const t = performance.now(), every = 1600 - 1100 * level;
+      if (t - quakeAt < every) return;
+      quakeAt = t;
+      thud(90 + 60 * Math.random(), 0.7, 0.12 + 0.3 * level);
     },
     // shutter is a camera's click.
     shutter() {

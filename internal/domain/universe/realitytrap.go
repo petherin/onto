@@ -77,3 +77,18 @@ func (t RealityTrap) Label() string {
 	}
 	return ""
 }
+
+// UnstableChance is how likely a reality away from base is to be unstable:
+// it starts coming apart as you arrive (see the application's collapses).
+const UnstableChance = 0.10
+
+// IsUnstable reports whether the reality c is in comes apart round whoever
+// arrives in it (never base reality, nor one holding a snare). It is the
+// reality's own, seeded like its snare, so the same each time.
+func IsUnstable(c CoordinateVO) bool {
+	if c.NestingDepth() == 0 || RealityTrapOf(c) != NoRealityTrap {
+		return false
+	}
+	h := realityKey(c) >> 40
+	return float64(h%10000)/10000 < UnstableChance
+}

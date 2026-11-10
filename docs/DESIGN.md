@@ -569,17 +569,23 @@ Built so far:
   stars on a daily), Deep diver (five levels of reality from home at once)
   and Thrown out (reality threw you home), announced as they are earned and
   kept in the journal.
+- **Collapsing realities.** About one reality in ten (never one holding a
+  snare) is unstable (universe.IsUnstable, seeded by the reality): it starts
+  coming apart as you arrive. Its rifts close one by one over a minute of
+  real time, the furthest-reaching first and the ways back last; ordinary
+  travel goes on to the end, and home is always open. Get out by a rift
+  still open and you're out in time (an achievement); still there at the
+  end, and it throws you home, dropping what you carried. The server keeps
+  the clock (so it holds from the command line too) and sends the walk view
+  its schedule, which counts down in step: closed rifts go dark, those about
+  to close flicker red, the edges redden, debris falls and a rumble grows.
 
 ### What to build next, in order
 
-1. **Collapsing realities.** Now and then a reality starts to come apart
-   round you: rifts begin closing, one by one, with sound and light to warn
-   you, and you must get out in time. Short bursts of tension between the
-   slower planning.
-2. **Your other selves.** In far realities, people who are you: they give
+1. **Your other selves.** In far realities, people who are you: they give
    hints about where an artefact lies, trade, or have left notes in places
    you haven't been yet. The dog that knows your name is the first of them.
-3. **Ghost runs.** Every reality is generated the same for everyone, so a
+2. **Ghost runs.** Every reality is generated the same for everyone, so a
    daily expedition can show other players' trails, or your own best run to
    race.
 

@@ -93,6 +93,7 @@ on("state", ({ state: s, prev, mode }) => {
   target = null;
   if (titleEl) titleEl.textContent = (sess.ShortOntoAddress || "").replace(/^onto:\/\//, "");
   way = guide(sess, s.graph, world.portals);
+  if (sess.Collapse) serverOffset = sess.Collapse.Now - Date.now();
   celebrate(prev, sess);
   showCamera(sess);
   if (mode) startEffect(effectSpec(mode).kind, modeStyle(mode).rgb, effectSpec(mode).duration);
@@ -397,6 +398,7 @@ function checkPortals(from) {
   // On a walk to a portal, only that one takes you.
   const candidates = target && target.portal ? [target.portal] : world.portals;
   for (const p of candidates) {
+    if (riftClosed(p)) continue;
     const d = Math.hypot(p.x - player.x, p.z - player.z);
     if (d < nearest) { nearest = d; hit = p; }
   }
@@ -405,7 +407,7 @@ function checkPortals(from) {
   if (pending) return;
   // (Not a wrap round a looping reality, which jumps you across the place.)
   const step = from ? Math.hypot(player.x - from.x, player.z - from.z) : 0;
-  const passed = step > 0 && step < 5 && candidates.find((p) => crossed(p, from, player));
+  const passed = step > 0 && step < 5 && candidates.find((p) => !riftClosed(p) && crossed(p, from, player));
   if (passed) enter(passed);
   else if (nearest < reach) enter(hit);
 }
@@ -627,6 +629,7 @@ function draw(t) {
   post(cam, t);
   unease(t);
   snareFx(t);
+  collapseFx(cam, opts.warp, t);
   shutterFlash(t);
   drawParty(t);
   drawEffect(t);
@@ -837,6 +840,82 @@ function footRings(cam, t) {
 // steady, a darkening, wavering rim once unsettled, and once slipping a red
 // rim with bands of the picture tearing loose. (Drawn over the picture, not
 // from it, so it costs a phone nothing.)
+// ── A reality coming apart ───────────────────────────────────────────────────
+
+// The server's clock, as the last state gave it (its time less ours), so the
+// countdown and the rifts closing keep to the server's schedule.
+let serverOffset = 0;
+const serverNow = () => Date.now() + serverOffset;
+// The command that takes each rift, as the server's collapse names it.
+const RIFT_KEY = { quantum: "shift", hubble: "hubble", universe: "universe", math: "mathematical", simulation: "simulate", consensus: "drift", observer: "observe", time: "time" };
+const riftKey = (p) => (p.back ? p.command : RIFT_KEY[p.mode] || p.command);
+// riftClosed reports whether a rift has closed in the collapse under way.
+function riftClosed(p) {
+  const c = state && state.session && state.session.Collapse;
+  if (!c || p.kind !== "rift") return false;
+  const at = c.Closes[riftKey(p)];
+  return at !== undefined && serverNow() >= at;
+}
+let collapseSent = 0;
+
+// collapseFx shows a reality coming apart: closed rifts dark and dead,
+// those about to close flickering red, the edges of the view reddening and
+// debris falling as the end nears, a rumble growing; and at the end, it asks
+// the server to finish it.
+function collapseFx(cam, warp, t) {
+  const c = state && state.session && state.session.Collapse;
+  if (!c) { sound.quake(0); return; }
+  const now = serverNow(), left = Math.max(0, c.EndsAt - now), k = Math.min(1, 1 - left / 60000);
+  sound.quake(k);
+  const W = canvas.width, H = canvas.height;
+  ctx.save();
+  for (const p of world.portals) {
+    if (p.kind !== "rift") continue;
+    const at = c.Closes[riftKey(p)];
+    if (at === undefined) continue;
+    const q = [p.x, (p.y || 0) + p.h / 2 + 0.3, p.z], w = warp ? warp(q) : q;
+    const v = toCamera(cam, w[0], w[1], w[2]);
+    if (v[2] < 0.5) continue;
+    const [sx, sy] = project(cam, v), r = (p.w * cam.f) / v[2], ry = r * (p.h / 2) / p.w;
+    if (now >= at) {
+      ctx.fillStyle = "rgba(12,10,16,0.82)";
+      ctx.beginPath(); ctx.ellipse(sx, sy, r * 1.05, ry * 1.05, 0, 0, TAU); ctx.fill();
+    } else if (at - now < 4000 && !reduced) {
+      ctx.strokeStyle = `rgba(255,60,60,${0.4 + 0.4 * Math.sin(t / 60)})`;
+      ctx.lineWidth = Math.max(2, r * 0.08);
+      ctx.beginPath(); ctx.ellipse(sx, sy, r * 1.1, ry * 1.1, 0, 0, TAU); ctx.stroke();
+    }
+  }
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (0.6 - 0.3 * k), W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, "rgba(180,30,20,0)");
+  g.addColorStop(1, `rgba(180,30,20,${0.2 + 0.5 * k})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+  if (!reduced) {
+    ctx.strokeStyle = "rgba(230,220,210,0.5)";
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 10 + 30 * k; i++) {
+      const x = ((i * 137.7) % 1) * W + Math.sin(i) * 40, y = ((t / (700 - 300 * k) + i * 0.173) % 1) * H;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y + 10 + 20 * k); ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // The end: the server throws you out (once; it answers with the new state).
+  if (left === 0 && performance.now() - collapseSent > 5000) {
+    collapseSent = performance.now();
+    run("where").catch((err) => console.warn("The collapse didn't reach the server:", err));
+  }
+}
+
+// collapseHint is the countdown, for the bar along the bottom.
+function collapseHint() {
+  const c = state && state.session && state.session.Collapse;
+  if (!c || !world) return null;
+  const left = Math.max(0, Math.ceil((c.EndsAt - serverNow()) / 1000));
+  const open = world.portals.filter((p) => p.kind === "rift" && c.Closes[riftKey(p)] !== undefined && !riftClosed(p)).length;
+  return `This reality is coming apart: ${left}s! ${open ? `${open} ${open === 1 ? "rift is" : "rifts are"} still open here.` : "Every rift here has closed."} Get out, or go home.`;
+}
+
 // photograph notes the oddities here in the field journal: a click and a
 // flash of white, whatever the journal makes of it.
 let flashAt = -1e9;
@@ -1101,6 +1180,17 @@ function celebrate(prev, sess) {
     notice = { text: `You learned to ${word}! Its rifts are open to you now.`, until: performance.now() + 6000, good: true };
     return;
   }
+  if (sess.Collapse && !prev.Collapse) {
+    notice = { text: "The ground shudders: this reality is coming apart! Get out before its rifts close.", until: performance.now() + 6000 };
+    return;
+  }
+  if (prev.Collapse && !sess.Collapse) {
+    const thrown = state && /comes apart round you/.test(state.response || "");
+    notice = thrown ? { text: "The reality came apart round you: thrown home.", until: performance.now() + 6000 }
+      : { text: "You're out in time! Behind you the reality folds away.", until: performance.now() + 5000, good: true };
+    if (!thrown) party = { start: performance.now(), big: false, bits: confetti(60) };
+    return;
+  }
   if (sess.Snare && (!prev.Snare || prev.Snare.Kind !== sess.Snare.Kind)) {
     notice = { text: `A snare: ${sess.Snare.Label}! ${cap(sess.Snare.Escape)}.`, until: performance.now() + 6000 };
     return;
@@ -1263,7 +1353,7 @@ function showPeek() {
   const snared = sn ? `Snared: ${sn.Label}${sn.Creature ? ` (you sense as a ${sn.Creature})` : ""} — ${sn.Escape}, or go home.` : null;
   const odd = state && state.session && state.session.Journal && (state.session.Journal.New || []).length
     ? "📷 Something here isn't in your field journal yet: press P, or the camera." : null;
-  const text = p ? `${p.title} — ${p.peek}` : snared || goal || hunt || shardHunt || clue || odd || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
+  const text = collapseHint() || (p ? `${p.title} — ${p.peek}` : snared || goal || hunt || shardHunt || clue || odd || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.");
   if (peekEl.textContent !== text) peekEl.textContent = text;
   peekEl.classList.toggle("ahead", !!p);
 }

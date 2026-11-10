@@ -90,6 +90,8 @@ type SessionSnapshot struct {
 	Snare *SnareSnapshot
 	// Journal is the field journal at a glance.
 	Journal JournalSnapshot
+	// Collapse is the collapse under way where you are (nil for none).
+	Collapse *CollapseSnapshot
 
 	// Scene is how the current place reads from inside its reality: one note
 	// per axis that has left base reality (universe.SceneNotes). Peeks gives,
@@ -371,6 +373,7 @@ func (a *App) addProgress(snap *SessionSnapshot) {
 	snap.DebtOn, snap.Debt, snap.DebtLimit, snap.DebtState = s.DebtOn(), s.Debt(), exploration.DebtLimit, DebtState(s.Debt())
 	snap.Snare = a.snareSnapshot()
 	snap.Journal = a.journalSnapshot()
+	snap.Collapse = a.collapseSnapshot()
 	for _, m := range a.Locked() {
 		snap.Locked = append(snap.Locked, string(m))
 	}

@@ -456,3 +456,22 @@ test("photographs the oddities of another reality for the field journal", async 
   await expect(page.locator("#log")).toContainText("Click");
   expect(errors).toEqual([]);
 });
+
+test("a reality coming apart counts down, and getting out in time is a relief", async ({ page, request }) => {
+  test.setTimeout(60000);
+  const errors = watchErrors(page);
+  await page.goto("/");
+  await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
+  // Q2, two drifts from consensus, is unstable (universe.IsUnstable).
+  const exec = async (command) => (await (await request.post("/api/execute", { data: { command } })).json());
+  for (const c of ["shift", "shift", "drift"]) await exec(c);
+  const arrived = await exec("drift");
+  expect(arrived.response).toContain("coming apart");
+  expect(arrived.session.Collapse).toBeTruthy();
+  await page.reload();
+  await expect(page.locator("#world-peek")).toContainText("coming apart", { timeout: 15000 });
+  const out = await exec("align");
+  expect(out.response).toContain("You're out");
+  expect(out.session.Collapse).toBe(null);
+  expect(errors).toEqual([]);
+});
