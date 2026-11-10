@@ -361,3 +361,107 @@ func TestUnlocks_TakeOneThingWhereTwoLie(t *testing.T) {
 	require.NotEmpty(t, s.Carrying())
 	require.Contains(t, a.Execute("take everything"), "Usage")
 }
+
+// snareApp is the real game with every move known, and a snare of kind in
+// every reality three drifts from consensus.
+func snareApp(t *testing.T, kind universe.RealityTrap) *facade.App {
+	t.Helper()
+	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true, UnlockAll: true}
+	state, err := bootstrap.Bootstrap(cfg)
+	require.NoError(t, err)
+	opts := append(bootstrap.AppOptions(cfg, state), facade.WithClock(func() time.Time { return day }),
+		facade.WithSnareRule(func(c universe.CoordinateVO) universe.RealityTrap {
+			if c.Consensus == 3 {
+				return kind
+			}
+			return universe.NoRealityTrap
+		}))
+	a, err := facade.New(state.Universe, state.Repo, state.StartID, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)
+	require.NoError(t, err)
+	return a
+}
+
+func driftThrice(a *facade.App) string {
+	a.Execute("drift")
+	a.Execute("drift")
+	return a.Execute("drift")
+}
+
+func TestSnares_ObserverLock(t *testing.T) {
+	a := snareApp(t, universe.ObserverLock)
+	s := a.SessionEntity()
+	out := driftThrice(a)
+	require.Contains(t, out, "observer lock")
+	creature := s.Coordinate().Observer
+	require.Contains(t, universe.LockCreatures, creature, "pulled into a creature's senses")
+	require.Equal(t, creature, a.Snapshot().Snare.Creature)
+	require.Contains(t, a.Execute("shift"), "caught in a")
+	require.Contains(t, a.Execute("observe back"), "hold you to this place")
+	a.Execute("travel park")
+	out = a.Execute("observe back")
+	require.Contains(t, out, "free of the observer lock")
+	require.Equal(t, "Human", s.Coordinate().Observer)
+	require.Nil(t, a.Snapshot().Snare)
+	require.NotContains(t, a.Execute("shift"), "caught")
+}
+
+func TestSnares_TimeEddy(t *testing.T) {
+	a := snareApp(t, universe.TimeEddy)
+	require.Contains(t, driftThrice(a), "time eddy")
+	require.Contains(t, a.Execute("shift"), "turning in circles")
+	a.Execute("travel park")
+	a.Execute("travel home")
+	require.Contains(t, a.Execute("shift"), "1 more journey")
+	require.Contains(t, a.Execute("travel park"), "circle closes")
+	require.Contains(t, a.Execute("shift"), "free of the time eddy")
+}
+
+func TestSnares_ConsensusCollapse(t *testing.T) {
+	a := snareApp(t, universe.ConsensusCollapse)
+	s := a.SessionEntity()
+	require.Contains(t, driftThrice(a), "consensus collapse")
+	out := a.Execute("shift")
+	require.Contains(t, out, "a level further from consensus")
+	require.Equal(t, 4, s.Coordinate().Consensus, "the rift drifted you too")
+	require.Equal(t, "Q1", s.Coordinate().Quantum)
+}
+
+func TestSnares_SigmaLeak(t *testing.T) {
+	a := snareApp(t, universe.SigmaLeak)
+	s := a.SessionEntity()
+	a.Execute("drift")
+	a.Execute("drift")
+	before := s.Debt()
+	require.Contains(t, a.Execute("drift"), "σ leak")
+	require.InDelta(t, before+3*4+facade.LeakJolt, s.Debt(), 0.001, "a jolt of debt on arrival")
+	before = s.Debt()
+	a.Execute("travel park")
+	require.InDelta(t, before+3*(3*4), s.Debt(), 0.001, "three times the debt while you stay")
+}
+
+func TestSnares_HomeFreesYouAndEachSpringsOnce(t *testing.T) {
+	a := snareApp(t, universe.TimeEddy)
+	require.Contains(t, driftThrice(a), "time eddy")
+	goHome(t, a)
+	require.Nil(t, a.Snapshot().Snare, "home always gets you out")
+	require.NotContains(t, driftThrice(a), "time eddy", "a reality's snare springs once a game")
+	require.Nil(t, a.Snapshot().Snare)
+}
+
+func TestSnares_NeverOnTheWay(t *testing.T) {
+	// Every reality snared: still, the direct route to each objective is clear.
+	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true, UnlockAll: true}
+	state, err := bootstrap.Bootstrap(cfg)
+	require.NoError(t, err)
+	opts := append(bootstrap.AppOptions(cfg, state), facade.WithClock(func() time.Time { return day }),
+		facade.WithSnareRule(func(universe.CoordinateVO) universe.RealityTrap { return universe.TimeEddy }))
+	a, err := facade.New(state.Universe, state.Repo, state.StartID, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)
+	require.NoError(t, err)
+	play(t, a, false)
+	require.True(t, a.Snapshot().Won, "no snare on the way")
+	require.Equal(t, 3, a.Snapshot().Stars)
+	// A wrong turn is.
+	a.Execute("daily")
+	a.Execute("hubble")
+	require.NotNil(t, a.Snapshot().Snare)
+}

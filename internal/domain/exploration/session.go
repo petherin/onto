@@ -126,6 +126,14 @@ func (s *Entity) accrue(towardHome bool) {
 	s.debt += d
 }
 
+// AddDebt adds reality debt not owed to a move (a snare's; nothing when
+// debt is off).
+func (s *Entity) AddDebt(d float64) {
+	if s.debtOn {
+		s.debt += d
+	}
+}
+
 // Drop lets go of the artefact being carried (it is back where it lay, to be
 // found again), and forgets a plain waypoint reached this trip: what the
 // reality takes back when it throws you home. It returns what was dropped

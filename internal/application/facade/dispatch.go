@@ -11,7 +11,9 @@ import (
 func (a *App) Execute(input string) string {
 	doneBefore, reachedBefore, wonBefore := a.session.ObjectiveIndex(), a.session.ReachedTarget(), a.session.Won()
 	debtBefore := a.session.Debt()
+	realityBefore, placeBefore := realityOf(a.session.Coordinate()), a.session.Location()
 	out := a.dispatch(input)
+	out += a.snareNews(realityBefore, placeBefore)
 	out += a.goalBanner(doneBefore, reachedBefore, wonBefore)
 	out += a.debtNews(debtBefore)
 	return out + a.clueNews()
@@ -41,6 +43,9 @@ func (a *App) dispatch(input string) string {
 		}
 	}
 
+	if held := a.snareHold(cmd, args); held != "" {
+		return held
+	}
 	if mode, ok := lockFor(cmd, args); ok && !a.knows(mode) {
 		return a.notYet(mode)
 	}

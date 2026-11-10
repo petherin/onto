@@ -1,0 +1,79 @@
+package universe
+
+import "hash/fnv"
+
+// RealityTrap is a snare a whole reality can hold, sprung when you arrive in
+// it: unlike the trap places (TrapType), which are wired into the map's
+// edges, these change what your moves do while you are there. Which reality
+// holds which is seeded from the reality itself (not the place), so it is the
+// same each time and everywhere in it. Base reality holds none.
+type RealityTrap string
+
+const (
+	// NoRealityTrap marks an ordinary reality.
+	NoRealityTrap RealityTrap = ""
+	// ObserverLock pulls you into a creature's senses as you arrive; no rift
+	// will take you until you have walked somewhere else and stepped back
+	// into your own (observe back).
+	ObserverLock RealityTrap = "observer-lock"
+	// TimeEddy turns time in circles here: no rift opens until you have
+	// walked the circle round (three journeys).
+	TimeEddy RealityTrap = "time-eddy"
+	// ConsensusCollapse means nobody agrees where the rifts go, so each one you
+	// take from here leaves you drifted a level further from consensus too.
+	ConsensusCollapse RealityTrap = "consensus-collapse"
+	// SigmaLeak means reality leaks away round you: your reality debt jumps as you
+	// arrive, and builds three times as fast while you stay.
+	SigmaLeak RealityTrap = "sigma-leak"
+)
+
+// RealityTraps are the snares, in no particular order.
+var RealityTraps = []RealityTrap{ObserverLock, TimeEddy, ConsensusCollapse, SigmaLeak}
+
+// RealityTrapChance is how likely a reality away from base is to hold a snare.
+const RealityTrapChance = 0.15
+
+// LockCreatures are the senses an observer lock can pull you into.
+var LockCreatures = []string{"bat", "dog", "owl", "snake", "bee"}
+
+// realityKey is the reality c is in, whatever the place.
+func realityKey(c CoordinateVO) uint64 {
+	c.Location = ""
+	h := fnv.New64a()
+	_, _ = h.Write([]byte("onto snare " + c.OntoAddress()))
+	return h.Sum64()
+}
+
+// RealityTrapOf is the snare the reality c is in holds (NoRealityTrap for
+// none, and always in base reality).
+func RealityTrapOf(c CoordinateVO) RealityTrap {
+	if c.NestingDepth() == 0 {
+		return NoRealityTrap
+	}
+	h := realityKey(c)
+	if float64(h%10000)/10000 >= RealityTrapChance {
+		return NoRealityTrap
+	}
+	return RealityTraps[(h>>20)%uint64(len(RealityTraps))]
+}
+
+// LockCreature is the creature whose senses an observer lock in c's reality
+// pulls you into.
+func LockCreature(c CoordinateVO) string {
+	return LockCreatures[(realityKey(c)>>32)%uint64(len(LockCreatures))]
+}
+
+// Label names the snare.
+func (t RealityTrap) Label() string {
+	switch t {
+	case ObserverLock:
+		return "observer lock"
+	case TimeEddy:
+		return "time eddy"
+	case ConsensusCollapse:
+		return "consensus collapse"
+	case SigmaLeak:
+		return "σ leak"
+	}
+	return ""
+}
