@@ -221,7 +221,7 @@ test("plays moves from the scene view", async ({ page }) => {
   await expect(page.locator("#axes .badge", { hasText: "observer" })).toHaveText("observer Bat");
 
   // A door is ordinary travel within this reality.
-  const door = page.locator(".scene-door").first();
+  const door = page.locator(".scene-door[data-travel]").first();
   const dest = (await door.locator(".door-name").textContent()).trim();
   await door.click();
   await expect(page.locator("#scene-title")).toHaveText(dest);
@@ -436,5 +436,23 @@ test("sets out on the day's expedition and finds the first artefact by walking t
   if (sess.Debt > 0) await expect(page.locator("#debt-value")).not.toHaveText("0");
   await expect.poll(() => view.evaluate((v) => v.walkState().artefact)).toBe(null);
   expect((await exec("where")).Carrying).toBe(a.name);
+  expect(errors).toEqual([]);
+});
+
+test("photographs the oddities of another reality for the field journal", async ({ page }) => {
+  test.setTimeout(60000);
+  const errors = watchErrors(page);
+  await page.goto("/");
+  const view = page.locator("#world-view");
+  await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
+  await expect(page.locator("#world-camera")).toBeVisible();
+  await page.fill("#cmd", "shift");
+  await page.press("#cmd", "Enter");
+  await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Home");
+  // Something odd here, not yet in the journal: the camera says so.
+  await expect(page.locator("#world-camera")).toHaveClass(/has-new/);
+  await page.locator("#world-camera").click();
+  await expect(page.locator("#world-camera")).not.toHaveClass(/has-new/);
+  await expect(page.locator("#log")).toContainText("Click");
   expect(errors).toEqual([]);
 });

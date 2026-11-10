@@ -37,3 +37,17 @@ func TestJSONUnlocks_RoundTrip(t *testing.T) {
 		t.Fatalf("got %v, %v", got, err)
 	}
 }
+
+func TestJSONJournal_RoundTrip(t *testing.T) {
+	store := NewJSONJournal(filepath.Join(t.TempDir(), "journal.json"))
+	if got, err := store.Load(); err != nil || len(got.Photos) != 0 {
+		t.Fatalf("empty to begin with, got %v, %v", got, err)
+	}
+	want := game.Journal{Photos: []string{"two-moons", "sky-grid"}, Achievements: []string{"first-photo"}}
+	if err := store.Save(want); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.Load(); err != nil || len(got.Photos) != 2 || got.Achievements[0] != "first-photo" {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}

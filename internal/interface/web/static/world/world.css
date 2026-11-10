@@ -24,6 +24,18 @@
   position: absolute; left: 14px; top: 12px; max-width: calc(100% - 28px); pointer-events: none;
   font: 12px ui-monospace, monospace; color: #fff; text-shadow: 0 1px 3px #000; overflow-wrap: anywhere;
 }
+.world-camera {
+  position: absolute; right: 14px; top: 10px; z-index: 3;
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(10, 14, 24, 0.6); color: #fff; font-size: 20px; cursor: pointer;
+}
+.world-camera.has-new { border-color: #ffd65c; box-shadow: 0 0 0 0 rgba(255, 214, 92, 0.7); animation: camera-pulse 1.6s ease-out infinite; }
+@keyframes camera-pulse { to { box-shadow: 0 0 0 12px rgba(255, 214, 92, 0); } }
+@media (prefers-reduced-motion: reduce) { .world-camera.has-new { animation: none; } }
+.world-camera-count {
+  position: absolute; right: -4px; top: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 4px; box-sizing: border-box;
+  background: #ffd65c; color: #111; font: 600 11px/18px ui-sans-serif, system-ui, sans-serif;
+}
 .world-peek {
   position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(640px, calc(100% - 330px));
   padding: 9px 14px; border-radius: 12px; pointer-events: none;

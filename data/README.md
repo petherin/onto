@@ -15,5 +15,6 @@ If you want to point the app at a different save file, set the
 `ONTO_DATA_FILE` environment variable.
 
 Personal bests on the daily expeditions are kept beside it, in `bests.json`,
-and the reality moves you have learned in `unlocks.json` (neither committed;
-`ONTO_BESTS_FILE` and `ONTO_UNLOCKS_FILE` move them).
+the reality moves you have learned in `unlocks.json`, and your field journal
+and achievements in `journal.json` (none committed; `ONTO_BESTS_FILE`,
+`ONTO_UNLOCKS_FILE` and `ONTO_JOURNAL_FILE` move them).

@@ -62,6 +62,7 @@
         <canvas id="world-canvas" class="world-canvas" tabindex="0" aria-label="The place you are in, in 3D: walk with W A S D or the arrow keys, drag to look"></canvas>
         <div class="world-reticle" aria-hidden="true"></div>
         <div id="world-title" class="world-title"></div>
+        <button id="world-camera" class="world-camera" type="button" title="Photograph the oddities here for your field journal (P)">📷<span id="world-camera-count" class="world-camera-count" hidden></span></button>
         <div id="world-peek" class="world-peek"></div>
         <form id="world-ask" class="world-ask" hidden autocomplete="off"></form>
         <div id="world-pad" class="world-pad" aria-label="Walk">
@@ -158,18 +159,19 @@
           You start at home in Leeds. As well as ordinary places you can walk to, you can
           step into other versions of reality that physicists and philosophers have
           proposed: a neighbouring quantum branch, a distant region of the universe with
-          a different history, a computer simulation, a dream, the world as a bat
-          perceives it, or another moment in time. Every place and every reality you
-          reach is drawn on the 3D map.</p>
+          a different history, a computer simulation, a world where people no longer agree
+          what is real, the world as a bat perceives it, or another moment in time.</p>
         <ul class="help-steps">
-          <li><b>Go somewhere:</b> double-click (or double-tap) a place on the map.</li>
-          <li><b>Change reality:</b> the dashed circles around you are new realities.
-            Double-click one to step into it. Each move costs energy.</li>
-          <li><b>Your goal:</b> the bar under the header shows your quest. Reach each
-            target, then come back <b>home</b>, using as little energy as you can for
-            more stars.</li>
-          <li><b>Start again:</b> <b>home</b> takes you back where you began;
-            <b>reset map</b> clears everything you've explored.</li>
+          <li><b>Walk about:</b> <b>W A S D</b> or the arrow keys (shift to hurry), drag to
+            look, click the ground to walk there; on a phone, drag to look and use the pad.</li>
+          <li><b>Go places:</b> the gates round the plaza lead to other places; the
+            <b>rifts</b> hidden about each place lead to other realities. Walk into one, or click it.</li>
+          <li><b>Your goal:</b> recover the artefacts your <b>expedition</b> asks for and
+            bring each one home (the bar under the header says which, and where).</li>
+          <li><b>Other views:</b> the view button (or <b>V</b>) switches to the scene (the place
+            in words and pictures) and the 3D map of everywhere you've been.</li>
+          <li><b>Start again:</b> <b>home</b> takes you back where you began; <b>today</b>
+            starts the day's expedition; <b>reset map</b> clears everything you've explored.</li>
         </ul>
         <h3>Reality transitions</h3>
         <p>Every place you visit has an <b>onto address</b> — a coordinate not just in
@@ -207,14 +209,46 @@
           with two fingers to pan, and pinch to zoom.</p>
         <div id="help-axes" class="help-axes"></div>
         <h3>Playing the game</h3>
-        <p>When a game is in force you start with a regenerating <b>energy</b> pool that every
-          move spends against (each successful move refills a little of it). A move you cannot afford is refused and costs nothing. Your
-          goal is a <b>quest</b> of round trips: reach each target coordinate in order
-          and return home after each — the last return home wins. Returning home is
-          always allowed even if it overspends. Your score is a 1–3 star rating for how
-          close to <b>par</b> (the optimal cost) you played.</p>
-        <p>To explore without the energy limit, turn the game off with the <b>🎮 game</b>
-          button (or <code>game off</code>): there is then no limit and no objective.
+        <p><b>Expeditions.</b> Each game is an expedition to recover two or three
+          <b>artefacts</b> (the brass key, a jar of bottled starlight, a compass that points
+          home…), one at a time: find it, carry it home, then set out for the next. The last
+          one home wins. <b>today</b> (or <code>daily</code>) starts the day's expedition, the
+          same for everyone; <b>new quest</b> starts a random one. Your best each day is kept.</p>
+        <p><b>Clues.</b> Where an artefact lies is a clue: the place, and what its reality is
+          like, as something seen there: <i>Station — “Every clock runs a minute fast.”</i>
+          Work out which reality fits from the scene notes, the glimpse each rift gives of
+          what lies beyond it, and what you see through it. There's no beacon until you
+          arrive in the right reality; then a column of light guides you to the place.
+          <code>hint</code> gives the reality away, for 25.</p>
+        <p><b>Finding it.</b> The artefact is hidden about the place on a stone plinth,
+          glinting, and it chimes, louder as you get closer. Walk up to it and it's yours.
+          (From the command line or the scene, <code>search</code> finds it, for 30.)</p>
+        <p><b>Energy and stars.</b> Every move spends energy from a pool that refills a
+          little after each move; a move you can't afford is refused and costs nothing.
+          <b>Par</b> is the cheapest way round; finish at par for three stars, within twice
+          par for two. Going home is always allowed.</p>
+        <p><b>Reality debt.</b> The further from home, the faster reality tires of you
+          (faster still while you carry an artefact): the <b>debt</b> bar fills with every
+          move that doesn't head home. Past 50 no energy comes back; past 75 every move
+          costs 10 more; at 100 reality throws you home, and what you were carrying falls
+          back where you found it. Going home clears it.</p>
+        <p><b>Moves to learn.</b> You start knowing how to walk, <code>shift</code> to another
+          quantum branch and travel in <code>time</code>. The rest are learned in order by
+          finding a <b>shard</b> of each rift: a glowing crystal hidden somewhere in a reality
+          the move before it reaches. Until then those rifts are sealed and grey; trying one
+          tells you where its shard lies. <code>moves</code> lists what you know.</p>
+        <p><b>Snares.</b> About one reality in seven holds a trap: an <i>observer lock</i>
+          (you sense as a bat or a dog until you walk somewhere else and
+          <code>observe back</code>), a <i>time eddy</i> (no rift opens until you've made three
+          journeys), <i>consensus collapse</i> (any rift you take drifts you further) or a
+          <i>σ leak</i> (debt builds three times as fast). They never lie on the way to what
+          you're after, only on wrong turns; <b>home</b> always gets you out.</p>
+        <p><b>Field journal.</b> Every strange thing a reality shows is an oddity to
+          photograph: press <b>P</b> or the <b>📷</b> camera (it pulses when there's
+          something new). Rarer finds score more, each page of the journal earns a title,
+          and achievements come as you go. <code>journal</code> reads it back.</p>
+        <p>To explore without any of this, turn the game off with the <b>🎮 game</b>
+          button (or <code>game off</code>): no energy limit, no objective, every move free.
           Turning it back on starts a fresh game from wherever you are.</p>
       </div>
     </div>

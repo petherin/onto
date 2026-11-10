@@ -3,6 +3,7 @@ package universe
 import (
 	"fmt"
 	"hash/fnv"
+	"sort"
 	"strings"
 	"time"
 )
@@ -298,4 +299,45 @@ func init() {
 	}
 	ObserverAxis.peekPrompt = "Choose another way of perceiving this place."
 	TimeAxis.peekPrompt = "Choose a moment to visit."
+}
+
+// OddityVO is one change a reality can show (a scene note's line): the move
+// whose realities show it, its visual name, and its sentence (said of "this
+// place").
+type OddityVO struct {
+	Mode   TravelModeVO
+	Visual string
+	Text   string
+}
+
+// Oddities lists every change a reality can show, worth noting, by the move
+// whose realities show it (not the present day, which is no oddity, nor an
+// undescribed observer's senses).
+func Oddities() []OddityVO {
+	var out []OddityVO
+	add := func(mode TravelModeVO, pool []lensLine) {
+		for _, l := range pool {
+			out = append(out, OddityVO{Mode: mode, Visual: l.visual, Text: strings.ReplaceAll(l.text, "%s", "this place")})
+		}
+	}
+	add(QuantumShift, quantumDetails)
+	add(HubbleShift, hubbleHistories)
+	add(UniverseShift, universePhysics)
+	add(MathematicalShift, mathBreaks)
+	add(SimulationEntry, simulationGlitches)
+	add(ConsensusShift, consensusDrifts)
+	names := make([]string, 0, len(observerSenses))
+	for n := range observerSenses {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		out = append(out, OddityVO{Mode: ObserverShift, Visual: observerSenses[n].visual, Text: observerSenses[n].text})
+	}
+	for _, e := range eras {
+		if e.line.visual != "era-present" {
+			out = append(out, OddityVO{Mode: TimeShift, Visual: e.line.visual, Text: e.line.text})
+		}
+	}
+	return out
 }

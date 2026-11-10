@@ -552,22 +552,34 @@ Built so far:
   The walk view names the snare and the way out, and shows each: an eddy's
   rings turning in from the edges, a collapse's doubled, sliding rim, a
   leak's motes draining upward.
+- **The field journal.** Every change a reality can show is an *oddity*
+  (universe.Oddities: 67 of them, from a door painted a colour you don't
+  remember to parallel lines meeting past the doorway). `photograph` (the
+  walk view's camera, or P) notes those where you stand in a journal kept
+  between games (`journal.json`), one page for the realities each move
+  reaches. Rarer finds score more: 1 for a quantum branch's, drifted
+  consensus's or another creature's; 2 for a simulation's or another
+  time's; 5 for a distant Hubble volume's; 10 and 20 for another universe's
+  and mathematics' (beyond any traveller's energy, but there to find). Each
+  page earns a title at a few photographs (Branch-walker, Dissenter,
+  Many-eyed, Glitch-hunter, Time-tourist, Far-voyager). The camera pulses
+  while something here isn't in the journal yet. `journal` reads it back.
+- **Achievements.** Shutterbug (your first photograph), the pages' titles,
+  Pathfinder (every move learned), Slipped the snare, Perfect day (three
+  stars on a daily), Deep diver (five levels of reality from home at once)
+  and Thrown out (reality threw you home), announced as they are earned and
+  kept in the journal.
 
 ### What to build next, in order
 
-1. **Field journal and photographs.** Photograph oddities in the walk view
-   (two moons, the dog that knows your name, rain falling up) to fill a
-   journal; rarer finds score more, and a full page earns a title. Exploring
-   for its own sake, rewarded. Achievements belong here too: every Tegmark
-   level visited, a win with energy to spare, home restored by hand.
-2. **Collapsing realities.** Now and then a reality starts to come apart
+1. **Collapsing realities.** Now and then a reality starts to come apart
    round you: rifts begin closing, one by one, with sound and light to warn
    you, and you must get out in time. Short bursts of tension between the
    slower planning.
-3. **Your other selves.** In far realities, people who are you: they give
+2. **Your other selves.** In far realities, people who are you: they give
    hints about where an artefact lies, trade, or have left notes in places
    you haven't been yet. The dog that knows your name is the first of them.
-4. **Ghost runs.** Every reality is generated the same for everyone, so a
+3. **Ghost runs.** Every reality is generated the same for everyone, so a
    daily expedition can show other players' trails, or your own best run to
    race.
 

@@ -16,7 +16,7 @@
 // a phone, drag to look and use the pad, or tap.
 
 import { effectSpec, modeStyle, sessionMoved } from "../logic.js";
-import { runMove, state } from "../api.js";
+import { run, runMove, state } from "../api.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { findView, isActive, on, registerView } from "../views.js";
 import { SEEING, seePixels } from "../seeing.js";
@@ -33,6 +33,8 @@ const root = document.getElementById("world-view");
 const canvas = document.getElementById("world-canvas");
 const ctx = canvas ? canvas.getContext("2d") : null;
 const titleEl = document.getElementById("world-title");
+const cameraEl = document.getElementById("world-camera");
+const cameraCount = document.getElementById("world-camera-count");
 const peekEl = document.getElementById("world-peek");
 const askEl = document.getElementById("world-ask");
 const padEl = document.getElementById("world-pad");
@@ -92,6 +94,7 @@ on("state", ({ state: s, prev, mode }) => {
   if (titleEl) titleEl.textContent = (sess.ShortOntoAddress || "").replace(/^onto:\/\//, "");
   way = guide(sess, s.graph, world.portals);
   celebrate(prev, sess);
+  showCamera(sess);
   if (mode) startEffect(effectSpec(mode).kind, modeStyle(mode).rgb, effectSpec(mode).duration);
   else if (travelledFrom) startEffect("travel", "110,168,255", 700);
   resize();
@@ -624,6 +627,7 @@ function draw(t) {
   post(cam, t);
   unease(t);
   snareFx(t);
+  shutterFlash(t);
   drawParty(t);
   drawEffect(t);
   showPeek();
@@ -833,6 +837,35 @@ function footRings(cam, t) {
 // steady, a darkening, wavering rim once unsettled, and once slipping a red
 // rim with bands of the picture tearing loose. (Drawn over the picture, not
 // from it, so it costs a phone nothing.)
+// photograph notes the oddities here in the field journal: a click and a
+// flash of white, whatever the journal makes of it.
+let flashAt = -1e9;
+function photograph() {
+  flashAt = performance.now();
+  sound.shutter();
+  run("photograph").catch((err) => console.warn("The photograph didn't reach the server:", err));
+}
+cameraEl?.addEventListener("click", photograph);
+
+function shutterFlash(t) {
+  const age = t - flashAt;
+  if (age < 0 || age > 300) return;
+  ctx.save();
+  ctx.fillStyle = `rgba(255,255,255,${0.85 * (1 - age / 300)})`;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+}
+
+// showCamera marks the camera when something here isn't in the journal yet.
+function showCamera(sess) {
+  if (!cameraEl) return;
+  const n = (sess && sess.Journal && sess.Journal.New || []).length;
+  cameraEl.classList.toggle("has-new", n > 0);
+  cameraCount.hidden = n === 0;
+  cameraCount.textContent = n;
+  cameraEl.title = n ? `Photograph ${n} ${n === 1 ? "oddity" : "oddities"} here for your field journal (P)` : "Photograph the oddities here for your field journal (P)";
+}
+
 // snareFx shows the snare holding you, over the picture: a time eddy's
 // slow rings turning in from the edges, consensus collapse's world not
 // quite agreeing with itself (a doubled, sliding rim), a σ leak's motes of
@@ -1048,6 +1081,18 @@ function beacon(cam, warp, t) {
 function celebrate(prev, sess) {
   if (!prev) return;
   const before = notice;
+  // An achievement, or the journal filling.
+  const got = ((sess.Journal || {}).Achievements || []).filter((a) => !((prev.Journal || {}).Achievements || []).includes(a));
+  if (got.length) {
+    party = { start: performance.now(), big: true, bits: confetti(140) };
+    notice = { text: `🏅 Achievement: ${got.join(", ")}!`, until: performance.now() + 6000, good: true };
+    return;
+  }
+  const more = ((sess.Journal || {}).Photos || 0) - ((prev.Journal || {}).Photos || 0);
+  if (more > 0) {
+    notice = { text: `📷 ${more} new ${more === 1 ? "oddity" : "oddities"} for your journal (${sess.Journal.Photos} of ${sess.Journal.Total}, ${sess.Journal.Score} points).`, until: performance.now() + 4500, good: true };
+    return;
+  }
   // A move learned: the biggest news of all.
   const learned = (prev.Locked || []).filter((m) => !(sess.Locked || []).includes(m));
   if (learned.length && sess.HasEnergy) {
@@ -1216,7 +1261,9 @@ function showPeek() {
   const learn = state && state.session && state.session.Shard && state.session.HasEnergy ? `A shard of the ${state.session.Shard.Mode} rift lies at ${state.session.Shard.Clue}` : null;
   const sn = state && state.session && state.session.Snare;
   const snared = sn ? `Snared: ${sn.Label}${sn.Creature ? ` (you sense as a ${sn.Creature})` : ""} — ${sn.Escape}, or go home.` : null;
-  const text = p ? `${p.title} — ${p.peek}` : snared || goal || hunt || shardHunt || clue || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
+  const odd = state && state.session && state.session.Journal && (state.session.Journal.New || []).length
+    ? "📷 Something here isn't in your field journal yet: press P, or the camera." : null;
+  const text = p ? `${p.title} — ${p.peek}` : snared || goal || hunt || shardHunt || clue || odd || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
   if (peekEl.textContent !== text) peekEl.textContent = text;
   peekEl.classList.toggle("ahead", !!p);
 }
@@ -1252,6 +1299,7 @@ window.addEventListener("keydown", (e) => {
   if (!isActive("world") || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
   const help = document.getElementById("help-modal");
   if (help && !help.classList.contains("hidden")) return;
+  if (e.code === "KeyP" && !e.repeat) { photograph(); return; }
   if (!MOVE_KEYS.has(e.code)) return;
   keys.add(e.code);
   if (e.code.startsWith("Arrow")) e.preventDefault();

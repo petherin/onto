@@ -109,6 +109,12 @@ type App struct {
 	snare     *snare
 	sprung    map[string]bool
 	snareRule func(universe.CoordinateVO) universe.RealityTrap
+	freed     bool // a snare let go, its achievement still to award
+	// photos and earned are the field journal's oddities photographed and
+	// the achievements earned (by visual name and id), kept in journalStore.
+	photos       map[string]bool
+	earned       map[string]bool
+	journalStore JournalStore
 	// questKey names the quest being played, for its personal best
 	// (game.DailyKey for a day's expedition; "" for one not kept), and
 	// questLabel says what it is.

@@ -29,6 +29,7 @@ export default defineConfig({
       ONTO_WEB_ADDR: `127.0.0.1:${PORT}`,
       ONTO_DATA_FILE: join(tmpdir(), `onto-e2e-${process.pid}.json`),
       ONTO_BESTS_FILE: join(tmpdir(), `onto-e2e-bests-${process.pid}.json`),
+      ONTO_JOURNAL_FILE: join(tmpdir(), `onto-e2e-journal-${process.pid}.json`),
       // Every reality move known from the start: the tests take rifts of all
       // kinds (learning them is covered by the Go and unit tests).
       ONTO_UNLOCK_ALL: "1",

@@ -465,3 +465,55 @@ func TestSnares_NeverOnTheWay(t *testing.T) {
 	a.Execute("hubble")
 	require.NotNil(t, a.Snapshot().Snare)
 }
+
+// memJournal keeps the field journal in memory.
+type memJournal struct{ saved game.Journal }
+
+func (m *memJournal) Load() (game.Journal, error) { return m.saved, nil }
+func (m *memJournal) Save(j game.Journal) error   { m.saved = j; return nil }
+
+func TestJournal_PhotographOdditiesFillIt(t *testing.T) {
+	store := &memJournal{}
+	a := snareApp(t, universe.NoRealityTrap)
+	opt := facade.WithJournal(store)
+	opt(a)
+	require.Contains(t, a.Execute("photograph"), "Nothing out of the ordinary", "home is ordinary")
+
+	a.Execute("shift")
+	snap := a.Snapshot()
+	require.NotEmpty(t, snap.Journal.New, "something odd here to photograph")
+	out := a.Execute("photograph")
+	require.Contains(t, out, "Click")
+	require.Contains(t, out, "Achievement: Shutterbug")
+	require.Empty(t, a.Snapshot().Journal.New)
+	require.Contains(t, a.Execute("photograph"), "already has everything odd here")
+	require.Equal(t, 1, a.Snapshot().Journal.Score, "quantum oddities score 1")
+
+	// Branch by branch: the page's title, and a deep dive.
+	var all string
+	for i := 0; i < 4; i++ {
+		all += a.Execute("shift")
+		all += a.Execute("photograph")
+	}
+	require.Contains(t, all, "Achievement: Branch-walker")
+	require.Contains(t, all, "Achievement: Deep diver", "five levels from home")
+	require.Contains(t, a.Execute("journal"), "Quantum branches")
+	require.NotEmpty(t, store.saved.Photos, "kept")
+	require.Contains(t, store.saved.Achievements, "page-quantum")
+
+	// Kept between runs.
+	b := snareApp(t, universe.NoRealityTrap)
+	facade.WithJournal(store)(b)
+	require.Equal(t, a.Snapshot().Journal.Score, b.Snapshot().Journal.Score)
+	require.Contains(t, b.Snapshot().Journal.Achievements, "Shutterbug")
+}
+
+func TestAchievements_SlippedTheSnare(t *testing.T) {
+	a := snareApp(t, universe.TimeEddy)
+	driftThrice(a)
+	goHome(t, a)
+	// Freed by going home through the confirm step, outside Execute: the next
+	// command notices.
+	require.Contains(t, a.Execute("where"), "Achievement: Slipped the snare")
+	require.Contains(t, a.Execute("journal"), "Slipped the snare")
+}

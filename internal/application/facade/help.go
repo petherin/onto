@@ -2,6 +2,36 @@ package facade
 
 import "strings"
 
+// helpObjective is Help's account of the game, under its heading.
+var helpObjective = strings.Join([]string{
+	"Objective:",
+	"Each game is an expedition: recover two or three artefacts, one at a time,",
+	"carrying each home before setting out for the next; the last one home wins.",
+	"'daily' starts the day's expedition (your best each day is kept); 'quest' a",
+	"random one. Where each lies is a clue: the place, and what its reality is",
+	"like. Work out the reality from the scene notes and the rifts' glimpses; there",
+	"is no beacon until you arrive in it. 'hint' gives it away (25). In the walk",
+	"view the artefact is hidden about the place: walk up to it ('take'); elsewhere",
+	"'search' finds it (30).",
+	"",
+	"Every move spends energy from a pool that refills a little after each move; a",
+	"move you can't afford is refused and costs nothing. Par is the cheapest way",
+	"round: at par, three stars; within twice par, two. Home is always allowed.",
+	"",
+	"Reality debt builds with every move away from home (faster while carrying):",
+	"past 50 no energy comes back, past 75 moves cost 10 more, at 100 reality throws",
+	"you home and you drop what you carry. Home clears it.",
+	"",
+	"You start knowing travel, shift and time; drift, observe, simulate and hubble",
+	"are learned in turn by finding a shard of each rift ('moves' says where).",
+	"Some realities hold snares (an observer lock, a time eddy, consensus collapse,",
+	"a σ leak), never on the way to what you're after; home always gets you out.",
+	"'photograph' notes a reality's oddities in your field journal ('journal').",
+	"",
+	"(A quest from ONTO_QUEST or ONTO_OBJECTIVES is a chain of coordinates to reach",
+	"instead, returning home after each. 'game off' lifts every limit.)",
+}, "\n")
+
 // Help returns the usage text listing all available commands.
 func (a *App) Help() string {
 	return strings.Join([]string{
@@ -37,24 +67,14 @@ func (a *App) Help() string {
 		"bests                  List your personal bests on the daily expeditions",
 		"hint                   Give away the reality the current clue describes (costs 25)",
 		"moves                  List the reality moves you know, and where to learn the next",
+		"photograph             Photograph the oddities here for your field journal",
+		"journal                Read your field journal and achievements",
 		"game on|off            Turn the energy limit and objectives on or off",
 		"<number>               Take a numbered possible journey",
 		"help                   Show this list",
 		"exit                   Leave the app",
 		"",
-		"Objective:",
-		"When a game is in force, you start with a regenerating energy pool that every",
-		"move spends against (see the per-command costs above and in 'ls'). Each",
-		"successful move then refills a flat amount (capped at the pool max), so cheap",
-		"moves recover and expensive ones require saving. A move you cannot afford is",
-		"refused and costs nothing. Your goal is an expedition: recover each artefact",
-		"in turn from the place and reality it lies in, carrying each one home before",
-		"setting out for the next; the last one home wins. In the walk view, find the",
-		"artefact hidden about the place; elsewhere, 'search' finds it, for a price.",
-		"(A quest from ONTO_QUEST or ONTO_OBJECTIVES is a chain of coordinates to",
-		"reach instead, returning home after each.) 'where' shows your remaining energy, the objective checklist, the",
-		"par (optimal cost), and, once you win, a 1-3 star rating for how close to par",
-		"you played. Returning home is always allowed even if it overspends energy.",
+		helpObjective,
 		"",
 		"Example destinations:",
 		"home, station, park, city-centre",
@@ -99,6 +119,8 @@ func (a *App) Commands() []CommandInfo {
 		{Name: "bests", Description: "List your personal bests on the daily expeditions"},
 		{Name: "hint", Description: "Give away the reality the current clue describes, for 25"},
 		{Name: "moves", Description: "List the reality moves you know, and where the shard of the next lies"},
+		{Name: "photograph", Description: "Photograph the oddities here for your field journal"},
+		{Name: "journal", Description: "Read your field journal and achievements"},
 		{Name: "game", Description: "Turn game mode (the energy limit and objectives) on or off"},
 		{Name: "exit", Description: "Exit the app"},
 	}

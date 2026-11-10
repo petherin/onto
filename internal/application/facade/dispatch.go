@@ -16,7 +16,8 @@ func (a *App) Execute(input string) string {
 	out += a.snareNews(realityBefore, placeBefore)
 	out += a.goalBanner(doneBefore, reachedBefore, wonBefore)
 	out += a.debtNews(debtBefore)
-	return out + a.clueNews()
+	out += a.clueNews()
+	return out + a.achievementNews(wonBefore, out)
 }
 
 // dispatch routes a raw input string to the appropriate command handler. It is
@@ -146,6 +147,10 @@ func (a *App) dispatch(input string) string {
 		return a.Hint()
 	case "moves":
 		return a.Moves()
+	case "photograph", "photo":
+		return a.Photograph()
+	case "journal":
+		return a.JournalText()
 	case "exit":
 		return "Goodbye."
 	default:
