@@ -82,13 +82,15 @@ func TestGameOptions(t *testing.T) {
 	// Game off: no options, so a session built from them has no energy/target.
 	assert.Empty(t, GameOptions(Config{Game: false}, state))
 
-	// Game on, default energy: energy in force and the default two-waypoint chain.
+	// Game on, default energy: energy in force and the day's expedition (two
+	// or three artefacts, as the day has it).
 	app := newApp(t, state, GameOptions(Config{Game: true}, state))
 	snap := app.Snapshot()
 	assert.True(t, snap.HasEnergy)
 	assert.Equal(t, facade.DefaultEnergyMax, snap.EnergyMax)
 	assert.True(t, snap.HasTarget)
-	assert.Equal(t, 2, snap.ObjectiveCount)
+	assert.GreaterOrEqual(t, snap.ObjectiveCount, game.ExpeditionSizeMin)
+	assert.LessOrEqual(t, snap.ObjectiveCount, game.ExpeditionSizeMax)
 
 	// Game on with an explicit cap: the override is applied.
 	app = newApp(t, state, GameOptions(Config{Game: true, EnergyMax: 250}, state))

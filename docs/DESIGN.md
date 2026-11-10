@@ -406,9 +406,11 @@ escape edge back toward the origin — exactly the well's pattern — which `Fin
   route out; as with the sealed vault that edge is not player-traversable, so the
   player's own exits are a contextual command, the gamble, or `home`.
 
-**Future — axis-manipulation archetypes.** These change an axis or gate commands
-on arrival, so they touch the movement commands rather than being pure edge
-wiring; they are not yet implemented.
+**Axis-manipulation archetypes.** These change an axis or gate commands on
+arrival, so they touch the movement commands rather than being pure edge
+wiring. Observer lock, time eddy, consensus collapse and σ leak are now built,
+as snares a whole reality holds (see *Snares* under *Game ideas*), rather than
+as trap places; the notes below are the original sketches.
 
 - **Consensus collapse.** Forces `Consensus` toward 0 on arrival — agreement about
   what is real breaks down and some commands are gated until you `drift`/`align`
@@ -532,30 +534,40 @@ Built so far:
   beside the save file); `game off` frees every move; `moves` lists them.
   (The universe and mathematical-structure moves are known of from the
   start, though no traveller can gather the energy for them.)
+- **Snares.** About one reality in seven holds a trap with a character of
+  its own (universe.RealityTrapOf, seeded by the reality, the same each
+  time), sprung the first time you arrive in a game. None lies on the way to
+  an objective or the next shard, so a direct route is never snared: they
+  catch the wrong turns made while working out a clue. `home` always gets
+  you out.
+  - *Observer lock*: a creature's senses close round yours as you arrive
+    (the walk view shows the world as it senses it); no rift will take you
+    until you have walked somewhere else and stepped back (`observe back`).
+  - *Time eddy*: time turns in circles; no rift opens until you have walked
+    the circle round, three journeys from place to place.
+  - *Consensus collapse*: nobody agrees where the rifts go; whichever you
+    take leaves you a level further from consensus too.
+  - *σ leak*: reality leaks away round you; your debt jumps by 15 as you
+    arrive and builds three times as fast while you stay.
+  The walk view names the snare and the way out, and shows each: an eddy's
+  rings turning in from the edges, a collapse's doubled, sliding rim, a
+  leak's motes draining upward.
 
 ### What to build next, in order
 
-1. **Traps with character** (the archetypes left over from *Random traps*):
-   - *Observer lock*: stuck seeing as a bat (or a bee, or a snake) until you
-     get out; in the walk view, the world as that animal senses it.
-   - *Time eddy*: every move brings you back round to the same place until
-     you `time` out of the loop.
-   - *Consensus collapse*: agreement about what is real breaks down; some
-     moves are refused until you `align`.
-   - *σ leak*: lingering here builds reality debt fast.
-2. **Field journal and photographs.** Photograph oddities in the walk view
+1. **Field journal and photographs.** Photograph oddities in the walk view
    (two moons, the dog that knows your name, rain falling up) to fill a
    journal; rarer finds score more, and a full page earns a title. Exploring
    for its own sake, rewarded. Achievements belong here too: every Tegmark
    level visited, a win with energy to spare, home restored by hand.
-3. **Collapsing realities.** Now and then a reality starts to come apart
+2. **Collapsing realities.** Now and then a reality starts to come apart
    round you: rifts begin closing, one by one, with sound and light to warn
    you, and you must get out in time. Short bursts of tension between the
    slower planning.
-4. **Your other selves.** In far realities, people who are you: they give
+3. **Your other selves.** In far realities, people who are you: they give
    hints about where an artefact lies, trade, or have left notes in places
    you haven't been yet. The dog that knows your name is the first of them.
-5. **Ghost runs.** Every reality is generated the same for everyone, so a
+4. **Ghost runs.** Every reality is generated the same for everyone, so a
    daily expedition can show other players' trails, or your own best run to
    race.
 

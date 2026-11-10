@@ -623,6 +623,7 @@ function draw(t) {
   weather(t);
   post(cam, t);
   unease(t);
+  snareFx(t);
   drawParty(t);
   drawEffect(t);
   showPeek();
@@ -832,6 +833,40 @@ function footRings(cam, t) {
 // steady, a darkening, wavering rim once unsettled, and once slipping a red
 // rim with bands of the picture tearing loose. (Drawn over the picture, not
 // from it, so it costs a phone nothing.)
+// snareFx shows the snare holding you, over the picture: a time eddy's
+// slow rings turning in from the edges, consensus collapse's world not
+// quite agreeing with itself (a doubled, sliding rim), a σ leak's motes of
+// reality draining upward. (An observer lock needs nothing: you see as the
+// creature does.)
+function snareFx(t) {
+  const sn = state && state.session && state.session.Snare;
+  if (!sn || reduced) return;
+  const W = canvas.width, H = canvas.height, R = Math.hypot(W, H) / 2;
+  ctx.save();
+  if (sn.Kind === "time-eddy") {
+    ctx.strokeStyle = "rgba(160,200,255,0.18)";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const r = R * (1 - ((t / 4000 + i / 4) % 1) * 0.55);
+      ctx.beginPath(); ctx.ellipse(W / 2, H / 2, r, r * 0.8, t / 3000, 0.2, TAU - 0.2); ctx.stroke();
+    }
+  } else if (sn.Kind === "consensus-collapse") {
+    const dx = Math.sin(t / 900) * 10;
+    ctx.strokeStyle = "rgba(255,180,90,0.22)";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(10 + dx, 10, W - 20, H - 20);
+    ctx.strokeRect(10 - dx, 14, W - 20, H - 28);
+  } else if (sn.Kind === "sigma-leak") {
+    ctx.fillStyle = "rgba(200,140,255,0.6)";
+    for (let i = 0; i < 40; i++) {
+      const x = ((i * 97.13) % 1) * W + Math.sin(t / 700 + i) * 12;
+      const y = H - (((t / 5000 + i * 0.137) % 1) * H);
+      ctx.beginPath(); ctx.arc(x, y, 1.5 + (i % 3), 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function unease(t) {
   const sess = state && state.session;
   if (!sess || !sess.DebtOn) return;
@@ -1021,6 +1056,14 @@ function celebrate(prev, sess) {
     notice = { text: `You learned to ${word}! Its rifts are open to you now.`, until: performance.now() + 6000, good: true };
     return;
   }
+  if (sess.Snare && (!prev.Snare || prev.Snare.Kind !== sess.Snare.Kind)) {
+    notice = { text: `A snare: ${sess.Snare.Label}! ${cap(sess.Snare.Escape)}.`, until: performance.now() + 6000 };
+    return;
+  }
+  if (prev.Snare && !sess.Snare) {
+    notice = { text: `Free of the ${prev.Snare.Label}.`, until: performance.now() + 4000, good: true };
+    return;
+  }
   cheer(prev, sess);
   if (notice !== before || !sess.DebtOn) return;
   // The reality's hold on you.
@@ -1171,7 +1214,9 @@ function showPeek() {
   const hunt = world.artefact ? `Find ${world.artefact.name}: listen for its chime, look for its glint (or type search, for ${Math.round((state && state.session && state.session.SearchCost) || 30)}).` : null;
   const shardHunt = world.shard ? `A shard of the ${world.shard.mode} rift hangs somewhere here: listen for it, look for its glint.` : null;
   const learn = state && state.session && state.session.Shard && state.session.HasEnergy ? `A shard of the ${state.session.Shard.Mode} rift lies at ${state.session.Shard.Clue}` : null;
-  const text = p ? `${p.title} — ${p.peek}` : goal || hunt || shardHunt || clue || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
+  const sn = state && state.session && state.session.Snare;
+  const snared = sn ? `Snared: ${sn.Label}${sn.Creature ? ` (you sense as a ${sn.Creature})` : ""} — ${sn.Escape}, or go home.` : null;
+  const text = p ? `${p.title} — ${p.peek}` : snared || goal || hunt || shardHunt || clue || learn || "Walk with W A S D or the arrows, drag to look. Walk into a rift or a gate to take it, or click one.";
   if (peekEl.textContent !== text) peekEl.textContent = text;
   peekEl.classList.toggle("ahead", !!p);
 }

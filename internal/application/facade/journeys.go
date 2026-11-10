@@ -117,6 +117,11 @@ func (a *App) ExecuteJourney(number int) string {
 		return fmt.Sprintf("No possible journey numbered %d. Use 'ls' to view available journeys.", number)
 	}
 	option := options[number-1]
+	if option.Kind != JourneyTravel {
+		if held := a.snareHold("shift", ""); held != "" {
+			return held
+		}
+	}
 	if mode, ok := map[JourneyKind]universe.TravelModeVO{
 		JourneyHubble: universe.HubbleShift, JourneySimulate: universe.SimulationEntry, JourneyDrift: universe.ConsensusShift,
 	}[option.Kind]; ok && !a.knows(mode) {

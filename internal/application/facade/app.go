@@ -102,6 +102,13 @@ type App struct {
 	unlocks     bool
 	learned     map[universe.TravelModeVO]bool
 	unlockStore UnlocksStore
+	// snares lets realities hold traps (WithRealityTraps); snare is the one
+	// holding the traveller, sprung the realities already sprung (each
+	// springs once a game), snareRule a test's choice of snares.
+	snares    bool
+	snare     *snare
+	sprung    map[string]bool
+	snareRule func(universe.CoordinateVO) universe.RealityTrap
 	// questKey names the quest being played, for its personal best
 	// (game.DailyKey for a day's expedition; "" for one not kept), and
 	// questLabel says what it is.

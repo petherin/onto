@@ -86,6 +86,8 @@ type SessionSnapshot struct {
 	// move is known).
 	Locked []string
 	Shard  *ShardSnapshot
+	// Snare is the trap holding the traveller (nil for none).
+	Snare *SnareSnapshot
 
 	// Scene is how the current place reads from inside its reality: one note
 	// per axis that has left base reality (universe.SceneNotes). Peeks gives,
@@ -365,6 +367,7 @@ type ShardSnapshot struct {
 func (a *App) addProgress(snap *SessionSnapshot) {
 	s := a.session
 	snap.DebtOn, snap.Debt, snap.DebtLimit, snap.DebtState = s.DebtOn(), s.Debt(), exploration.DebtLimit, DebtState(s.Debt())
+	snap.Snare = a.snareSnapshot()
 	for _, m := range a.Locked() {
 		snap.Locked = append(snap.Locked, string(m))
 	}
