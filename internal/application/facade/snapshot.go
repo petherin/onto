@@ -81,6 +81,11 @@ type SessionSnapshot struct {
 	Debt      float64
 	DebtLimit float64
 	DebtState string
+	// Locked are the reality moves still to learn (by mode), and Shard the
+	// shard of the next one's rift: where it lies, as a clue (nil once every
+	// move is known).
+	Locked []string
+	Shard  *ShardSnapshot
 
 	// Scene is how the current place reads from inside its reality: one note
 	// per axis that has left base reality (universe.SceneNotes). Peeks gives,
@@ -297,7 +302,7 @@ func (a *App) Snapshot() SessionSnapshot {
 	done := a.session.ObjectiveIndex()
 	scene, peeks, previews := sceneSnapshot(coord)
 	objectives, quest := a.questSnapshot()
-	return SessionSnapshot{
+	snap := SessionSnapshot{
 		Location:         a.session.Location(),
 		OntoAddress:      coord.OntoAddress(),
 		ShortOntoAddress: coord.ShortOntoAddress(),
@@ -335,15 +340,41 @@ func (a *App) Snapshot() SessionSnapshot {
 		CarryingKind:       game.ArtefactKind(a.session.Carrying()),
 		ArtefactHere:       a.artefactHere(),
 		SearchCost:         game.SearchCost,
-		DebtOn:             a.session.DebtOn(),
-		Debt:               a.session.Debt(),
-		DebtLimit:          exploration.DebtLimit,
-		DebtState:          DebtState(a.session.Debt()),
 
 		Scene:    scene,
 		Peeks:    peeks,
 		Previews: previews,
 		Place:    placeOf(a.session.Location()),
+	}
+	a.addProgress(&snap)
+	return snap
+}
+
+// ShardSnapshot is the shard of the next move to learn: the move (its mode),
+// where it lies as a clue, whether it lies right here, and a seed of its own
+// for a view to hide it about the place the same way each time.
+type ShardSnapshot struct {
+	Mode string
+	Clue string
+	Here bool
+	Seed uint32
+}
+
+// addProgress adds the traveller's progress beyond the quest to snap: the
+// reality debt, and the moves still to learn.
+func (a *App) addProgress(snap *SessionSnapshot) {
+	s := a.session
+	snap.DebtOn, snap.Debt, snap.DebtLimit, snap.DebtState = s.DebtOn(), s.Debt(), exploration.DebtLimit, DebtState(s.Debt())
+	for _, m := range a.Locked() {
+		snap.Locked = append(snap.Locked, string(m))
+	}
+	if next, ok := a.nextShard(); ok {
+		h := uint32(2166136261)
+		for _, c := range []byte("shard " + string(next.Mode)) {
+			h = (h ^ uint32(c)) * 16777619
+		}
+		snap.Shard = &ShardSnapshot{Mode: string(next.Mode), Clue: clueFor(next.Where, a.homeLocation()), Seed: h}
+		_, snap.Shard.Here = a.shardHere()
 	}
 }
 

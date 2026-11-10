@@ -29,6 +29,9 @@ export default defineConfig({
       ONTO_WEB_ADDR: `127.0.0.1:${PORT}`,
       ONTO_DATA_FILE: join(tmpdir(), `onto-e2e-${process.pid}.json`),
       ONTO_BESTS_FILE: join(tmpdir(), `onto-e2e-bests-${process.pid}.json`),
+      // Every reality move known from the start: the tests take rifts of all
+      // kinds (learning them is covered by the Go and unit tests).
+      ONTO_UNLOCK_ALL: "1",
       // A fixed quest (Q2 of home, then one simulation deep), so the tests
       // don't hang on the day's expedition; the expedition test sets out on
       // that itself.

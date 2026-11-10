@@ -518,15 +518,24 @@ Built so far:
   is no beacon until you arrive anywhere in the right reality, which solves
   the clue; then it guides you to the place. `hint` gives the reality away
   for 25.
+- **Reality moves to learn.** A traveller starts knowing only ordinary
+  travel, the quantum shift and time travel. Drifting (consensus), observing
+  as another creature, entering simulations and crossing Hubble volumes are
+  learned in that order, each by finding a *shard* of its rift: a crystal in
+  the rift's colour hidden about some place, in a reality the move learned
+  before it reaches (the first in a quantum branch), given as a clue like an
+  artefact's. So each move learned opens the way to the next. Until then its
+  rifts are sealed (grey, unlit, still showing their glimpse); trying one
+  says where its shard lies. Expeditions only send you where the moves you
+  know reach, so the daily expedition is the same for everyone who knows the
+  same moves, with a best of its own. Moves learned are kept (`unlocks.json`
+  beside the save file); `game off` frees every move; `moves` lists them.
+  (The universe and mathematical-structure moves are known of from the
+  start, though no traveller can gather the energy for them.)
 
 ### What to build next, in order
 
-1. **Reality moves to unlock.** Start with only `shift` and `time`. Finding
-   your first rift of each other kind (in an expedition, or as a reward)
-   teaches it: Hubble volume, simulation, consensus, observer, universe,
-   mathematics. A progression where each move opens new ground, and early
-   expeditions can be designed around the moves you have.
-2. **Traps with character** (the archetypes left over from *Random traps*):
+1. **Traps with character** (the archetypes left over from *Random traps*):
    - *Observer lock*: stuck seeing as a bat (or a bee, or a snake) until you
      get out; in the walk view, the world as that animal senses it.
    - *Time eddy*: every move brings you back round to the same place until
@@ -534,19 +543,19 @@ Built so far:
    - *Consensus collapse*: agreement about what is real breaks down; some
      moves are refused until you `align`.
    - *σ leak*: lingering here builds reality debt fast.
-3. **Field journal and photographs.** Photograph oddities in the walk view
+2. **Field journal and photographs.** Photograph oddities in the walk view
    (two moons, the dog that knows your name, rain falling up) to fill a
    journal; rarer finds score more, and a full page earns a title. Exploring
    for its own sake, rewarded. Achievements belong here too: every Tegmark
    level visited, a win with energy to spare, home restored by hand.
-4. **Collapsing realities.** Now and then a reality starts to come apart
+3. **Collapsing realities.** Now and then a reality starts to come apart
    round you: rifts begin closing, one by one, with sound and light to warn
    you, and you must get out in time. Short bursts of tension between the
    slower planning.
-5. **Your other selves.** In far realities, people who are you: they give
+4. **Your other selves.** In far realities, people who are you: they give
    hints about where an artefact lies, trade, or have left notes in places
    you haven't been yet. The dog that knows your name is the first of them.
-6. **Ghost runs.** Every reality is generated the same for everyone, so a
+5. **Ghost runs.** Every reality is generated the same for everyone, so a
    daily expedition can show other players' trails, or your own best run to
    race.
 

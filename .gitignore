@@ -48,3 +48,4 @@ data/locations.json
 
 # Personal bests (beside the save file)
 data/bests.json
+data/unlocks.json

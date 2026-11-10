@@ -80,7 +80,7 @@ function renderDoors(sess, graphNodes, edges) {
   const doors = edges.filter((e) => e.From === sess.Location && isPhysical(e.Mode) && names.get(e.To)?.Reachable);
   // The artefact the expedition sent you for, when it lies here: the walk
   // view finds it by looking; here, a search finds it, for a price.
-  const a = sess.ArtefactHere;
+  const a = sess.ArtefactHere || (sess.Shard && sess.Shard.Here ? { Name: `the shard of the ${sess.Shard.Mode} rift` } : null);
   const search = a
     ? `<button class="scene-door scene-search" data-search title="Search the place for it (the walk view lets you find it by looking, for nothing)">` +
       `<span class="door-name">🔍 Search for ${escapeHtml(a.Name)}</span><span class="door-how">search · ${Math.round(sess.SearchCost || 30)}</span></button>`
@@ -103,11 +103,13 @@ function renderRifts(sess) {
   const html = [];
   for (const t of TRANSITIONS_BY_COST) {
     const st = modeStyle(t.mode);
+    // A move not yet learned: sealed (trying it says where its shard lies).
+    const sealed = (sess.Locked || []).includes(t.mode);
     html.push(
-      `<button class="scene-rift" data-mode="${t.mode}" data-command="${escapeHtml(t.command)}" ` +
-      `data-peek="${escapeHtml(peeks[t.mode] || t.what)}" style="--rift-rgb:${st.rgb}">` +
-      `<span class="rift-icon">${t.icon}</span><span class="rift-label">${escapeHtml(t.label)}</span>` +
-      `<span class="rift-cost">${t.costValue}</span></button>`,
+      `<button class="scene-rift${sealed ? " sealed" : ""}" data-mode="${t.mode}" data-command="${escapeHtml(sealed && t.mode === "observer" ? "observe dog" : t.command)}" ` +
+      `data-peek="${escapeHtml((sealed ? "Not yet learned. " : "") + (peeks[t.mode] || t.what))}" style="--rift-rgb:${sealed ? "120,120,130" : st.rgb}"${sealed ? ' data-sealed="1"' : ""}>` +
+      `<span class="rift-icon">${sealed ? "🔒" : t.icon}</span><span class="rift-label">${escapeHtml(t.label)}</span>` +
+      `<span class="rift-cost">${sealed ? "not yet learned" : t.costValue}</span></button>`,
     );
   }
   for (const t of TRANSITIONS_BY_COST) {
@@ -168,7 +170,7 @@ doorsEl.addEventListener("click", (e) => {
 riftsEl.addEventListener("click", (e) => {
   const btn = e.target.closest(".scene-rift");
   if (!btn) return;
-  if (btn.dataset.mode === "observer" || btn.dataset.mode === "time") { askValue(btn.dataset.mode, btn); return; }
+  if (!btn.dataset.sealed && (btn.dataset.mode === "observer" || btn.dataset.mode === "time")) { askValue(btn.dataset.mode, btn); return; }
   runMove(btn.dataset.command, btn);
 });
 for (const ev of ["mouseover", "focusin"]) {
