@@ -31,10 +31,10 @@ async function showMap(page) {
   await expect(page.locator("#scene")).toBeHidden();
 }
 
-test.beforeEach(async ({ request }) => {
-  // Start every test from the built-in map, whatever an earlier test did.
-  expect((await request.post("/api/reset", { data: {} })).ok()).toBeTruthy();
-});
+// Each test has a browser of its own, so a traveller of its own: a fresh game
+// on the built-in map, whatever an earlier test did. (Requests a test makes
+// itself go through page.request, which shares the page's cookies, so they
+// play the same traveller as the page.)
 
 test("loads and plays a move from the command line", async ({ page }) => {
   const errors = watchErrors(page);
@@ -395,7 +395,7 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("sets out on the day's expedition and finds the first artefact by walking to it", async ({ page, request }) => {
+test("sets out on the day's expedition and finds the first artefact by walking to it", async ({ page }) => {
   test.setTimeout(90000);
   const errors = watchErrors(page);
   await page.goto("/");
@@ -410,7 +410,7 @@ test("sets out on the day's expedition and finds the first artefact by walking t
 
   // To where the first artefact lies (by the server's moves: the walk there
   // is another test's business).
-  const exec = async (command) => (await (await request.post("/api/execute", { data: { command } })).json()).session;
+  const exec = async (command) => (await (await page.request.post("/api/execute", { data: { command } })).json()).session;
   let sess = await exec("where");
   // The artefact is described by a clue; no beacon until it's solved. A hint
   // gives it away.
@@ -457,13 +457,13 @@ test("photographs the oddities of another reality for the field journal", async 
   expect(errors).toEqual([]);
 });
 
-test("a reality coming apart counts down, and getting out in time is a relief", async ({ page, request }) => {
+test("a reality coming apart counts down, and getting out in time is a relief", async ({ page }) => {
   test.setTimeout(60000);
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
   // Q2, two drifts from consensus, is unstable (universe.IsUnstable).
-  const exec = async (command) => (await (await request.post("/api/execute", { data: { command } })).json());
+  const exec = async (command) => (await (await page.request.post("/api/execute", { data: { command } })).json());
   for (const c of ["shift", "shift", "drift"]) await exec(c);
   const arrived = await exec("drift");
   expect(arrived.response).toContain("coming apart");
@@ -476,13 +476,13 @@ test("a reality coming apart counts down, and getting out in time is a relief", 
   expect(errors).toEqual([]);
 });
 
-test("another you, in a far reality, helps when you walk up to them", async ({ page, request }) => {
+test("another you, in a far reality, helps when you walk up to them", async ({ page }) => {
   test.setTimeout(60000);
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
   // Q1, one drift from consensus, holds another you with a gift (universe.OtherSelfOf).
-  const exec = async (command) => (await (await request.post("/api/execute", { data: { command } })).json());
+  const exec = async (command) => (await (await page.request.post("/api/execute", { data: { command } })).json());
   await exec("shift");
   const there = await exec("drift");
   expect(there.session.Self).toBeTruthy();
@@ -494,5 +494,27 @@ test("another you, in a far reality, helps when you walk up to them", async ({ p
   await expect(page.locator("#world-peek")).toContainText("Another you", { timeout: 15000 });
   expect((await exec("where")).session.Self.Spoken).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test("two travellers each have a game of their own, kept between visits", async ({ browser }) => {
+  test.setTimeout(60000);
+  const alice = await browser.newContext(), bob = await browser.newContext();
+  const run = async (ctx, command) => (await (await ctx.request.post("/api/execute", { data: { command } })).json()).session;
+  expect((await run(alice, "shift")).Quantum).toBe("Q1");
+  expect((await run(bob, "where")).Quantum).toBe("Q0");
+
+  // Alice's code carries her game to another device.
+  const code = (await (await alice.request.get("/api/player")).json()).code;
+  expect(code).toMatch(/^[A-Z2-9]{5}-[A-Z2-9]{5}$/);
+  const phone = await browser.newContext();
+  const page = await phone.newPage();
+  await page.goto("/");
+  await page.locator("#help-btn").click();
+  await expect(page.locator("#player-code")).not.toHaveText(code);
+  await page.fill("#claim-code", code);
+  await page.locator("#claim-go").click();
+  await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Home");
+  await expect(page.locator("#player-code")).toHaveText(code);
+  for (const c of [alice, bob, phone]) await c.close();
 });
 

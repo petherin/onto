@@ -1,6 +1,7 @@
 package facade_test
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -635,4 +636,27 @@ func TestOtherSelves_HintAnchorWarning(t *testing.T) {
 	c.Execute("shift")
 	c.Execute("shift")
 	require.Contains(t, c.Execute("talk"), "rift")
+}
+
+func TestGameState_KeptAndRestoredMidGame(t *testing.T) {
+	a := snareApp(t, universe.TimeEddy)
+	driftThrice(a)
+	require.NotNil(t, a.Snapshot().Snare)
+	a.Execute("hint")
+	kept := a.GameState()
+	data, err := json.Marshal(kept)
+	require.NoError(t, err)
+
+	b := snareApp(t, universe.TimeEddy)
+	var st facade.GameState
+	require.NoError(t, json.Unmarshal(data, &st))
+	// The map the game was played on comes with it (the repository's job);
+	// here the same starter map, grown the same way.
+	driftThrice(b)
+	b.RestoreGame(st)
+	require.Equal(t, a.Snapshot().Location, b.Snapshot().Location)
+	require.Equal(t, a.Snapshot().Debt, b.Snapshot().Debt)
+	require.Equal(t, a.Snapshot().Objectives, b.Snapshot().Objectives, "the clue still solved")
+	require.Equal(t, a.Snapshot().Snare, b.Snapshot().Snare, "the snare still holds")
+	require.Contains(t, b.Execute("shift"), "turning in circles")
 }

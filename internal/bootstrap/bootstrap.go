@@ -54,6 +54,9 @@ type Config struct {
 	// JournalFile is where the field journal and achievements are kept
 	// (ONTO_JOURNAL_FILE); by default journal.json beside DataFile.
 	JournalFile string
+	// DBFile is the database every player's game is kept in, for the
+	// browser version (ONTO_DB_FILE); by default onto.db beside DataFile.
+	DBFile string
 }
 
 // DefaultConfig builds a Config from environment variables, falling back to
@@ -89,6 +92,7 @@ func DefaultConfig() Config {
 		UnlocksFile:   besideData(os.Getenv("ONTO_UNLOCKS_FILE"), dataFile, "unlocks.json"),
 		UnlockAll:     truthy(os.Getenv("ONTO_UNLOCK_ALL")),
 		JournalFile:   besideData(os.Getenv("ONTO_JOURNAL_FILE"), dataFile, "journal.json"),
+		DBFile:        besideData(os.Getenv("ONTO_DB_FILE"), dataFile, "onto.db"),
 	}
 }
 
@@ -225,6 +229,30 @@ func parseAddressList(v string) []universe.CoordinateVO {
 // bests are kept in cfg.BestsFile. Both cmd/ entry points share this so
 // the CLI and web enable the game identically.
 func GameOptions(cfg Config, state State) []facade.Option {
+	opts := gameRules(cfg)
+	if opts == nil {
+		return nil
+	}
+	if cfg.BestsFile != "" {
+		opts = append(opts, facade.WithBests(persistence.NewJSONBests(cfg.BestsFile)))
+	}
+	if cfg.JournalFile != "" {
+		opts = append(opts, facade.WithJournal(persistence.NewJSONJournal(cfg.JournalFile)))
+	}
+	if !cfg.UnlockAll {
+		var store facade.UnlocksStore
+		if cfg.UnlocksFile != "" {
+			store = persistence.NewJSONUnlocks(cfg.UnlocksFile)
+		}
+		opts = append(opts, facade.WithUnlocks(store))
+	}
+	return opts
+}
+
+// gameRules are the facade options for the game's rules (energy, the
+// quest, reality debt and snares), without where progress is kept; nil when
+// game mode is off.
+func gameRules(cfg Config) []facade.Option {
 	if !cfg.Game {
 		return nil
 	}
@@ -244,19 +272,6 @@ func GameOptions(cfg Config, state State) []facade.Option {
 		opts = append(opts, facade.WithObjectivePool(cfg.Objectives...))
 	default:
 		opts = append(opts, facade.WithDailyExpedition())
-	}
-	if cfg.BestsFile != "" {
-		opts = append(opts, facade.WithBests(persistence.NewJSONBests(cfg.BestsFile)))
-	}
-	if cfg.JournalFile != "" {
-		opts = append(opts, facade.WithJournal(persistence.NewJSONJournal(cfg.JournalFile)))
-	}
-	if !cfg.UnlockAll {
-		var store facade.UnlocksStore
-		if cfg.UnlocksFile != "" {
-			store = persistence.NewJSONUnlocks(cfg.UnlocksFile)
-		}
-		opts = append(opts, facade.WithUnlocks(store))
 	}
 	return opts
 }

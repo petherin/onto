@@ -11,7 +11,7 @@
 # ── Build stage ──────────────────────────────────────────────────────────────
 # Base images are pinned by digest (the tag is kept for readability) so a
 # re-pushed tag can't change what's built; Dependabot proposes updates.
-FROM golang:1.26-alpine@sha256:87c65a688975c0b1d4585d204874c45ca78354670e3a5f11368c5a492303d696 AS builder
+FROM golang:1.26-alpine@sha256:30b1e546a9c7fa3b747c2bdba3a0c7bdf3a02ebb4c5b8405d2f948d7e8aac4ec AS builder
 
 WORKDIR /build
 

@@ -36,16 +36,20 @@ const (
 	cmdHome    = "home"
 )
 
-// Server wraps a *facade.App and serialises access to it. Only one browser
-// session is expected, but the mutex keeps concurrent requests (and the
-// two-step 'home' confirmation) consistent.
+// Server serves the game to browsers: one shared game (NewServer), or a
+// game of their own for each player, kept between visits (NewPlayersServer;
+// players.go).
 type Server struct {
-	app *facade.App
-	mu  sync.Mutex
+	// single is the one shared game, when there is one.
+	single *game
 
-	// awaitingHomeConfirm mirrors the CLI two-step 'home' flow: GoHome
-	// shows the plan, and the next 'y' confirms via GoHomeConfirm.
-	awaitingHomeConfirm bool
+	// players keeps every player's game, when each has their own; games
+	// are those in memory (guarded by gamesMu), and newPlayers limits how
+	// fast one client can make new players.
+	players    Players
+	gamesMu    sync.Mutex
+	games      map[string]*game
+	newPlayers *rateLimiter
 
 	// password, when set, is required (HTTP Basic auth, any username) for
 	// everything except /healthz. Empty means the server is open, as for
@@ -72,10 +76,11 @@ type stateDTO struct {
 	Graph               facade.GraphSnapshot   `json:"graph"`
 }
 
-// NewServer builds a Server ready to be mounted with Handler.
+// NewServer builds a Server for one shared game, ready to be mounted with
+// Handler.
 func NewServer(app *facade.App) *Server {
 	return &Server{
-		app:          app,
+		single:       &game{app: app},
 		auth:         newAuthLimiter(),
 		commands:     newRateLimiter(cmdRatePerSec, cmdBurst),
 		maxLocations: maxLocationsFromEnv(),
@@ -97,6 +102,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/execute", s.handleExecute)
 	api.HandleFunc("POST /api/save", s.handleSave)
 	api.HandleFunc("POST /api/reset", s.handleReset)
+	api.HandleFunc("GET /api/player", s.handlePlayer)
+	api.HandleFunc("POST /api/claim", s.handleClaim)
 
 	mux := http.NewServeMux()
 	mux.Handle("/", gzipStatic(sub, http.FileServer(http.FS(sub))))
@@ -181,13 +188,27 @@ func Run(app *facade.App, addr string) error {
 	if err != nil {
 		return err
 	}
+	return start(NewServer(app), pw, addr)
+}
+
+// RunPlayers is Run with a game of their own for each player, kept in
+// players.
+func RunPlayers(players Players, addr string) error {
+	pw, err := passwordFromEnv()
+	if err != nil {
+		return err
+	}
+	return start(NewPlayersServer(players), pw, addr)
+}
+
+// start serves s on addr until the process is told to stop.
+func start(s *Server, pw, addr string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
-	s := NewServer(app)
 	s.password = pw
 	if pw != "" {
 		log.Print("Password protection is on (ONTO_WEB_PASSWORD)")
@@ -222,9 +243,7 @@ func serve(ctx context.Context, s *Server, ln net.Listener) error {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("shutdown: %v", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.app.SaveIfDirty(); err != nil {
+	if err := s.keepAll(); err != nil {
 		return fmt.Errorf("saving on shutdown: %w", err)
 	}
 	log.Print("Onto web stopped; progress saved")
@@ -245,10 +264,13 @@ func browsableURL(addr string) string {
 	return "http://" + net.JoinHostPort(host, port)
 }
 
-func (s *Server) handleState(w http.ResponseWriter, _ *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.writeState(w, "")
+func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
+	g, ok := s.gameFor(w, r)
+	if !ok {
+		return
+	}
+	defer g.mu.Unlock()
+	s.writeState(w, g, "")
 }
 
 func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
@@ -259,79 +281,95 @@ func (s *Server) handleExecute(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.mapFull(body.Command) {
-		s.writeState(w, fmt.Sprintf("The map is full (%d places). Press reset map to start again.", s.maxLocations))
+	g, ok := s.gameFor(w, r)
+	if !ok {
 		return
 	}
-	s.writeState(w, s.execute(body.Command))
+	defer g.mu.Unlock()
+	if s.mapFull(g, body.Command) {
+		s.writeState(w, g, fmt.Sprintf("The map is full (%d places). Press reset map to start again.", s.maxLocations))
+		return
+	}
+	response := s.execute(g, body.Command)
+	s.keep(g)
+	s.writeState(w, g, response)
 }
 
-func (s *Server) handleSave(w http.ResponseWriter, _ *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.app.SaveIfDirty(); err != nil {
-		s.writeState(w, "Warning: failed to save: "+err.Error())
+func (s *Server) handleSave(w http.ResponseWriter, r *http.Request) {
+	g, ok := s.gameFor(w, r)
+	if !ok {
 		return
 	}
-	s.writeState(w, "Saved.")
+	defer g.mu.Unlock()
+	if err := g.app.SaveIfDirty(); err != nil {
+		s.writeState(w, g, "Warning: failed to save: "+err.Error())
+		return
+	}
+	s.keep(g)
+	s.writeState(w, g, "Saved.")
 }
 
 // handleReset performs a full server-side reset back to the starting map,
 // discarding every branch reality transitions created. It also clears any
 // pending home confirmation, since the session is being returned to base.
-func (s *Server) handleReset(w http.ResponseWriter, _ *http.Request) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.awaitingHomeConfirm = false
-	s.writeState(w, s.app.Reset())
+func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
+	g, ok := s.gameFor(w, r)
+	if !ok {
+		return
+	}
+	defer g.mu.Unlock()
+	g.awaitingHomeConfirm = false
+	response := g.app.Reset()
+	s.keep(g)
+	s.writeState(w, g, response)
 }
 
 // execute runs one command line, mirroring the CLI's two-step 'home' flow.
 // It never terminates the process; an 'exit' command just saves and reports.
-func (s *Server) execute(line string) string {
+// Callers hold g.mu.
+func (s *Server) execute(g *game, line string) string {
 	line = strings.TrimSpace(line)
 	if line == "" {
 		return ""
 	}
-	if s.awaitingHomeConfirm {
-		s.awaitingHomeConfirm = false
+	if g.awaitingHomeConfirm {
+		g.awaitingHomeConfirm = false
 		if strings.EqualFold(line, "y") {
-			return s.app.GoHomeConfirm()
+			return g.app.GoHomeConfirm()
 		}
 		return "Cancelled."
 	}
 	fields := strings.Fields(line)
 	if fields[0] == cmdHome {
-		plan := s.app.GoHome()
+		plan := g.app.GoHome()
 		if facade.NeedsHomeConfirm(plan) {
-			s.awaitingHomeConfirm = true
+			g.awaitingHomeConfirm = true
 		}
 		return plan
 	}
-	response := s.app.Execute(line)
+	response := g.app.Execute(line)
 	if response == msgGoodbye {
-		if err := s.app.SaveIfDirty(); err != nil {
+		if err := g.app.SaveIfDirty(); err != nil {
 			return "Warning: failed to save: " + err.Error()
 		}
 	}
 	return response
 }
 
-// writeState serialises the current facade state (plus an optional response
-// string) to the response writer as JSON. Callers must hold s.mu.
-func (s *Server) writeState(w http.ResponseWriter, response string) {
+// writeState serialises the game's current state (plus an optional response
+// string) to the response writer as JSON. Callers must hold g.mu.
+func (s *Server) writeState(w http.ResponseWriter, g *game, response string) {
+	app := g.app
 	dto := stateDTO{
 		Version:             facade.AppVersion,
-		Look:                s.app.Look(),
+		Look:                app.Look(),
 		Response:            response,
-		Dirty:               s.app.IsDirty(),
-		AwaitingHomeConfirm: s.awaitingHomeConfirm,
-		CanRollQuest:        s.app.CanRollQuest(),
-		Game:                s.app.GameMode(),
-		Session:             s.app.Snapshot(),
-		Graph:               s.app.GraphSnapshot(),
+		Dirty:               app.IsDirty() && s.players == nil,
+		AwaitingHomeConfirm: g.awaitingHomeConfirm,
+		CanRollQuest:        app.CanRollQuest(),
+		Game:                app.GameMode(),
+		Session:             app.Snapshot(),
+		Graph:               app.GraphSnapshot(),
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(dto); err != nil {

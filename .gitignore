@@ -50,3 +50,4 @@ data/locations.json
 data/bests.json
 data/unlocks.json
 data/journal.json
+data/onto.db*

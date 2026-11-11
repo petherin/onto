@@ -28,6 +28,21 @@ export async function refresh() {
   try { apply(await api("/api/state")); }
   catch (err) { console.error("failed to load state", err); }
 }
+// player fetches this browser's traveller ({code}, or {shared:true} when the
+// server runs one shared game). claim switches to the traveller with code,
+// returning an error message or "" on success.
+export async function player() {
+  try { return await api("/api/player"); }
+  catch (err) { console.error("failed to load player", err); return { shared: true }; }
+}
+export async function claim(code) {
+  const res = await fetch("/api/claim", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
+  });
+  if (!res.ok) return (await res.text()).trim() || "That code didn't work.";
+  apply(await res.json());
+  return "";
+}
 export async function run(command) {
   try { apply(await api("/api/execute", { command })); }
   catch (err) { console.error(`command failed: ${command}`, err); }

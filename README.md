@@ -251,6 +251,9 @@ Environment variables can be set in `.env` (copy `.env.example` to get started) 
 | `ONTO_UNLOCKS_FILE` | `unlocks.json` beside `ONTO_DATA_FILE` | Where the reality moves you have learned are kept |
 | `ONTO_UNLOCK_ALL` | unset | When on, every reality move is known from the start (nothing to learn) |
 | `ONTO_JOURNAL_FILE` | `journal.json` beside `ONTO_DATA_FILE` | Where the field journal and achievements are kept |
+| `ONTO_DB_FILE` | `onto.db` beside `ONTO_DATA_FILE` | Browser version: the SQLite database each player's game, map, bests, learned moves and journal are kept in |
+| `ONTO_SHARED_GAME` | unset | Browser version: when on, every visitor shares one game kept in the files above (the old behaviour) instead of each having their own |
+| `ONTO_NEW_PLAYERS_PER_HOUR` | `20` | Browser version: how many new travellers one address may start in an hour |
 
 With neither quest variable set you play [expeditions](#game-mode): each game
 starts on the day's expedition, and `quest` / "new quest" sets out on a random
@@ -739,11 +742,13 @@ random password.
 
 CI also runs `govulncheck`, and Dependabot keeps the GitHub Actions, Go modules and Docker base images (pinned by digest) up to date.
 
-**One machine, one game.** The server holds a single game in memory, shared by
-everyone who has the password, and any of them can press *reset map*. Keep it
-to one machine (`fly deploy --ha=false`, which `make deploy` uses); a second
-machine would be a second, separate game, and the volume can only attach to one
-machine anyway. Opening it to the public would need per-player sessions first.
+**One machine, a game each.** Every browser gets a traveller of its own (an
+anonymous cookie), with its game, map, bests, learned moves and journal kept in
+the SQLite database on the volume (`ONTO_DB_FILE`) and saved after every
+command; *reset map* touches only your own. The ? guide shows a recovery code
+that carries your traveller to another device. Keep it to one machine
+(`fly deploy --ha=false`, which `make deploy` uses): the volume can only attach
+to one. Travellers not seen for a year are forgotten.
 
 ### First deploy
 

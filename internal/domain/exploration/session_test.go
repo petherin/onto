@@ -1,6 +1,7 @@
 package exploration_test
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/petherin/onto/internal/domain/exploration"
@@ -405,5 +406,35 @@ func TestRealityDebt_RulesOfTheMove(t *testing.T) {
 	}
 	if s.Drop() != "" {
 		t.Fatal("nothing carried, nothing dropped")
+	}
+}
+
+func TestState_KeptAndRestoredWhole(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	there := home
+	there.Quantum = "Q1"
+	s := exploration.NewEntity("home", home)
+	s.SetEnergy(500, 5)
+	s.EnableDebt(true)
+	s.SetQuest([]universe.CoordinateVO{there}, []string{"the brass key"})
+	s.TransitionTo(universe.LocationEntity{ID: "home-q1", Coordinate: there}, 20, universe.QuantumShift, false)
+	s.Take()
+
+	data, err := json.Marshal(s.State())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var st exploration.State
+	if err := json.Unmarshal(data, &st); err != nil {
+		t.Fatal(err)
+	}
+	r := exploration.FromState(st)
+	if r.Location() != "home-q1" || r.Carrying() != "the brass key" || r.Debt() != s.Debt() || r.RemainingEnergy() != s.RemainingEnergy() ||
+		r.CumulativeCost() != 20 || len(r.ContextTransitions()) != 1 || r.StartLocation() != "home" || !r.DebtOn() {
+		t.Fatalf("restored differently: %+v", r.State())
+	}
+	r.TransitionTo(universe.LocationEntity{ID: "home", Coordinate: home}, 20, universe.QuantumShift, true)
+	if !r.Won() {
+		t.Fatal("and plays on: carried home, won")
 	}
 }

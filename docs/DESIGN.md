@@ -624,12 +624,12 @@ what gives a traveller something to come back to, then the larger pieces.
    expedition that teaches one thing at a time: a gate, a quantum rift, a
    clue to read, an artefact to find by its chime, carrying it home, a
    photograph. Then the daily expedition opens.
-6. **One traveller each.** The server holds a single game that every
-   visitor shares, so two people playing the deployed site are moving the
-   same traveller. Give each browser its own session (a cookie and a game
-   per player, kept with the save), and personal bests, learned moves and
-   the journal per player. This is the foundation for leaderboards and
-   ghost runs, and fixes a real problem on its own.
+6. **One traveller each.** *(Built.)* Each browser has its own traveller:
+   an anonymous cookie, and a game, map, bests, learned moves and journal
+   kept per player in SQLite (`onto.db`, on the Fly volume), saved after
+   every command and held in memory only while in use. A recovery code in
+   the ? guide carries a traveller to another device. `ONTO_SHARED_GAME=1`
+   brings back the old single shared game.
 7. **Kinds of expedition.** Every run is the same shape: two or three
    artefacts, there and back. Vary it: a *pilgrimage* (one artefact, very
    far, with debt to manage), a *survey* (photograph oddities of a given
@@ -652,6 +652,38 @@ what gives a traveller something to come back to, then the larger pieces.
     deepening with simulation depth, a waltz slightly out of tune in
     drifted consensus), and the real calendar showing through: snow and
     lights in December, a harvest in October, the long evenings of June.
+
+### Progression: from the cheapest moves to the dearest
+
+At the moment every traveller starts knowing quantum shifts, simulation and
+time, learns the rest from shards, and has one flat pool of 1,000 energy
+(5,000 was once considered). One flat pool is both too large early, where
+nothing costs more than a few dozen, and far too small for the universe and
+mathematical moves, which no pool short of tens of thousands reaches. The
+plan, in phases (persistence, phase 1, is built above):
+
+2. **Learn the moves cheapest first.** A new traveller knows only observe
+   (2) and drift (5). Each rank adds the next move and raises the energy
+   cap, so reaching a dearer reality is something earned:
+
+   | Rank | Moves known | Energy cap |
+   |---|---|---|
+   | Wanderer | observe, drift | 200 |
+   | Glitch-hunter | + simulate (10) | 300 |
+   | Branch-walker | + shift (20) | 600 |
+   | Time-tourist | + time (100) | 1,000 |
+   | Far-voyager | + hubble (800) | 2,500 |
+   | Cosmonaut | + universe (5,000) | 12,000 |
+   | Geometer | + mathematical (50,000) | 120,000 |
+
+3. **Credit.** Earned from wins (more for more stars), journal pages and
+   achievements; spent on raising the energy cap and on the permits the
+   universe and mathematical moves need on top of knowing them.
+4. **Each rank a new place to be.** Reaching a rank opens a challenge in
+   its realities (deeper simulations glitch harder, other universes have
+   other physics, the mathematical structures barely hold a walker), an
+   advantage (cheaper moves of the kinds already mastered, longer collapse
+   clocks), a ceremony when it is reached and a title to wear.
 
 ### Parked
 
