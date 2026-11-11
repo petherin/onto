@@ -382,3 +382,15 @@ func segDecode(s string) string {
 	}
 	return strings.ReplaceAll(s, "_", " ")
 }
+
+// CanonicalObserver is the one spelling of an observer's name, so that
+// "Bee", "BEE" and "bee" are the same perspective, and the same reality:
+// lower case, trimmed, except the human default, which keeps its spelling
+// ("Human") so seeing as a human again is home's own reality.
+func CanonicalObserver(name string) string {
+	name = strings.TrimSpace(name)
+	if def := DefaultCoordinateVO().Observer; strings.EqualFold(name, def) {
+		return def
+	}
+	return strings.ToLower(name)
+}

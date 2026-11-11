@@ -23,3 +23,11 @@ func TestStrainOf_TheDearestRealitiesAreHardest(t *testing.T) {
 		t.Fatalf("mathematics barely holds, and a glitching simulation on top: %+v", m)
 	}
 }
+
+func TestCanonicalObserver_OneSpellingEach(t *testing.T) {
+	for in, want := range map[string]string{"Bee": "bee", " BAT ": "bat", "bee": "bee", "human": "Human", "HUMAN": "Human", "A Tired Giraffe": "a tired giraffe"} {
+		if got := CanonicalObserver(in); got != want {
+			t.Errorf("CanonicalObserver(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

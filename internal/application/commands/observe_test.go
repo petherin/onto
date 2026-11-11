@@ -19,9 +19,28 @@ func TestObserveCommand_ChangesObserverPerspective(t *testing.T) {
 	result, err := (&commands.ObserveCommand{Universe: u, Session: sess, Observer: "Machine"}).Execute()
 
 	require.NoError(t, err)
-	assert.Equal(t, "Machine", result.Observer)
+	assert.Equal(t, "machine", result.Observer, "one spelling, whatever the case typed")
 	assert.Equal(t, "home-o-machine", result.Location.ID)
-	assert.Equal(t, "Machine", sess.Coordinate().Observer)
+	assert.Equal(t, "machine", sess.Coordinate().Observer)
+}
+
+func TestObserveCommand_TheSameObserverHoweverItIsTyped(t *testing.T) {
+	u := mocks.NewTestUniverse()
+	loc, _ := u.GetLocation("home")
+	upper := exploration.NewEntity("home", loc.Coordinate)
+	lower := exploration.NewEntity("home", loc.Coordinate)
+	_, err := (&commands.ObserveCommand{Universe: u, Session: upper, Observer: "  Bee "}).Execute()
+	require.NoError(t, err)
+	_, err = (&commands.ObserveCommand{Universe: u, Session: lower, Observer: "bee"}).Execute()
+	require.NoError(t, err)
+	assert.Equal(t, lower.Coordinate().OntoAddress(), upper.Coordinate().OntoAddress(), "Bee and bee are one reality")
+	assert.Equal(t, lower.Location(), upper.Location())
+
+	_, err = (&commands.ObserveCommand{Universe: u, Session: upper, Observer: "BEE"}).Execute()
+	assert.ErrorIs(t, err, commands.ErrObserverUnchanged)
+	_, err = (&commands.ObserveCommand{Universe: u, Session: upper, Observer: "human"}).Execute()
+	require.NoError(t, err)
+	assert.Equal(t, loc.Coordinate.OntoAddress(), upper.Coordinate().OntoAddress(), "a human again is home's own reality")
 }
 
 func TestObserveCommand_ReturnsToPreviousPerspective(t *testing.T) {
@@ -63,7 +82,7 @@ func TestObserveCommand_BackFollowsTheRecord(t *testing.T) {
 	u := mocks.NewTestUniverse()
 	base, _ := u.GetLocation("home")
 	bat := base.Coordinate
-	bat.Observer = "Bat"
+	bat.Observer = "bat"
 	// An earlier observe made home-o-bat straight from Human, so its first
 	// return edge leads there.
 	require.NoError(t, u.AddLocation(universe.LocationEntity{ID: "home-o-bat", Name: "Home", Coordinate: bat}))
@@ -78,7 +97,7 @@ func TestObserveCommand_BackFollowsTheRecord(t *testing.T) {
 	result, err := (&commands.ObserveCommand{Universe: u, Session: sess, Back: true}).Execute()
 
 	require.NoError(t, err)
-	assert.Equal(t, "Machine", result.Observer, "back to the perspective Bat was taken from")
+	assert.Equal(t, "machine", result.Observer, "back to the perspective Bat was taken from")
 	assert.Equal(t, "home-o-machine", sess.Location())
 }
 

@@ -253,8 +253,8 @@ func TestAppObserveAndReturn(t *testing.T) {
 	app := newTestApp(t)
 
 	observeOutput := app.Execute("observe Machine")
-	assert.Contains(t, observeOutput, "Observer perspective entered: Machine")
-	assert.Contains(t, app.Execute("where"), "Observer : Machine")
+	assert.Contains(t, observeOutput, "Observer perspective entered: machine", "one spelling, whatever the case typed")
+	assert.Contains(t, app.Execute("where"), "Observer : machine")
 
 	returnOutput := app.Execute("observe back")
 	assert.Contains(t, returnOutput, "Observer perspective restored: Human")
@@ -368,7 +368,7 @@ func TestGoHome_UnwindsObserverPerspective(t *testing.T) {
 	app.Execute("observe Cat")
 
 	plan := app.GoHome()
-	assert.Contains(t, plan, "observe back (Cat → Human)  cost 2")
+	assert.Contains(t, plan, "observe back (cat → Human)  cost 2")
 
 	result := app.GoHomeConfirm()
 	assert.Contains(t, result, "Observer return → Human")
