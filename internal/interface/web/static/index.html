@@ -24,6 +24,10 @@
         <span id="budget-label" class="cost-label">energy</span>
         <span id="budget-value" class="cost-value">—</span>
       </div>
+      <div id="collapse-chip" class="cost collapse-chip" title="This reality is coming apart: take a rift still open, or go home." role="status" hidden>
+        <span class="cost-label">collapsing</span>
+        <span id="collapse-left" class="cost-value">—</span>
+      </div>
       <div id="credit" class="cost" title="Credit: earned by winning, new photographs, achievements and moves learned. 'credit' says what it buys." hidden>
         <span class="cost-label">credit</span>
         <span id="credit-value" class="cost-value">0</span>
@@ -68,6 +72,7 @@
         <div id="world-title" class="world-title"></div>
         <button id="world-camera" class="world-camera" type="button" title="Photograph the oddities here for your field journal (P)">📷<span id="world-camera-count" class="world-camera-count" hidden></span></button>
         <div id="world-peek" class="world-peek"></div>
+        <div id="world-collapse" class="world-collapse" role="alert" hidden></div>
         <form id="world-ask" class="world-ask" hidden autocomplete="off"></form>
         <div id="world-pad" class="world-pad" aria-label="Walk">
           <button type="button" data-pad="fwd" title="Walk forward (W, ↑)">▲</button>
@@ -282,9 +287,12 @@
           you're after, only on wrong turns; <b>home</b> always gets you out.</p>
         <p><b>Collapsing realities.</b> Some realities are unstable: as you arrive the
           ground shudders and its rifts start closing, one by one, the furthest-reaching
-          first. You have a minute: get out through a rift still open (they flicker red just
-          before they close) or go home. Stay too long and it throws you home, and you drop
-          whatever you were carrying.</p>
+          first. A red <b>collapsing</b> banner and a countdown in the header warn you,
+          whatever creature you see as; the view cracks and shakes, a rumble grows, and
+          an alarm sounds in the last seconds. You have a minute (longer at each rank):
+          get out through a rift still open (they flicker red just before they close; the
+          ways back close last) or go home. Stay too long and it throws you home, and you
+          drop whatever you were carrying.</p>
         <p><b>Your other selves.</b> In some far realities stands another you, in a coat
           the colour of a rift's light, labelled <i>you?</i> Walk up to them (or
           <code>talk</code>) and they'll help, once a game: tell you which way the reality

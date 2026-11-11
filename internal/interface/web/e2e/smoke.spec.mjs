@@ -272,7 +272,9 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   // A new reality is a new world for it to build.
   await page.fill("#cmd", "shift");
   await page.press("#cmd", "Enter");
-  await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Home");
+  // Drawn by the CPU (no GPU here), with other tests running alongside, the
+  // new world can take a while to build.
+  await expect(page.locator("#world-title")).toHaveText("Q1/Leeds/Home", { timeout: 15000 });
   await page.waitForTimeout(3000);
   expect(await view.evaluate((v) => v.walkState().renderer)).toBe("three");
   await expect.poll(drawn).toBe(true);
@@ -470,9 +472,19 @@ test("a reality coming apart counts down, and getting out in time is a relief", 
   expect(arrived.session.Collapse).toBeTruthy();
   await page.reload();
   await expect(page.locator("#world-peek")).toContainText("coming apart", { timeout: 15000 });
+  // Signs no creature's senses can tint away: a banner over the view, and a
+  // countdown in the header that every view shows.
+  await expect(page.locator("#world-collapse")).toBeVisible();
+  await expect(page.locator("#world-collapse")).toContainText("Reality collapsing");
+  await expect(page.locator("#collapse-chip")).toBeVisible();
+  await expect(page.locator("#collapse-left")).toHaveText(/^\d+s$/);
+  await page.screenshot({ path: "test-results/collapse.png" });
   const out = await exec("align");
   expect(out.response).toContain("You're out");
   expect(out.session.Collapse).toBe(null);
+  await page.reload();
+  await expect(page.locator("#collapse-chip")).toBeHidden();
+  await expect(page.locator("#world-collapse")).toBeHidden();
   expect(errors).toEqual([]);
 });
 

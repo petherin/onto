@@ -74,6 +74,7 @@ function renderGame(sess) {
   // sessions never do.
   if (questBtn) questBtn.disabled = !sess.HasEnergy;
   if (dailyBtn) dailyBtn.hidden = !sess.HasEnergy;
+  renderCollapse(sess.Collapse);
   const creditEl = document.getElementById("credit");
   if (creditEl) {
     creditEl.hidden = !sess.CreditOn;
@@ -259,6 +260,25 @@ if (labelsBtn) {
   });
 }
 renderLabels();
+
+// renderCollapse counts down a reality coming apart in the header, so it is
+// seen in every view, ticking until it ends or you get out.
+let collapseTimer = 0;
+function renderCollapse(c) {
+  const chip = document.getElementById("collapse-chip");
+  if (!chip) return;
+  clearInterval(collapseTimer);
+  chip.hidden = !c;
+  if (!c) return;
+  const offset = c.Now - Date.now();
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((c.EndsAt - (Date.now() + offset)) / 1000));
+    document.getElementById("collapse-left").textContent = `${left}s`;
+    chip.classList.toggle("final", left <= 10);
+  };
+  tick();
+  collapseTimer = setInterval(tick, 250);
+}
 
 // renderCeremony marks a rank gained or proven (the server's RankInfo) with
 // a ceremony: the title, what the rank brought and gives, and its trial. It

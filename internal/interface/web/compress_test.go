@@ -42,8 +42,23 @@ func TestStatic_GzippedWhenAccepted(t *testing.T) {
 	assert.Equal(t, want, raw)
 	assert.Less(t, res.ContentLength, int64(len(want)/3), "gzip should shrink three.js to well under a third")
 
-	// The page itself, at /.
+	// Kept a week without asking; and then, asked, not sent again.
+	assert.Equal(t, "max-age=604800", res.Header.Get("Cache-Control"))
+	etag := res.Header.Get("ETag")
+	require.NotEmpty(t, etag)
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/vendor/three/three.core.js", nil)
+	require.NoError(t, err)
+	req.Header.Set("Accept-Encoding", "gzip")
+	req.Header.Set("If-None-Match", etag)
+	again, err := http.DefaultTransport.RoundTrip(req)
+	require.NoError(t, err)
+	_ = again.Body.Close()
+	assert.Equal(t, http.StatusNotModified, again.StatusCode, "the browser has it already")
+
+	// The page itself, at /: always asked about, as it changes with each
+	// deploy.
 	res = get("/", "gzip")
+	assert.Equal(t, "no-cache", res.Header.Get("Cache-Control"))
 	assert.Equal(t, "gzip", res.Header.Get("Content-Encoding"))
 	assert.Contains(t, res.Header.Get("Content-Type"), "text/html")
 

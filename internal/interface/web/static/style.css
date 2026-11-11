@@ -224,6 +224,11 @@ body { display: flex; flex-direction: column; }
 .rank-title { font-size: 2em; margin: 4px 0 12px; color: var(--accent, #7cc4ff); }
 .rank-body p { margin: 6px 0; }
 .rank-close { margin-top: 14px; padding: 6px 22px; font: inherit; cursor: pointer; }
+.collapse-chip { background: #c4121a; color: #fff; border-radius: 8px; padding: 2px 8px; animation: collapse-chip 1s ease-in-out infinite; }
+.collapse-chip .cost-label, .collapse-chip .cost-value { color: #fff; }
+.collapse-chip.final { animation-duration: 0.45s; }
+@keyframes collapse-chip { 50% { background: #5a0006; } }
+@media (prefers-reduced-motion: reduce) { .collapse-chip { animation: none; } }
 .help-ranks { border-collapse: collapse; margin: 4px 0 8px; font-size: 0.92em; }
 .help-ranks th, .help-ranks td { text-align: left; padding: 2px 12px 2px 0; }
 .help-ranks td:last-child, .help-ranks th:last-child { text-align: right; }

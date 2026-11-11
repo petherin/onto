@@ -26,6 +26,7 @@ import { camera, drawSprites, pickables, pointInPolygon, project, render, toCame
 import { createRenderer } from "./gl.js";
 import { warpParams, warpPoint } from "./warp.js";
 import { createAmbience } from "./ambience.js";
+import { bodyFor, hover } from "./bodies.js";
 
 const sound = createAmbience();
 
@@ -298,7 +299,7 @@ function step(dt, t) {
   // Shift hurries, and so does a walk to somewhere clicked that is still far off.
   const far = target && Math.hypot(target.x - player.x, target.z - player.z) > 5;
   const fast = keys.has("ShiftLeft") || keys.has("ShiftRight") || far;
-  const speed = (fast ? 8 : 4.2) * (world.bounds.r ? 0.5 : 1);
+  const speed = (fast ? 8 : 4.2) * (world.bounds.r ? 0.5 : 1) * body().speed;
   let fwd = 0, side = 0, turn = 0;
   if (keys.has("KeyW") || keys.has("ArrowUp") || pad.has("fwd")) fwd += 1;
   if (keys.has("KeyS") || keys.has("ArrowDown") || pad.has("back")) fwd -= 1;
@@ -339,7 +340,7 @@ function step(dt, t) {
     moveTo(player.x + mx, player.z + mz);
     const before = Math.floor(player.bob / Math.PI);
     player.bob += dt * speed * 2.2;
-    if (Math.floor(player.bob / Math.PI) !== before) sound.step(underfoot());
+    if (Math.floor(player.bob / Math.PI) !== before && body().steps) sound.step(underfoot(), body().steps);
     if (live.rings && (!live.lastStep || t - live.lastStep > 420)) { live.lastStep = t; live.rings.push({ x: player.x, z: player.z, t: t + 900 }); }
   }
   checkPortals(from);
@@ -349,6 +350,7 @@ function step(dt, t) {
   let near = Infinity;
   for (const p of world.portals) if (p.kind === "rift" && !p.back) near = Math.min(near, Math.hypot(p.x - player.x, p.z - player.z));
   sound.rift(world.bounds.r ? 0 : Math.max(0, 1 - near / 24));
+  sound.body(body().sound, keys.size > 0 || pad.size > 0 || !!target);
 }
 
 // unstick moves you out of anything solid you find yourself inside (a new
@@ -598,7 +600,7 @@ function draw(t) {
   const W = canvas.width, H = canvas.height;
   const v = (k) => world.look.vis.has(k);
   const S = world.look.strength;
-  const eye = world.heightAt(player.x, player.z) + world.eye + Math.sin(player.bob) * 0.04 + (v("low-gravity") ? 0.25 : 0);
+  const eye = eyeAt(t) + (body().fly ? 0 : Math.sin(player.bob) * 0.04);
   const cam = camera([player.x, eye, player.z], player.yaw, player.pitch, FOV, W, H);
   const opts = {};
   if (v("loop")) opts.offsets = [[0, 0], [2 * world.bounds.half, 0], [-2 * world.bounds.half, 0]];
@@ -805,16 +807,30 @@ const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)
 // leaves it there however the frames go.
 const pinned = (() => { try { const q = new URLSearchParams(location.search).get("quality"); return q !== null && /^[0-3]$/.test(q) ? Number(q) : null; } catch { return null; } })();
 let quality = pinned ?? (coarse ? 1 : 0);
-let frameMs = 16, slowFor = 0, quickFor = 0;
+let frameMs = 16, slowFor = 0, quickFor = 0, steppedDown = -Infinity;
 
-// govern takes each frame's time and steps the quality down after a second
-// and a half of slow frames, or up after five seconds of quick ones.
+// GOVERN tunes govern: how long frames must be slow before the quality
+// steps down (soon when they are very slow, two steps at once when they are
+// dire), and how long after a step down before it may step back up, so the
+// view settles rather than swinging between a level it can't keep and one
+// it can.
+export const GOVERN = { slowMs: 45, verySlowMs: 90, direMs: 180, slowFor: 1500, verySlowFor: 400, quickMs: 22, quickFor: 5000, settle: 30000 };
+
+// govern takes each frame's time and steps the quality down while frames
+// are slow, or up after a long run of quick ones (but not soon after a step
+// down).
 function govern(ms) {
   if (pinned !== null) { frameMs = ms; return; }
   frameMs += (Math.min(ms, 500) - frameMs) * 0.1;
-  if (frameMs > 45) { slowFor += ms; quickFor = 0; } else if (frameMs < 22) { quickFor += ms; slowFor = 0; } else { slowFor = quickFor = 0; }
-  if (slowFor > 1500 && quality < QUALITY.length - 1) { quality++; slowFor = 0; frameMs = 30; resize(); }
-  if (quickFor > 5000 && quality > 0) { quality--; quickFor = 0; resize(); }
+  const G = GOVERN, now = performance.now();
+  if (frameMs > G.slowMs) { slowFor += ms; quickFor = 0; } else if (frameMs < G.quickMs) { quickFor += ms; slowFor = 0; } else { slowFor = quickFor = 0; }
+  const limit = frameMs > G.verySlowMs ? G.verySlowFor : G.slowFor;
+  if (slowFor > limit && quality < QUALITY.length - 1) {
+    quality = Math.min(QUALITY.length - 1, quality + (frameMs > G.direMs ? 2 : 1));
+    slowFor = 0; frameMs = (frameMs + G.slowMs) / 2; steppedDown = now;
+    resize();
+  }
+  if (quickFor > G.quickFor && quality > 0 && now - steppedDown > G.settle) { quality--; quickFor = 0; resize(); }
 }
 
 // skyLife draws what moves in the sky: a grid for an instant, impossible
@@ -874,13 +890,21 @@ let collapseSent = 0;
 
 // collapseFx shows a reality coming apart: closed rifts dark and dead,
 // those about to close flickering red, the edges of the view reddening and
-// debris falling as the end nears, a rumble growing; and at the end, it asks
-// the server to finish it.
+// cracking, debris falling and the view shaking as the end nears, a rumble
+// growing and, at the last, an alarm; and at the end, it asks the server to
+// finish it. The cracks are white edged in black, and the banner over the
+// view (collapseBanner) is plain HTML, so whatever tints a creature's senses
+// put on the world, the signs still stand out.
 function collapseFx(cam, warp, t) {
   const c = state && state.session && state.session.Collapse;
-  if (!c) { sound.quake(0); return; }
-  const now = serverNow(), left = Math.max(0, c.EndsAt - now), k = Math.min(1, 1 - left / 60000);
-  sound.quake(k);
+  collapseBanner(c);
+  if (!c) { sound.quake(0); shake(0); return; }
+  const now = serverNow(), left = Math.max(0, c.EndsAt - now);
+  const span = Math.max(1000, c.EndsAt - (c.StartAt || c.EndsAt - 60000));
+  const k = Math.max(0, Math.min(1, 1 - left / span));
+  sound.quake(Math.max(0.15, k));
+  if (left < 15000) sound.alarm(1 - left / 15000);
+  shake(reduced ? 0 : 1.5 + 6 * k);
   const W = canvas.width, H = canvas.height;
   ctx.save();
   for (const p of world.portals) {
@@ -900,11 +924,15 @@ function collapseFx(cam, warp, t) {
       ctx.beginPath(); ctx.ellipse(sx, sy, r * 1.1, ry * 1.1, 0, 0, TAU); ctx.stroke();
     }
   }
-  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (0.6 - 0.3 * k), W / 2, H / 2, Math.max(W, H) * 0.75);
-  g.addColorStop(0, "rgba(180,30,20,0)");
-  g.addColorStop(1, `rgba(180,30,20,${0.2 + 0.5 * k})`);
+  // The edges pulse, dark and red, like a heartbeat quickening.
+  const beat = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(t / (520 - 320 * k));
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (0.55 - 0.3 * k), W / 2, H / 2, Math.max(W, H) * 0.75);
+  g.addColorStop(0, "rgba(120,0,0,0)");
+  g.addColorStop(0.7, `rgba(150,10,10,${(0.25 + 0.35 * k) * (0.6 + 0.4 * beat)})`);
+  g.addColorStop(1, `rgba(20,0,0,${0.55 + 0.35 * k})`);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
+  cracks(W, H, k);
   if (!reduced) {
     ctx.strokeStyle = "rgba(230,220,210,0.5)";
     ctx.lineWidth = 1.5;
@@ -919,6 +947,53 @@ function collapseFx(cam, warp, t) {
     collapseSent = performance.now();
     run("where").catch((err) => console.warn("The collapse didn't reach the server:", err));
   }
+}
+
+// cracks splits the view from its edges: more cracks, reaching further, as
+// the end nears, each white edged in black so it shows over any colour.
+function cracks(W, H, k) {
+  const n = 4 + Math.floor(10 * k), reach = 0.12 + 0.3 * k;
+  for (const [style, width] of [["rgba(0,0,0,0.85)", 4], ["rgba(255,255,255,0.95)", 1.6]]) {
+    ctx.strokeStyle = style; ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const side = i % 4, along = ((i * 0.618) % 1);
+      let x = side === 0 ? along * W : side === 1 ? W : side === 2 ? along * W : 0;
+      let y = side === 0 ? 0 : side === 1 ? along * H : side === 2 ? H : along * H;
+      const dx = (W / 2 - x), dy = (H / 2 - y), len = Math.hypot(dx, dy);
+      ctx.moveTo(x, y);
+      for (let s = 1; s <= 6; s++) {
+        const j = Math.sin(i * 12.9 + s * 78.2) * 0.35;
+        x += (dx / len) * (len * reach / 6) - (dy / len) * j * 22;
+        y += (dy / len) * (len * reach / 6) + (dx / len) * j * 22;
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
+}
+
+// shake jiggles the view by up to amp pixels (0: still).
+let shook = false;
+function shake(amp) {
+  if (amp <= 0) { if (shook) { canvas.style.transform = ""; if (gl3d) gl3d.canvas.style.transform = ""; shook = false; } return; }
+  const tf = `translate(${((Math.random() - 0.5) * amp).toFixed(1)}px, ${((Math.random() - 0.5) * amp).toFixed(1)}px)`;
+  canvas.style.transform = tf;
+  if (gl3d) gl3d.canvas.style.transform = tf;
+  shook = true;
+}
+
+// collapseBanner is the warning over the view while a reality comes apart:
+// plain HTML, high in contrast, untouched by the way a creature sees.
+const bannerEl = root && root.querySelector("#world-collapse");
+function collapseBanner(c) {
+  if (!bannerEl) return;
+  bannerEl.hidden = !c;
+  if (!c) return;
+  const left = Math.max(0, Math.ceil((c.EndsAt - serverNow()) / 1000));
+  const text = `⚠ Reality collapsing — ${left}s`;
+  if (bannerEl.textContent !== text) bannerEl.textContent = text;
+  bannerEl.classList.toggle("final", left <= 10);
 }
 
 // collapseHint is the countdown, for the bar along the bottom.
@@ -1085,10 +1160,28 @@ function glowAt(cam, f, colour, t) {
 }
 
 // underfoot is what your footsteps fall on.
+// body is the body you are in: the observer's (bodies.js), a person's for
+// most. It decides how high you see from, how you move and how you sound.
+function body() { return bodyFor(state && state.session && state.session.Observer); }
+
+// eyeAt is the height you see from at time t: the ground, the body's eyes
+// above it (a bee hovering, an eagle wheeling high), and a little more where
+// gravity is low.
+function eyeAt(t) {
+  const b = body();
+  // Below ground, or down the well, even an eagle keeps under the roof.
+  const eye = world.indoor || world.bounds.r ? Math.min(b.eye, 2.2) : b.eye;
+  return world.heightAt(player.x, player.z) + eye + hover(b, t / 1000) + (world.look.vis.has("low-gravity") ? 0.25 : 0);
+}
+
+// underfoot is what you are stepping on where you stand: the ground there
+// (build.js surfaceAt), under snow when it is snowing, wet when it rains.
 function underfoot() {
-  if (world.anim.flood) return "water";
-  if (world.weather && world.weather.kind === "snow") return "snow";
-  return world.look.place === "city-centre" || world.look.place === "station" || world.look.place === "well" ? "paving" : "grass";
+  const s = world.surfaceAt ? world.surfaceAt(player.x, player.z) : "grass";
+  const wx = world.weather && world.weather.kind;
+  if (s !== "water" && s !== "stone" && wx === "snow") return "snow";
+  if (wx === "rain" && (s === "paving" || s === "grass")) return s === "paving" ? "wet-paving" : "wet-grass";
+  return s;
 }
 
 // weather draws what falls: rain in slanting streaks, snow drifting down,
@@ -1472,7 +1565,7 @@ function pick(e) {
     break;
   }
   // The ground under the pointer: cast a ray from the eye to the land.
-  const cam = camera([player.x, world.heightAt(player.x, player.z) + world.eye, player.z], player.yaw, player.pitch, FOV, canvas.width, canvas.height);
+  const cam = camera([player.x, eyeAt(performance.now()), player.z], player.yaw, player.pitch, FOV, canvas.width, canvas.height);
   const cxr = (x - canvas.width / 2) / cam.f, cyr = -(y - canvas.height / 2) / cam.f;
   const dyc = cyr * cam.cp + cam.sp, zf = -cyr * cam.sp + cam.cp;
   // Along the ray from the eye until it meets the land.
@@ -1556,6 +1649,8 @@ if (root) {
     previews: shown.map((pv) => pv.portal.command),
     artefact: world && world.artefact ? { x: world.artefact.x, z: world.artefact.z, name: world.artefact.name, kind: world.artefact.kind } : null,
     pending, armed, keys: [...keys], renderer: gl3d ? gl3d.kind || "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
+    underfoot: world ? underfoot() : null, space: world ? world.space : null,
+    eye: world ? +(eyeAt(performance.now()) - world.heightAt(player.x, player.z)).toFixed(2) : null,
   });
   root.walkInto = (command) => {
     const p = world && world.portals.find((q) => q.command === command);

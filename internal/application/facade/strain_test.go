@@ -60,6 +60,7 @@ func TestCollapse_LongerAtEachRank(t *testing.T) {
 		c := a.Snapshot().Collapse
 		require.NotNil(t, c)
 		require.Equal(t, want.Milliseconds(), c.EndsAt-c.Now)
+		require.Equal(t, want.Milliseconds(), c.EndsAt-c.StartAt, "the view can tell how far through it is")
 		require.Less(t, c.Closes["observe back"], c.EndsAt, "the last rift closes before the end")
 		require.Greater(t, c.Closes["mathematical"], c.Now)
 	}
