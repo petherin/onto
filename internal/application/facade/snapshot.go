@@ -302,7 +302,7 @@ func (a *App) questSnapshot() ([]ObjectiveSnapshot, QuestSnapshot) {
 			objectives[i].Artefact, objectives[i].ArtefactKind = f, game.ArtefactKind(f)
 		}
 	}
-	quest := QuestSnapshot{Key: a.questKey, Label: a.questLabel}
+	quest := QuestSnapshot{Key: a.play.questKey, Label: a.play.questLabel}
 	if best, ok := a.Best(); ok {
 		quest.Best = &best
 	}

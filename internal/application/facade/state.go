@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/petherin/onto/internal/domain/exploration"
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
@@ -47,20 +48,20 @@ type CollapseState struct {
 // GameState is the game in progress, to keep.
 func (a *App) GameState() GameState {
 	st := GameState{
-		Session: a.session.State(), GameOff: a.gameOff, QuestKey: a.questKey, QuestLabel: a.questLabel,
-		Sprung: keys(a.sprung), Spoken: keys(a.spoken), Freed: a.freed,
+		Session: a.session.State(), GameOff: a.play.gameOff, QuestKey: a.play.questKey, QuestLabel: a.play.questLabel,
+		Sprung: keys(a.play.sprung), Spoken: keys(a.play.spoken), Freed: a.play.freed,
 	}
-	for i, ok := range a.revealed {
+	for i, ok := range a.play.revealed {
 		if ok {
 			st.Revealed = append(st.Revealed, i)
 		}
 	}
 	sort.Ints(st.Revealed)
-	if sn := a.snare; sn != nil {
-		st.Snare = &SnareState{Kind: sn.kind, Reality: sn.reality, CaughtAt: sn.caughtAt, Creature: sn.creature, Walked: sn.walked}
+	if sn := a.play.snare; sn != nil {
+		st.Snare = &SnareState{Kind: sn.Kind, Reality: sn.Reality, CaughtAt: sn.CaughtAt, Creature: sn.Creature, Walked: sn.Walked}
 	}
-	if c := a.collapsing; c != nil {
-		st.Collapse = &CollapseState{Reality: c.reality, Start: c.start, Length: c.length}
+	if c := a.play.collapsing; c != nil {
+		st.Collapse = &CollapseState{Reality: c.Reality, Start: c.Start, Length: c.Length}
 	}
 	return st
 }
@@ -68,18 +69,18 @@ func (a *App) GameState() GameState {
 // RestoreGame puts back a game kept with GameState.
 func (a *App) RestoreGame(st GameState) {
 	a.session = exploration.FromState(st.Session)
-	a.gameOff, a.questKey, a.questLabel, a.freed = st.GameOff, st.QuestKey, st.QuestLabel, st.Freed
-	a.revealed = nil
+	a.play.gameOff, a.play.questKey, a.play.questLabel, a.play.freed = st.GameOff, st.QuestKey, st.QuestLabel, st.Freed
+	a.play.revealed = nil
 	for _, i := range st.Revealed {
 		a.reveal(i)
 	}
-	a.sprung, a.spoken = set(st.Sprung), set(st.Spoken)
-	a.snare, a.collapsing = nil, nil
+	a.play.sprung, a.play.spoken = set(st.Sprung), set(st.Spoken)
+	a.play.snare, a.play.collapsing = nil, nil
 	if sn := st.Snare; sn != nil {
-		a.snare = &snare{kind: sn.Kind, reality: sn.Reality, caughtAt: sn.CaughtAt, creature: sn.Creature, walked: sn.Walked}
+		a.play.snare = &game.Snare{Kind: sn.Kind, Reality: sn.Reality, CaughtAt: sn.CaughtAt, Creature: sn.Creature, Walked: sn.Walked}
 	}
 	if c := st.Collapse; c != nil {
-		a.collapsing = &collapse{reality: c.Reality, start: c.Start, length: c.Length}
+		a.play.collapsing = &game.Collapse{Reality: c.Reality, Start: c.Start, Length: c.Length}
 	}
 }
 

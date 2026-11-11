@@ -445,7 +445,6 @@ test("photographs the oddities of another reality for the field journal", async 
   test.setTimeout(60000);
   const errors = watchErrors(page);
   await page.goto("/");
-  const view = page.locator("#world-view");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
   await expect(page.locator("#world-camera")).toBeVisible();
   await page.fill("#cmd", "shift");

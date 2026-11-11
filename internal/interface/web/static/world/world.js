@@ -27,6 +27,9 @@ import { createRenderer } from "./gl.js";
 import { warpParams, warpPoint } from "./warp.js";
 import { createAmbience } from "./ambience.js";
 import { bodyFor, hover } from "./bodies.js";
+import { coarse, createGovernor, QUALITY } from "./quality.js";
+import { createCollapse } from "./collapse.js";
+import { attachInput } from "./input.js";
 
 const sound = createAmbience();
 
@@ -44,6 +47,8 @@ const TAU = Math.PI * 2;
 const FOV = 1.15;
 const RADIUS = 0.35;
 const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+// The level of detail, stepped down while frames are slow (quality.js).
+const gov = createGovernor(() => resize());
 
 let world = null;
 const player = { x: 0, z: -14, yaw: 0, pitch: 0.05, bob: 0 };
@@ -94,7 +99,7 @@ on("state", ({ state: s, prev, mode }) => {
   target = null;
   if (titleEl) titleEl.textContent = (sess.ShortOntoAddress || "").replace(/^onto:\/\//, "");
   way = guide(sess, s.graph, world.portals);
-  if (sess.Collapse) serverOffset = sess.Collapse.Now - Date.now();
+  fall.sync(sess.Collapse);
   celebrate(prev, sess);
   showCamera(sess);
   if (mode) startEffect(effectSpec(mode).kind, modeStyle(mode).rgb, effectSpec(mode).duration);
@@ -527,7 +532,7 @@ function frame(t) {
   // loop going until there is a world to draw.
   if (!world) { raf = requestAnimationFrame(frame); return; }
   const dt = Math.min(0.1, last ? (t - last) / 1000 : 0);
-  if (last) govern(t - last);
+  if (last) gov.frame(t - last);
   last = t;
   // Whatever goes wrong in one frame, the next one comes: an error must
   // never stop the view (it would freeze, deaf to every key and drag).
@@ -554,7 +559,7 @@ function slowFrame(stepMs, lifeMs, drawMs) {
   if (total < 1000 || performance.now() - slowSaid < 20000) return;
   slowSaid = performance.now();
   const part = drawMs >= stepMs && drawMs >= lifeMs ? "drawing" : stepMs >= lifeMs ? "walking" : "the life about";
-  const msg = `A slow frame: ${Math.round(total)} ms, mostly ${part} (${gl3d ? gl3d.kind || "webgl" : "canvas"}, quality ${quality}).`;
+  const msg = `A slow frame: ${Math.round(total)} ms, mostly ${part} (${gl3d ? gl3d.kind || "webgl" : "canvas"}, quality ${gov.level}).`;
   console.warn(msg);
   say(msg);
 }
@@ -570,7 +575,7 @@ function lost(g) {
   const again = performance.now() - lostAt < 30000;
   lostAt = performance.now();
   gl3d = again && g.kind !== "three" ? null : glOn(createRenderer);
-  if (gl3d && quality < QUALITY.length - 1) quality++;
+  if (gl3d) gov.level = Math.min(QUALITY.length - 1, gov.level + 1);
   const msg = `The GPU dropped the 3D view (${g.kind || "webgl"}); ${gl3d ? "drawing it again with plain WebGL" : "drawing on the canvas"}, at lower quality.`;
   console.warn(msg);
   say(msg);
@@ -615,7 +620,7 @@ function draw(t) {
   const g = renderer();
   drawingOnGPU = !!g;
   const drawn = g && g.draw(world, cam, {
-    ...opts, time: t, quality: QUALITY[quality], skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours"),
+    ...opts, time: t, quality: QUALITY[gov.level], skyGrid: v("sky-grid") && (t / 2600) % 1 < 0.18, skyWeird: v("unnamed-colours"),
     previews: (shown = g.kind === "three" ? previews(t) : []),
     actors: g.kind === "three" ? actors(t) : null,
   });
@@ -678,7 +683,7 @@ let previewCache = new Map();
 let shown = []; // the previews drawn in the last frame
 function previews(t) {
   const pv = state && state.session && state.session.Previews;
-  if (!pv || quality >= 2 || world.bounds.r) return [];
+  if (!pv || gov.level >= 2 || world.bounds.r) return [];
   const ahead = [];
   for (const p of world.portals) {
     if (p.kind !== "rift" || p.ask) continue;
@@ -768,7 +773,7 @@ function renderer() {
     const soft = gl3d && software(gl3d.canvas);
     if (gl3d && (wanted === "three" || (wanted !== "gl" && !soft))) loadThree();
     // three.js asked for without a GPU: start at the lightest it draws.
-    if (soft && wanted === "three" && pinned === null) quality = QUALITY.length - 1;
+    if (soft && wanted === "three" && gov.pinned === null) gov.level = QUALITY.length - 1;
   }
   if (gl3d && (gl3d.canvas.width !== canvas.width || gl3d.canvas.height !== canvas.height)) {
     gl3d.canvas.width = canvas.width;
@@ -789,49 +794,6 @@ function needsPixels(t) {
 }
 
 // ── Quality ──────────────────────────────────────────────────────────────────
-
-// QUALITY is what each level of detail draws: the share of the view's
-// pixels, the shadow map's size (0: no shadows), whether water reflects, and
-// (with three.js) soft shadows in corners and bloom.
-// The view starts at 0 (one step down on a touch screen) and steps down
-// while frames are slow, back up while they are quick, so a phone stays
-// responsive in the costliest realities.
-export const QUALITY = [
-  { scale: 1, shadows: 2048, reflections: true, ao: true, bloom: true },
-  { scale: 0.85, shadows: 1024, reflections: true, ao: false, bloom: true },
-  { scale: 0.7, shadows: 1024, reflections: false, ao: false, bloom: false },
-  { scale: 0.55, shadows: 0, reflections: false, ao: false, bloom: false },
-];
-const coarse = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
-// ?quality=0 (finest) to 3 in the address pins the level, and the view
-// leaves it there however the frames go.
-const pinned = (() => { try { const q = new URLSearchParams(location.search).get("quality"); return q !== null && /^[0-3]$/.test(q) ? Number(q) : null; } catch { return null; } })();
-let quality = pinned ?? (coarse ? 1 : 0);
-let frameMs = 16, slowFor = 0, quickFor = 0, steppedDown = -Infinity;
-
-// GOVERN tunes govern: how long frames must be slow before the quality
-// steps down (soon when they are very slow, two steps at once when they are
-// dire), and how long after a step down before it may step back up, so the
-// view settles rather than swinging between a level it can't keep and one
-// it can.
-export const GOVERN = { slowMs: 45, verySlowMs: 90, direMs: 180, slowFor: 1500, verySlowFor: 400, quickMs: 22, quickFor: 5000, settle: 30000 };
-
-// govern takes each frame's time and steps the quality down while frames
-// are slow, or up after a long run of quick ones (but not soon after a step
-// down).
-function govern(ms) {
-  if (pinned !== null) { frameMs = ms; return; }
-  frameMs += (Math.min(ms, 500) - frameMs) * 0.1;
-  const G = GOVERN, now = performance.now();
-  if (frameMs > G.slowMs) { slowFor += ms; quickFor = 0; } else if (frameMs < G.quickMs) { quickFor += ms; slowFor = 0; } else { slowFor = quickFor = 0; }
-  const limit = frameMs > G.verySlowMs ? G.verySlowFor : G.slowFor;
-  if (slowFor > limit && quality < QUALITY.length - 1) {
-    quality = Math.min(QUALITY.length - 1, quality + (frameMs > G.direMs ? 2 : 1));
-    slowFor = 0; frameMs = (frameMs + G.slowMs) / 2; steppedDown = now;
-    resize();
-  }
-  if (quickFor > G.quickFor && quality > 0 && now - steppedDown > G.settle) { quality--; quickFor = 0; resize(); }
-}
 
 // skyLife draws what moves in the sky: a grid for an instant, impossible
 // colours shifting.
@@ -872,138 +834,17 @@ function footRings(cam, t) {
 // from it, so it costs a phone nothing.)
 // ── A reality coming apart ───────────────────────────────────────────────────
 
-// The server's clock, as the last state gave it (its time less ours), so the
-// countdown and the rifts closing keep to the server's schedule.
-let serverOffset = 0;
-const serverNow = () => Date.now() + serverOffset;
-// The command that takes each rift, as the server's collapse names it.
-const RIFT_KEY = { quantum: "shift", hubble: "hubble", universe: "universe", math: "mathematical", simulation: "simulate", consensus: "drift", observer: "observe", time: "time" };
-const riftKey = (p) => (p.back ? p.command : RIFT_KEY[p.mode] || p.command);
-// riftClosed reports whether a rift has closed in the collapse under way.
-function riftClosed(p) {
-  const c = state && state.session && state.session.Collapse;
-  if (!c || p.kind !== "rift") return false;
-  const at = c.Closes[riftKey(p)];
-  return at !== undefined && serverNow() >= at;
-}
-let collapseSent = 0;
-
-// collapseFx shows a reality coming apart: closed rifts dark and dead,
-// those about to close flickering red, the edges of the view reddening and
-// cracking, debris falling and the view shaking as the end nears, a rumble
-// growing and, at the last, an alarm; and at the end, it asks the server to
-// finish it. The cracks are white edged in black, and the banner over the
-// view (collapseBanner) is plain HTML, so whatever tints a creature's senses
-// put on the world, the signs still stand out.
-function collapseFx(cam, warp, t) {
-  const c = state && state.session && state.session.Collapse;
-  collapseBanner(c);
-  if (!c) { sound.quake(0); shake(0); return; }
-  const now = serverNow(), left = Math.max(0, c.EndsAt - now);
-  const span = Math.max(1000, c.EndsAt - (c.StartAt || c.EndsAt - 60000));
-  const k = Math.max(0, Math.min(1, 1 - left / span));
-  sound.quake(Math.max(0.15, k));
-  if (left < 15000) sound.alarm(1 - left / 15000);
-  shake(reduced ? 0 : 1.5 + 6 * k);
-  const W = canvas.width, H = canvas.height;
-  ctx.save();
-  for (const p of world.portals) {
-    if (p.kind !== "rift") continue;
-    const at = c.Closes[riftKey(p)];
-    if (at === undefined) continue;
-    const q = [p.x, (p.y || 0) + p.h / 2 + 0.3, p.z], w = warp ? warp(q) : q;
-    const v = toCamera(cam, w[0], w[1], w[2]);
-    if (v[2] < 0.5) continue;
-    const [sx, sy] = project(cam, v), r = (p.w * cam.f) / v[2], ry = r * (p.h / 2) / p.w;
-    if (now >= at) {
-      ctx.fillStyle = "rgba(12,10,16,0.82)";
-      ctx.beginPath(); ctx.ellipse(sx, sy, r * 1.05, ry * 1.05, 0, 0, TAU); ctx.fill();
-    } else if (at - now < 4000 && !reduced) {
-      ctx.strokeStyle = `rgba(255,60,60,${0.4 + 0.4 * Math.sin(t / 60)})`;
-      ctx.lineWidth = Math.max(2, r * 0.08);
-      ctx.beginPath(); ctx.ellipse(sx, sy, r * 1.1, ry * 1.1, 0, 0, TAU); ctx.stroke();
-    }
-  }
-  // The edges pulse, dark and red, like a heartbeat quickening.
-  const beat = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(t / (520 - 320 * k));
-  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * (0.55 - 0.3 * k), W / 2, H / 2, Math.max(W, H) * 0.75);
-  g.addColorStop(0, "rgba(120,0,0,0)");
-  g.addColorStop(0.7, `rgba(150,10,10,${(0.25 + 0.35 * k) * (0.6 + 0.4 * beat)})`);
-  g.addColorStop(1, `rgba(20,0,0,${0.55 + 0.35 * k})`);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-  cracks(W, H, k);
-  if (!reduced) {
-    ctx.strokeStyle = "rgba(230,220,210,0.5)";
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 10 + 30 * k; i++) {
-      const x = ((i * 137.7) % 1) * W + Math.sin(i) * 40, y = ((t / (700 - 300 * k) + i * 0.173) % 1) * H;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2, y + 10 + 20 * k); ctx.stroke();
-    }
-  }
-  ctx.restore();
-  // The end: the server throws you out (once; it answers with the new state).
-  if (left === 0 && performance.now() - collapseSent > 5000) {
-    collapseSent = performance.now();
-    run("where").catch((err) => console.warn("The collapse didn't reach the server:", err));
-  }
-}
-
-// cracks splits the view from its edges: more cracks, reaching further, as
-// the end nears, each white edged in black so it shows over any colour.
-function cracks(W, H, k) {
-  const n = 4 + Math.floor(10 * k), reach = 0.12 + 0.3 * k;
-  for (const [style, width] of [["rgba(0,0,0,0.85)", 4], ["rgba(255,255,255,0.95)", 1.6]]) {
-    ctx.strokeStyle = style; ctx.lineWidth = width;
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      const side = i % 4, along = ((i * 0.618) % 1);
-      let x = side === 0 ? along * W : side === 1 ? W : side === 2 ? along * W : 0;
-      let y = side === 0 ? 0 : side === 1 ? along * H : side === 2 ? H : along * H;
-      const dx = (W / 2 - x), dy = (H / 2 - y), len = Math.hypot(dx, dy);
-      ctx.moveTo(x, y);
-      for (let s = 1; s <= 6; s++) {
-        const j = Math.sin(i * 12.9 + s * 78.2) * 0.35;
-        x += (dx / len) * (len * reach / 6) - (dy / len) * j * 22;
-        y += (dy / len) * (len * reach / 6) + (dx / len) * j * 22;
-        ctx.lineTo(x, y);
-      }
-    }
-    ctx.stroke();
-  }
-}
-
-// shake jiggles the view by up to amp pixels (0: still).
-let shook = false;
-function shake(amp) {
-  if (amp <= 0) { if (shook) { canvas.style.transform = ""; if (gl3d) gl3d.canvas.style.transform = ""; shook = false; } return; }
-  const tf = `translate(${((Math.random() - 0.5) * amp).toFixed(1)}px, ${((Math.random() - 0.5) * amp).toFixed(1)}px)`;
-  canvas.style.transform = tf;
-  if (gl3d) gl3d.canvas.style.transform = tf;
-  shook = true;
-}
-
-// collapseBanner is the warning over the view while a reality comes apart:
-// plain HTML, high in contrast, untouched by the way a creature sees.
-const bannerEl = root && root.querySelector("#world-collapse");
-function collapseBanner(c) {
-  if (!bannerEl) return;
-  bannerEl.hidden = !c;
-  if (!c) return;
-  const left = Math.max(0, Math.ceil((c.EndsAt - serverNow()) / 1000));
-  const text = `⚠ Reality collapsing — ${left}s`;
-  if (bannerEl.textContent !== text) bannerEl.textContent = text;
-  bannerEl.classList.toggle("final", left <= 10);
-}
-
-// collapseHint is the countdown, for the bar along the bottom.
-function collapseHint() {
-  const c = state && state.session && state.session.Collapse;
-  if (!c || !world) return null;
-  const left = Math.max(0, Math.ceil((c.EndsAt - serverNow()) / 1000));
-  const open = world.portals.filter((p) => p.kind === "rift" && c.Closes[riftKey(p)] !== undefined && !riftClosed(p)).length;
-  return `This reality is coming apart: ${left}s! ${open ? `${open} ${open === 1 ? "rift is" : "rifts are"} still open here.` : "Every rift here has closed."} Get out, or go home.`;
-}
+// The signs of a reality coming apart (collapse.js), drawn over the view.
+const fall = createCollapse({
+  canvas, ctx, sound, reduced,
+  banner: root && root.querySelector("#world-collapse"),
+  glCanvas: () => (gl3d ? gl3d.canvas : null),
+  finish: () => run("where").catch((err) => console.warn("The collapse didn't reach the server:", err)),
+});
+const collapseNow = () => state && state.session && state.session.Collapse;
+const riftClosed = (p) => fall.closed(p, collapseNow());
+const collapseFx = (cam, warp, t) => fall.draw(cam, warp, t, world, collapseNow());
+const collapseHint = () => (world ? fall.hint(world, collapseNow()) : null);
 
 // photograph notes the oddities here in the field journal: a click and a
 // flash of white, whatever the journal makes of it.
@@ -1495,45 +1336,16 @@ function drawNotice(text) {
 
 // ── Input ────────────────────────────────────────────────────────────────────
 
-const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"]);
-const typing = (e) => { const t = e.target; return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable); };
-
-window.addEventListener("keydown", (e) => {
-  if (!isActive("world") || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
-  const help = document.getElementById("help-modal");
-  if (help && !help.classList.contains("hidden")) return;
-  if (e.code === "KeyP" && !e.repeat) { photograph(); return; }
-  if (!MOVE_KEYS.has(e.code)) return;
-  keys.add(e.code);
-  if (e.code.startsWith("Arrow")) e.preventDefault();
+// Keys, dragging to look, a click to pick, and the pad (input.js).
+attachInput({
+  canvas, padEl, keys, pad, player,
+  live: () => isActive("world") && !helpOpen(),
+  onPhotograph: () => photograph(),
+  onPick: (e) => pick(e),
 });
-window.addEventListener("keyup", (e) => keys.delete(e.code));
-window.addEventListener("blur", () => { keys.clear(); pad.clear(); });
-
-// Drag to look; a click (a press that barely moved) picks what is under it.
-// A mouse turns the way it moves. A finger pushes the scene instead: drag
-// left and the view swings right, drag down and it tilts up.
-let drag = null;
-if (canvas) {
-  canvas.addEventListener("pointerdown", (e) => {
-    drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId, sign: e.pointerType === "touch" ? -1 : 1 };
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    drag.moved += Math.abs(dx) + Math.abs(dy);
-    drag.x = e.clientX; drag.y = e.clientY;
-    player.yaw += drag.sign * dx * 0.006;
-    player.pitch = Math.max(-1.2, Math.min(1.25, player.pitch - drag.sign * dy * 0.005));
-  });
-  canvas.addEventListener("pointerup", (e) => {
-    const was = drag;
-    drag = null;
-    if (!was || was.moved > 6) return;
-    pick(e);
-  });
-  canvas.addEventListener("pointercancel", () => { drag = null; });
+function helpOpen() {
+  const help = document.getElementById("help-modal");
+  return !!help && !help.classList.contains("hidden");
 }
 
 // route plans the way to (x, z): round walls, trees and the like, and round
@@ -1582,14 +1394,6 @@ function pick(e) {
 // The ambience follows the header's mute button.
 document.getElementById("mute")?.addEventListener("click", () => sound.follow());
 
-if (padEl) {
-  for (const b of padEl.querySelectorAll("[data-pad]")) {
-    const dir = b.dataset.pad;
-    b.addEventListener("pointerdown", (e) => { e.preventDefault(); pad.add(dir); b.setPointerCapture(e.pointerId); });
-    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(ev, () => pad.delete(dir));
-  }
-}
-
 // ── The view ─────────────────────────────────────────────────────────────────
 
 // resize keeps the drawing buffer near the view's size, smaller where an
@@ -1599,7 +1403,7 @@ function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   const heavy = world && world.look.observer && SEEING[world.look.observer];
-  const k = Math.min(1, (heavy ? 640 : 1100) / w) * QUALITY[quality].scale;
+  const k = Math.min(1, (heavy ? 640 : 1100) / w) * QUALITY[gov.level].scale;
   const cw = Math.max(2, Math.round(w * k)), ch = Math.max(2, Math.round(h * k));
   if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
 }
@@ -1648,7 +1452,7 @@ if (root) {
     life: { strollers: (live.strollers || []).length, birds: (live.birds || []).length, figures: (live.strollers || []).some((p) => p.s.hidden) },
     previews: shown.map((pv) => pv.portal.command),
     artefact: world && world.artefact ? { x: world.artefact.x, z: world.artefact.z, name: world.artefact.name, kind: world.artefact.kind } : null,
-    pending, armed, keys: [...keys], renderer: gl3d ? gl3d.kind || "webgl" : "canvas", quality, frameMs: Math.round(frameMs),
+    pending, armed, keys: [...keys], renderer: gl3d ? gl3d.kind || "webgl" : "canvas", quality: gov.level, frameMs: Math.round(gov.frameMs),
     underfoot: world ? underfoot() : null, space: world ? world.space : null,
     eye: world ? +(eyeAt(performance.now()) - world.heightAt(player.x, player.z)).toFixed(2) : null,
   });

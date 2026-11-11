@@ -23,53 +23,30 @@ type JournalStore interface {
 // WithJournal keeps the field journal and achievements in store.
 func WithJournal(store JournalStore) Option {
 	return func(a *App) {
-		a.journalStore = store
+		a.progress.journalStore = store
 		if store == nil {
 			return
 		}
 		if j, err := store.Load(); err == nil {
-			a.ensureJournal()
-			for _, p := range j.Photos {
-				a.photos[p] = true
-			}
-			for _, id := range j.Achievements {
-				a.earned[id] = true
-			}
+			a.progress.journal = game.NotebookOf(j)
 		}
 	}
 }
 
-func (a *App) ensureJournal() {
-	if a.photos == nil {
-		a.photos = map[string]bool{}
+// notebook is the field journal in play (an empty one to begin with).
+func (a *App) notebook() *game.Notebook {
+	if a.progress.journal == nil {
+		a.progress.journal = game.NotebookOf(game.Journal{})
 	}
-	if a.earned == nil {
-		a.earned = map[string]bool{}
-	}
+	return a.progress.journal
 }
 
 // saveJournal keeps the journal, if there is somewhere to.
 func (a *App) saveJournal() {
-	if a.journalStore == nil {
+	if a.progress.journalStore == nil {
 		return
 	}
-	var j game.Journal
-	for _, o := range universe.Oddities() {
-		if a.photos[o.Visual] {
-			j.Photos = append(j.Photos, o.Visual)
-		}
-	}
-	for _, ach := range game.Achievements {
-		if a.earned[ach.ID] {
-			j.Achievements = append(j.Achievements, ach.ID)
-		}
-	}
-	for _, p := range game.Pages {
-		if id := "page-" + string(p.Mode); a.earned[id] {
-			j.Achievements = append(j.Achievements, id)
-		}
-	}
-	_ = a.journalStore.Save(j)
+	_ = a.progress.journalStore.Save(a.notebook().Journal())
 }
 
 // oddityOf is the catalogue's entry for a visual.
@@ -84,11 +61,10 @@ func oddityOf(visual string) (universe.OddityVO, bool) {
 
 // unphotographed are the oddities where you stand not yet in the journal.
 func (a *App) unphotographed() []universe.OddityVO {
-	a.ensureJournal()
 	var out []universe.OddityVO
 	for _, note := range universe.SceneNotes(a.session.Coordinate()) {
 		for _, v := range note.Visuals {
-			if o, ok := oddityOf(v); ok && !a.photos[v] {
+			if o, ok := oddityOf(v); ok && !a.notebook().Has(v) {
 				out = append(out, o)
 			}
 		}
@@ -109,7 +85,7 @@ func (a *App) Photograph() string {
 	b.WriteString("📷 Click.")
 	points := 0
 	for _, o := range fresh {
-		a.photos[o.Visual] = true
+		a.notebook().Add(o.Visual)
 		page, _ := game.PageOf(o.Mode)
 		points += page.Points
 		fmt.Fprintf(&b, "\n  %s (+%d, %s)", o.Text, page.Points, page.Name)
@@ -126,28 +102,10 @@ func (a *App) Photograph() string {
 }
 
 // pageCount is how many of a page's oddities are photographed.
-func (a *App) pageCount(mode universe.TravelModeVO) int {
-	n := 0
-	for _, o := range universe.Oddities() {
-		if o.Mode == mode && a.photos[o.Visual] {
-			n++
-		}
-	}
-	return n
-}
+func (a *App) pageCount(mode universe.TravelModeVO) int { return a.notebook().PageCount(mode) }
 
 // journalScore is the journal's score, and how many oddities it holds.
-func (a *App) journalScore() (score, count int) {
-	a.ensureJournal()
-	for _, o := range universe.Oddities() {
-		if a.photos[o.Visual] {
-			page, _ := game.PageOf(o.Mode)
-			score += page.Points
-			count++
-		}
-	}
-	return score, count
-}
+func (a *App) journalScore() (score, count int) { return a.notebook().Score() }
 
 // JournalText reads the field journal back, page by page.
 func (a *App) JournalText() string {
@@ -163,14 +121,14 @@ func (a *App) JournalText() string {
 		}
 		fmt.Fprintf(&b, "\n\n%s (%d of %d, %d each)", p.Name, a.pageCount(p.Mode), total, p.Points)
 		if p.Title != "" {
-			if a.earned["page-"+string(p.Mode)] {
+			if a.notebook().Earned("page-" + string(p.Mode)) {
 				fmt.Fprintf(&b, " — title earned: %s", p.Title)
 			} else {
 				fmt.Fprintf(&b, " — %s at %d", p.Title, p.TitleAt)
 			}
 		}
 		for _, o := range universe.Oddities() {
-			if o.Mode == p.Mode && a.photos[o.Visual] {
+			if o.Mode == p.Mode && a.notebook().Has(o.Visual) {
 				fmt.Fprintf(&b, "\n  • %s", o.Text)
 			}
 		}
@@ -188,33 +146,14 @@ func (a *App) JournalText() string {
 }
 
 // earnedIDs are the achievements earned, in order.
-func (a *App) earnedIDs() []string {
-	a.ensureJournal()
-	var out []string
-	for _, ach := range game.Achievements {
-		if a.earned[ach.ID] {
-			out = append(out, ach.ID)
-		}
-	}
-	for _, p := range game.Pages {
-		if id := "page-" + string(p.Mode); a.earned[id] {
-			out = append(out, id)
-		}
-	}
-	return out
-}
+func (a *App) earnedIDs() []string { return a.notebook().EarnedIDs() }
 
 // award earns an achievement, announcing it ("" if already earned).
 func (a *App) award(id string) string {
-	a.ensureJournal()
-	if a.earned[id] {
-		return ""
-	}
-	ach, ok := game.AchievementByID(id)
+	ach, ok := a.notebook().Earn(id)
 	if !ok {
 		return ""
 	}
-	a.earned[id] = true
 	a.saveJournal()
 	return fmt.Sprintf("\n\n🏅 Achievement: %s — %s.", ach.Title, ach.Text) + a.earn(game.CreditPerAchievement, "the achievement")
 }
@@ -222,24 +161,24 @@ func (a *App) award(id string) string {
 // achievementNews awards what the last command earned (given whether the
 // game was won before it, and what it said).
 func (a *App) achievementNews(wonBefore bool, out string) string {
-	if a.gameOff || !a.GameMode() {
+	if a.play.gameOff || !a.GameMode() {
 		return ""
 	}
 	var b strings.Builder
 	if a.session.Coordinate().NestingDepth() >= 5 {
 		b.WriteString(a.award("deep"))
 	}
-	if a.liveSnare(); a.freed {
-		a.freed = false
+	if a.liveSnare(); a.play.freed {
+		a.play.freed = false
 		b.WriteString(a.award("slipped"))
 	}
 	if strings.Contains(out, "throws you home") {
 		b.WriteString(a.award("thrown"))
 	}
-	if a.unlocks && len(a.Locked()) == 0 {
+	if a.rules.unlocks && len(a.Locked()) == 0 {
 		b.WriteString(a.award("all-moves"))
 	}
-	if !wonBefore && a.session.Won() && strings.HasPrefix(a.questKey, "daily-") && game.Stars(a.session.CumulativeCost(), a.objectivePar()) == game.MaxStars {
+	if !wonBefore && a.session.Won() && strings.HasPrefix(a.play.questKey, "daily-") && game.Stars(a.session.CumulativeCost(), a.objectivePar()) == game.MaxStars {
 		b.WriteString(a.award("perfect-day"))
 	}
 	return b.String()

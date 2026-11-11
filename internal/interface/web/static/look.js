@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — what the scene picture should show, worked out from the
 // state alone (no DOM, so it is unit-tested in Node: ../look.test.mjs). It is
 // shared by the views that picture a place: the scene (scene/picture.js) and

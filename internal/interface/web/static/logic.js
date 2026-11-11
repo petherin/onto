@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — pure, framework-free view logic.
 //
 // This module holds the parts of the front-end that have no dependency on the

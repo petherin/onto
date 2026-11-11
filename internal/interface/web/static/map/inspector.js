@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map (map view) — the floating inspector: what the hovered or
 // selected node or ghost is, and how to get there, with the hovered route's
 // totals (the route itself is traced by render.js).

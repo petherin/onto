@@ -905,3 +905,21 @@ test("each creature has a body: where its eyes are, how it moves, how it sounds"
   assert.equal(hover(BODIES.human, 1), 0, "a person keeps their height");
   for (const [name, b] of Object.entries(BODIES)) if (b.steps) assert.ok(GAITS[b.steps], `${name}'s steps have a sound`);
 });
+
+test("the quality governor steps down soon when frames are slow, and settles", async () => {
+  const { createGovernor, QUALITY } = await import("./static/world/quality.js");
+  let now = 0, changes = 0;
+  const g = createGovernor(() => changes++, { search: "", touch: false, clock: () => now });
+  assert.equal(g.level, 0, "full detail on a desktop");
+  for (let i = 0; i < 20; i++) { now += 250; g.frame(250); } // dire frames
+  assert.equal(g.level, QUALITY.length - 1, "down to the lightest within seconds");
+  assert.ok(changes >= 2);
+  for (let i = 0; i < 400; i++) { now += 10; g.frame(10); } // quick, but only 4s
+  assert.equal(g.level, QUALITY.length - 1, "no stepping back up so soon after stepping down");
+  for (let i = 0; i < 4000; i++) { now += 10; g.frame(10); }
+  assert.ok(g.level < QUALITY.length - 1, "back up once it has settled");
+  const pinned = createGovernor(() => {}, { search: "?quality=2", clock: () => now });
+  for (let i = 0; i < 50; i++) pinned.frame(300);
+  assert.equal(pinned.level, 2, "a pinned level stays");
+  assert.equal(createGovernor(() => {}, { search: "", touch: true }).level, 1, "a step down on a phone");
+});

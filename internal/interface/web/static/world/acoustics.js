@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — how footsteps and places sound (used by ambience.js):
 // what a step is made of on each surface, and the echo of each kind of
 // space. Plain data and one function, so tests can read them without a

@@ -20,15 +20,15 @@ const TrialCreditPerRank = 40
 // regen is the energy back on every move: the configured amount, and more
 // at each rank while the pool is set by rank.
 func (a *App) regen() float64 {
-	if a.unlocks && a.ranks && !a.gameOff {
-		return a.energyRegen + game.RegenBonus(a.learnedCount())
+	if a.rules.unlocks && a.rules.ranks && !a.play.gameOff {
+		return a.rules.energyRegen + game.RegenBonus(a.learnedCount())
 	}
-	return a.energyRegen
+	return a.rules.energyRegen
 }
 
 // debtRate is how fast reality debt builds: slower at each rank.
 func (a *App) debtRate() float64 {
-	if a.unlocks && a.ranks && !a.gameOff {
+	if a.rules.unlocks && a.rules.ranks && !a.play.gameOff {
 		return game.DebtFactor(a.learnedCount())
 	}
 	return 1
@@ -64,21 +64,20 @@ func (a *App) Trial() string {
 
 // journalEarned reports whether the achievement id is earned.
 func (a *App) journalEarned(id string) bool {
-	a.ensureJournal()
-	return a.earned[id]
+	return a.notebook().Earned(id)
 }
 
 // trialNews proves the rank whose trial was just won, the first time, with
 // its title and credit.
 func (a *App) trialNews() string {
-	if !strings.HasPrefix(a.questKey, "trial-") {
+	if !strings.HasPrefix(a.play.questKey, "trial-") {
 		return ""
 	}
 	for n := range game.Ranks {
-		if a.questKey != game.TrialKey(n) || a.journalEarned(a.questKey) {
+		if a.play.questKey != game.TrialKey(n) || a.journalEarned(a.play.questKey) {
 			continue
 		}
-		out := a.award(a.questKey)
+		out := a.award(a.play.questKey)
 		return out + a.earn(TrialCreditPerRank*(n+1), "the trial")
 	}
 	return ""

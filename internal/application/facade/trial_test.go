@@ -56,3 +56,19 @@ func TestTrials_OnlyWhereMovesAreLearned(t *testing.T) {
 	require.Contains(t, free.Execute("trial"), "Trials are for")
 	require.Nil(t, free.Snapshot().RankInfo)
 }
+
+func TestTrials_ProvenIsKeptBetweenGames(t *testing.T) {
+	journal := &memJournal{}
+	wallet := &memWallet{}
+	a := rankApp(t, 0, wallet, facade.WithJournal(journal))
+	a.Execute("trial")
+	require.Contains(t, play(t, a, true), "Wanderer proven")
+
+	again := rankApp(t, 0, wallet, facade.WithJournal(journal))
+	require.True(t, again.Snapshot().RankInfo.Proven, "still proven after the game is reopened")
+	again.Execute("trial")
+	credit := wallet.w.Credit
+	out := play(t, again, true)
+	require.NotContains(t, out, "credit for the trial", "and not paid for twice")
+	require.GreaterOrEqual(t, wallet.w.Credit, credit)
+}

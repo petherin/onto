@@ -24,7 +24,7 @@ const clueLevels = 4
 // in it, given by a hint, or the objective is done or isn't a clue at all.
 func (a *App) solved(i int) bool {
 	finds := a.session.Finds()
-	return i < 0 || i >= len(finds) || finds[i] == "" || i < a.session.ObjectiveIndex() || a.revealed[i]
+	return i < 0 || i >= len(finds) || finds[i] == "" || i < a.session.ObjectiveIndex() || a.play.revealed[i]
 }
 
 // clueFor describes where c is by what its reality is like, as things
@@ -74,10 +74,10 @@ func (a *App) clueNews() string {
 }
 
 func (a *App) reveal(i int) {
-	if a.revealed == nil {
-		a.revealed = map[int]bool{}
+	if a.play.revealed == nil {
+		a.play.revealed = map[int]bool{}
 	}
-	a.revealed[i] = true
+	a.play.revealed[i] = true
 }
 
 // Hint gives away the reality the current clue describes, for HintCost.

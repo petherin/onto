@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — the local node cache. syncNodes merges each server graph
 // into it (positions persist, so the map stays stable) and layoutStep runs one
 // frame of the force layout that settles every node at its home.

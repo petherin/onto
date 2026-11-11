@@ -23,19 +23,19 @@ type WalletStore interface {
 // played, keeping the wallet in store (nil keeps it for this run only).
 func WithWallet(store WalletStore) Option {
 	return func(a *App) {
-		a.wallet = &game.Wallet{}
-		a.walletStore = store
+		a.progress.wallet = &game.Wallet{}
+		a.progress.walletStore = store
 		if store == nil {
 			return
 		}
 		if w, err := store.Load(); err == nil {
-			*a.wallet = w
+			*a.progress.wallet = w
 		}
 	}
 }
 
 // creditOn reports whether credit is earned and spent in this game.
-func (a *App) creditOn() bool { return a.wallet != nil && !a.gameOff }
+func (a *App) creditOn() bool { return a.progress.wallet != nil && !a.play.gameOff }
 
 // Wallet is the traveller's wallet (ok=false when there is no credit in
 // this game).
@@ -43,12 +43,12 @@ func (a *App) Wallet() (game.Wallet, bool) {
 	if !a.creditOn() {
 		return game.Wallet{}, false
 	}
-	return *a.wallet, true
+	return *a.progress.wallet, true
 }
 
 func (a *App) saveWallet() {
-	if a.walletStore != nil {
-		_ = a.walletStore.Save(*a.wallet)
+	if a.progress.walletStore != nil {
+		_ = a.progress.walletStore.Save(*a.progress.wallet)
 	}
 }
 
@@ -57,15 +57,15 @@ func (a *App) earn(n int, why string) string {
 	if !a.creditOn() || n <= 0 {
 		return ""
 	}
-	a.wallet.Credit += n
+	a.progress.wallet.Credit += n
 	a.saveWallet()
-	return fmt.Sprintf("\n💰 +%d credit for %s (%d in all).", n, why, a.wallet.Credit)
+	return fmt.Sprintf("\n💰 +%d credit for %s (%d in all).", n, why, a.progress.wallet.Credit)
 }
 
 // winCredit earns the credit a won expedition is worth.
 func (a *App) winCredit() string {
 	stars := game.Stars(a.session.CumulativeCost(), a.objectivePar())
-	return a.earn(game.WinCredit(stars, strings.HasPrefix(a.questKey, "daily-")), "the expedition")
+	return a.earn(game.WinCredit(stars, strings.HasPrefix(a.play.questKey, "daily-")), "the expedition")
 }
 
 // barred refuses a move not yet learned, or a crossing without its permit
@@ -82,10 +82,10 @@ func (a *App) barred(mode universe.TravelModeVO) string {
 // moves are learned and credit earned.
 func (a *App) permitNeeded(mode universe.TravelModeVO) string {
 	p, ok := game.PermitFor(mode)
-	if !ok || !a.creditOn() || !a.unlocks || a.wallet.HasPermit(mode) {
+	if !ok || !a.creditOn() || !a.rules.unlocks || a.progress.wallet.HasPermit(mode) {
 		return ""
 	}
-	return fmt.Sprintf("You know the way, but the %s crossing needs a permit: %d credit ('buy permit %s'; you have %d).", p.Name, p.Price, p.Name, a.wallet.Credit)
+	return fmt.Sprintf("You know the way, but the %s crossing needs a permit: %d credit ('buy permit %s'; you have %d).", p.Name, p.Price, p.Name, a.progress.wallet.Credit)
 }
 
 // Credit says what is in the wallet, and what credit buys.
@@ -132,33 +132,33 @@ func (a *App) Buy(what string) string {
 }
 
 func (a *App) buyPool() string {
-	price, ok := a.wallet.PoolPrice()
+	price, ok := a.progress.wallet.PoolPrice()
 	if !ok {
 		return "Your pool is as large as credit can make it."
 	}
-	if a.wallet.Credit < price {
-		return fmt.Sprintf("A larger pool costs %d credit; you have %d.", price, a.wallet.Credit)
+	if a.progress.wallet.Credit < price {
+		return fmt.Sprintf("A larger pool costs %d credit; you have %d.", price, a.progress.wallet.Credit)
 	}
-	a.wallet.Credit -= price
-	a.wallet.Pool++
+	a.progress.wallet.Credit -= price
+	a.progress.wallet.Pool++
 	a.saveWallet()
 	if a.energyInForce() {
 		a.session.RaiseMaxEnergy(a.energyCap())
 	}
-	return fmt.Sprintf("Your energy pool grows to %.0f (level %d of %d). %d credit left.", a.energyCap(), a.wallet.Pool, game.MaxPoolLevel, a.wallet.Credit)
+	return fmt.Sprintf("Your energy pool grows to %.0f (level %d of %d). %d credit left.", a.energyCap(), a.progress.wallet.Pool, game.MaxPoolLevel, a.progress.wallet.Credit)
 }
 
 func (a *App) buyPermit(p game.Permit) string {
-	if a.wallet.HasPermit(p.Mode) {
+	if a.progress.wallet.HasPermit(p.Mode) {
 		return fmt.Sprintf("You already hold the %s permit.", p.Name)
 	}
-	if a.wallet.Credit < p.Price {
-		return fmt.Sprintf("The %s permit costs %d credit; you have %d.", p.Name, p.Price, a.wallet.Credit)
+	if a.progress.wallet.Credit < p.Price {
+		return fmt.Sprintf("The %s permit costs %d credit; you have %d.", p.Name, p.Price, a.progress.wallet.Credit)
 	}
-	a.wallet.Credit -= p.Price
-	a.wallet.Permits = append(a.wallet.Permits, p.Mode)
+	a.progress.wallet.Credit -= p.Price
+	a.progress.wallet.Permits = append(a.progress.wallet.Permits, p.Mode)
 	a.saveWallet()
-	msg := fmt.Sprintf("You hold the %s permit now. %d credit left.", p.Name, a.wallet.Credit)
+	msg := fmt.Sprintf("You hold the %s permit now. %d credit left.", p.Name, a.progress.wallet.Credit)
 	if !a.knows(p.Mode) {
 		msg += " You have still to learn the move ('moves')."
 	}

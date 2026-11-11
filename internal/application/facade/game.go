@@ -9,7 +9,7 @@ import (
 // force. They are when the app was configured with them (bootstrap.GameOptions,
 // on unless ONTO_GAME is off) and 'game off' has not switched them off.
 func (a *App) GameMode() bool {
-	return !a.gameOff && (a.energyMax > 0 || len(a.targets) > 0 || len(a.objectivePool) > 0)
+	return !a.play.gameOff && (a.rules.energyMax > 0 || len(a.rules.targets) > 0 || len(a.rules.objectivePool) > 0)
 }
 
 // SetGameMode turns the game rules on or off for the current session, keeping
@@ -26,19 +26,19 @@ func (a *App) SetGameMode(on bool) string {
 		return "Game mode is already off."
 	}
 	if !on {
-		a.gameOff = true
+		a.play.gameOff = true
 		a.session.SetEnergy(0, 0)
 		a.session.SetTargets(nil)
 		a.session.EnableDebt(false)
 		a.session.EnableStrain(false)
-		a.snare = nil
+		a.play.snare = nil
 		return "Game mode off: no energy limit and no objective. Explore freely; 'game on' starts a fresh game from here."
 	}
-	a.gameOff = false
-	if a.energyMax <= 0 && len(a.targets) == 0 && len(a.objectivePool) == 0 {
-		a.energyMax, a.energyRegen = DefaultEnergyMax, DefaultRegenPerMove
+	a.play.gameOff = false
+	if a.rules.energyMax <= 0 && len(a.rules.targets) == 0 && len(a.rules.objectivePool) == 0 {
+		a.rules.energyMax, a.rules.energyRegen = DefaultEnergyMax, DefaultRegenPerMove
 		if home, ok := a.univ.GetLocation(a.homeID); ok {
-			a.targets = DefaultQuestChain(home.Coordinate)
+			a.rules.targets = DefaultQuestChain(home.Coordinate)
 		}
 	}
 	a.applyGameRules(a.session)

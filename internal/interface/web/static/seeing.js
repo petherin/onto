@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — how other observers see: per-pixel filters for the
 // observer visuals (look.js), shared by the views that picture a place (the
 // scene's picture and the walkable world). No DOM beyond a 2D canvas context.
@@ -34,7 +35,7 @@ export function thermalRamp(t) { // black → purple → red → yellow → whit
 export const SEEING = {
   echo: (r, g, b, l, e) => { const v = clamp(e * 3); return [v * 0.5, v * 0.7, clamp(v + 18)]; },
   smell: (r, g, b) => { const y = (r + g) / 2; return [y, y, b * 0.9 + 20]; },
-  ultraviolet: (r, g, b, l) => [clamp(r * 0.5 + b * 0.5 + 30), g * 0.35, clamp(b * 1.2 + 50 + (g > 120 && r < 140 ? 60 : 0))],
+  ultraviolet: (r, g, b) => [clamp(r * 0.5 + b * 0.5 + 30), g * 0.35, clamp(b * 1.2 + 50 + (g > 120 && r < 140 ? 60 : 0))],
   "night-sight": (r, g, b, l) => { const v = clamp(l * 1.5 + 25); return [v * 0.55, v, v * 0.6]; },
   thermal: (r, g, b, l) => thermalRamp(l / 400),
   touch: (r, g, b, l, e, x, y) => { const n = ((x * 73856093) ^ (y * 19349663)) & 31; const v = clamp(l * 0.8 + n + e); return [v, v * 0.9, v * 0.8]; },

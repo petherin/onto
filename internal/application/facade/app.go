@@ -74,73 +74,13 @@ type App struct {
 	homeID            string
 	dirty             bool
 
-	// Game configuration seed, captured at construction and reapplied on Reset so
-	// a reset session starts a fresh game. energyMax of 0 means unlimited (no
-	// limit in force — distinct from finite energy later spent down to nothing,
-	// which is still in force but exhausted); see energyInForce. A non-empty
-	// targets chain gates the win condition. These are construction/reset config
-	// only — the live game state is the session, so read a.session (not these
-	// fields) when reporting current progress or objectives.
-	energyMax   float64
-	energyRegen float64
-	targets     []universe.CoordinateVO
-	// objectivePool is the set of candidate objectives from which a random quest
-	// chain is built when no explicit targets are configured, and re-rolled by
-	// NewQuest. Empty means quests are fixed (targets or the default chain).
-	objectivePool []universe.CoordinateVO
-	// gameOff is set by 'game off' (SetGameMode): the configured rules above
-	// are kept but not applied, to the session or to a reset one.
-	gameOff bool
-	// expeditions makes the standard quest the day's expedition (artefacts to
-	// recover; WithDailyExpedition), and 'quest' roll random ones.
-	expeditions bool
-	// realityDebt puts reality debt in force while a game is played
-	// (WithRealityDebt).
-	realityDebt bool
-	// unlocks makes some reality moves something to learn (WithUnlocks);
-	// learned are those learned, kept in unlockStore.
-	unlocks bool
-	// ranks sets the energy pool by rank (WithRanks).
-	ranks       bool
-	learned     map[universe.TravelModeVO]bool
-	unlockStore UnlocksStore
-	// wallet is the credit earned and spent (WithWallet; nil when none),
-	// kept in walletStore.
-	wallet      *game.Wallet
-	walletStore WalletStore
-	// snares lets realities hold traps (WithRealityTraps); snare is the one
-	// holding the traveller, sprung the realities already sprung (each
-	// springs once a game), snareRule a test's choice of snares.
-	snares    bool
-	snare     *snare
-	sprung    map[string]bool
-	snareRule func(universe.CoordinateVO) universe.RealityTrap
-	freed     bool // a snare let go, its achievement still to award
-	// collapsing is the reality coming apart round the traveller (nil for
-	// none); unstableRule a test's choice of unstable realities.
-	collapsing   *collapse
-	unstableRule func(universe.CoordinateVO) bool
-	// spoken are the realities whose other you has helped this game;
-	// selfRule a test's choice of other selves.
-	spoken   map[string]bool
-	selfRule func(universe.CoordinateVO) universe.OtherSelf
-	// photos and earned are the field journal's oddities photographed and
-	// the achievements earned (by visual name and id), kept in journalStore.
-	photos       map[string]bool
-	earned       map[string]bool
-	journalStore JournalStore
-	// questKey names the quest being played, for its personal best
-	// (game.DailyKey for a day's expedition; "" for one not kept), and
-	// questLabel says what it is.
-	questKey, questLabel string
-	// revealed marks the objectives (by index) whose clue is solved: the
-	// reality found, or given away by a hint.
-	revealed map[int]bool
-	// bests are the personal bests by quest key, kept in bestsStore.
-	bests      map[string]game.Best
-	bestsStore BestsStore
-	// now is the time (which day's expedition is today's); nil for the clock.
-	now func() time.Time
+	// rules are how games are played here, set by the options and kept by
+	// Reset; play is the game in progress (beside the session), what
+	// GameState keeps between visits; progress is what the traveller has
+	// made of every game so far.
+	rules    rules
+	play     play
+	progress progress
 
 	// initialLocations/initialEdges are the map Reset rebuilds: by default
 	// the universe as it was at construction (startup), or the built-in base
@@ -149,6 +89,82 @@ type App struct {
 	// independent copy of the graph.
 	initialLocations []universe.LocationEntity
 	initialEdges     []universe.EdgeVO
+}
+
+// rules are how games are played on this server: the configuration seed,
+// captured at construction and reapplied on Reset so a reset session starts
+// a fresh game. energyMax of 0 means unlimited (no limit in force — distinct
+// from finite energy later spent down to nothing, which is still in force
+// but exhausted); see energyInForce. A non-empty targets chain gates the win
+// condition. These are configuration only — the live game is the session,
+// so read a.session (not these) when reporting current progress.
+type rules struct {
+	energyMax   float64
+	energyRegen float64
+	targets     []universe.CoordinateVO
+	// objectivePool is the set of candidate objectives from which a random
+	// quest chain is built when no explicit targets are configured, and
+	// re-rolled by NewQuest. Empty means quests are fixed.
+	objectivePool []universe.CoordinateVO
+	// expeditions makes the standard quest the day's expedition (artefacts
+	// to recover; WithDailyExpedition), and 'quest' roll random ones.
+	expeditions bool
+	// realityDebt puts reality debt in force while a game is played
+	// (WithRealityDebt).
+	realityDebt bool
+	// unlocks makes some reality moves something to learn (WithUnlocks), and
+	// ranks sets the energy pool by rank (WithRanks).
+	unlocks bool
+	ranks   bool
+	// snares lets realities hold traps (WithRealityTraps).
+	snares bool
+	// Tests' choices of snares, unstable realities and other selves, in
+	// place of the universe's.
+	snareRule    func(universe.CoordinateVO) universe.RealityTrap
+	unstableRule func(universe.CoordinateVO) bool
+	selfRule     func(universe.CoordinateVO) universe.OtherSelf
+	// now is the time (which day's expedition is today's); nil for the clock.
+	now func() time.Time
+}
+
+// play is the game in progress, beside the session: what GameState keeps.
+type play struct {
+	// gameOff is set by 'game off' (SetGameMode): the rules are kept but not
+	// applied, to the session or to a reset one.
+	gameOff bool
+	// questKey names the quest being played, for its personal best
+	// (game.DailyKey for a day's expedition; "" for one not kept), and
+	// questLabel says what it is.
+	questKey, questLabel string
+	// revealed marks the objectives (by index) whose clue is solved: the
+	// reality found, or given away by a hint.
+	revealed map[int]bool
+	// snare is the one holding the traveller, sprung the realities already
+	// sprung (each springs once a game), freed a snare let go whose
+	// achievement is still to award.
+	snare  *game.Snare
+	sprung map[string]bool
+	freed  bool
+	// collapsing is the reality coming apart round the traveller (nil for
+	// none).
+	collapsing *game.Collapse
+	// spoken are the realities whose other you has helped this game.
+	spoken map[string]bool
+}
+
+// progress is what the traveller has made of every game so far, each part
+// kept in its store: the moves learned, the wallet, the field journal (the
+// oddities photographed and achievements earned, by visual name and id) and
+// the personal bests (by quest key).
+type progress struct {
+	learned      game.Moves
+	unlockStore  UnlocksStore
+	wallet       *game.Wallet
+	walletStore  WalletStore
+	journal      *game.Notebook
+	journalStore JournalStore
+	bests        map[string]game.Best
+	bestsStore   BestsStore
 }
 
 // New assembles an App from already-wired dependencies. Callers (cmd/ entry

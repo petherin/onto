@@ -58,14 +58,14 @@ func WithResetMap(u *universe.Aggregate) Option {
 // WithEnergy installs a regenerating energy pool that blocks unaffordable
 // moves. Regen is the flat refund per successful move, capped at max.
 func WithEnergy(maxEnergy, regenPerMove float64) Option {
-	return func(a *App) { a.energyMax, a.energyRegen = maxEnergy, regenPerMove }
+	return func(a *App) { a.rules.energyMax, a.rules.energyRegen = maxEnergy, regenPerMove }
 }
 
 // WithTargets installs an ordered quest chain of objective coordinates. The
 // waypoints must be reached in order before returning home wins.
 func WithTargets(targets ...universe.CoordinateVO) Option {
 	return func(a *App) {
-		a.targets = append([]universe.CoordinateVO(nil), targets...)
+		a.rules.targets = append([]universe.CoordinateVO(nil), targets...)
 	}
 }
 
@@ -75,6 +75,6 @@ func WithTargets(targets ...universe.CoordinateVO) Option {
 // precedence. An empty pool is ignored.
 func WithObjectivePool(pool ...universe.CoordinateVO) Option {
 	return func(a *App) {
-		a.objectivePool = append([]universe.CoordinateVO(nil), pool...)
+		a.rules.objectivePool = append([]universe.CoordinateVO(nil), pool...)
 	}
 }

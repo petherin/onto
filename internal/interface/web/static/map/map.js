@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map (map view) — the entry point of the 3D map: it registers
 // the view, follows the core's events (a new state, a map reset, a theme
 // change) and runs the frame loop. The rest of the map lives beside it:

@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — the body you walk in when you see as another creature
 // (world.js, ambience.js). Each observer has its own: how high its eyes are,
 // whether it flies (and how it hovers or wheels), how quickly it moves, what

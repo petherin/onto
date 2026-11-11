@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map (map view) — the map's keys: the transition colours and
 // the reality-shell rings, built from logic.js so they never drift from what
 // the map draws.

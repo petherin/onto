@@ -39,6 +39,9 @@ jobs:
         with:
           node-version: 22
       - run: make test-js
+      # ESLint over all of it, and TypeScript checking the files marked
+      # // @ts-check against their types, as Go's compiler would.
+      - run: make lint-js
 
   e2e:
     name: Browser smoke test

@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — what you hear in the walkable world (world/).
 //
 // Each place has its sound, made on the spot with Web Audio (no recordings):
@@ -22,7 +23,7 @@ import { echoOf, GAITS, SPACES, STEPS } from "./acoustics.js";
 // view being shown.
 export function createAmbience() {
   let out = null, master = null, wind = null, rain = null, hum = null, riftHum = null, riftLevel = 0, riftAt = 0;
-  let world = null, running = false, timer = 0, chimeLevel = 0, chimeAt = 0, quakeAt = 0, alarmAt = 0, bodyAt = 0;
+  let world = null, running = false, timer = 0, chimeAt = 0, quakeAt = 0, alarmAt = 0, bodyAt = 0;
   // The steady sounds of bodies (buzz, hiss, servo, drone), made the first
   // time each is wanted.
   const loops = {};
@@ -315,7 +316,6 @@ export function createAmbience() {
     // to 1 (here): a glassy chime, quicker and louder as you near it, so it
     // can be found by ear.
     artefact(level) {
-      chimeLevel = level;
       if (!running || !out || isMuted() || level <= 0) return;
       const t = performance.now(), every = 2600 - 1900 * level;
       if (t - chimeAt < every) return;

@@ -297,3 +297,36 @@ func TestTrials_TwoArtefactsInTwoRealities(t *testing.T) {
 		}
 	}
 }
+
+func TestMoves_LearnedInOrder(t *testing.T) {
+	m := MovesOf(nil)
+	require.True(t, m.Knows(universe.ObserverShift), "the cheapest are known from the start")
+	require.False(t, m.Knows(universe.SimulationEntry))
+	require.Equal(t, Learnable, m.Locked())
+	m.Learn(universe.SimulationEntry)
+	m.Learn(universe.TimeShift) // out of order: doesn't count yet
+	require.Equal(t, 1, m.Count())
+	require.Equal(t, []universe.TravelModeVO{universe.SimulationEntry, universe.TimeShift}, m.List())
+	require.Equal(t, universe.QuantumShift, m.Locked()[0], "next to learn")
+	require.Equal(t, m, MovesOf(m.List()), "kept and read back")
+}
+
+func TestNotebook_KeepsEveryAchievementEarned(t *testing.T) {
+	n := NotebookOf(Journal{})
+	_, ok := n.Earn("first-photo")
+	require.True(t, ok)
+	_, ok = n.Earn("first-photo")
+	require.False(t, ok, "once only")
+	_, ok = n.Earn(TrialKey(2))
+	require.True(t, ok, "a rank proven")
+	_, ok = n.Earn("no-such-thing")
+	require.False(t, ok)
+	n.Add(universe.Oddities()[0].Visual)
+	kept := NotebookOf(n.Journal())
+	require.True(t, kept.Earned(TrialKey(2)), "a rank proven is kept, as every achievement is")
+	require.True(t, kept.Earned("first-photo"))
+	require.True(t, kept.Has(universe.Oddities()[0].Visual))
+	score, count := kept.Score()
+	require.Equal(t, 1, count)
+	require.Positive(t, score)
+}
