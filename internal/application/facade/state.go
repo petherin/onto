@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/petherin/onto/internal/domain/exploration"
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
@@ -57,10 +58,10 @@ func (a *App) GameState() GameState {
 	}
 	sort.Ints(st.Revealed)
 	if sn := a.play.snare; sn != nil {
-		st.Snare = &SnareState{Kind: sn.kind, Reality: sn.reality, CaughtAt: sn.caughtAt, Creature: sn.creature, Walked: sn.walked}
+		st.Snare = &SnareState{Kind: sn.Kind, Reality: sn.Reality, CaughtAt: sn.CaughtAt, Creature: sn.Creature, Walked: sn.Walked}
 	}
 	if c := a.play.collapsing; c != nil {
-		st.Collapse = &CollapseState{Reality: c.reality, Start: c.start, Length: c.length}
+		st.Collapse = &CollapseState{Reality: c.Reality, Start: c.Start, Length: c.Length}
 	}
 	return st
 }
@@ -76,10 +77,10 @@ func (a *App) RestoreGame(st GameState) {
 	a.play.sprung, a.play.spoken = set(st.Sprung), set(st.Spoken)
 	a.play.snare, a.play.collapsing = nil, nil
 	if sn := st.Snare; sn != nil {
-		a.play.snare = &snare{kind: sn.Kind, reality: sn.Reality, caughtAt: sn.CaughtAt, creature: sn.Creature, walked: sn.Walked}
+		a.play.snare = &game.Snare{Kind: sn.Kind, Reality: sn.Reality, CaughtAt: sn.CaughtAt, Creature: sn.Creature, Walked: sn.Walked}
 	}
 	if c := st.Collapse; c != nil {
-		a.play.collapsing = &collapse{reality: c.Reality, start: c.Start, length: c.Length}
+		a.play.collapsing = &game.Collapse{Reality: c.Reality, Start: c.Start, Length: c.Length}
 	}
 }
 

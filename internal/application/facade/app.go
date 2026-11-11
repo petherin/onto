@@ -142,12 +142,12 @@ type play struct {
 	// snare is the one holding the traveller, sprung the realities already
 	// sprung (each springs once a game), freed a snare let go whose
 	// achievement is still to award.
-	snare  *snare
+	snare  *game.Snare
 	sprung map[string]bool
 	freed  bool
 	// collapsing is the reality coming apart round the traveller (nil for
 	// none).
-	collapsing *collapse
+	collapsing *game.Collapse
 	// spoken are the realities whose other you has helped this game.
 	spoken map[string]bool
 }
