@@ -86,8 +86,11 @@ type SessionSnapshot struct {
 	// move is known).
 	Locked []string
 	// Rank is the traveller's title while moves are to be learned ("" otherwise).
-	Rank  string
-	Shard *ShardSnapshot
+	Rank string
+	// Credit is the credit held, while credit is earned (CreditOn).
+	CreditOn bool
+	Credit   int
+	Shard    *ShardSnapshot
 	// Snare is the trap holding the traveller (nil for none).
 	Snare *SnareSnapshot
 	// Journal is the field journal at a glance.
@@ -384,6 +387,9 @@ func (a *App) addProgress(snap *SessionSnapshot) {
 	}
 	if r, ok := a.Rank(); ok {
 		snap.Rank = r.Title
+	}
+	if w, ok := a.Wallet(); ok {
+		snap.CreditOn, snap.Credit = true, w.Credit
 	}
 	if next, ok := a.nextShard(); ok {
 		h := uint32(2166136261)

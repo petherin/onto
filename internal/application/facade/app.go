@@ -104,6 +104,10 @@ type App struct {
 	ranks       bool
 	learned     map[universe.TravelModeVO]bool
 	unlockStore UnlocksStore
+	// wallet is the credit earned and spent (WithWallet; nil when none),
+	// kept in walletStore.
+	wallet      *game.Wallet
+	walletStore WalletStore
 	// snares lets realities hold traps (WithRealityTraps); snare is the one
 	// holding the traveller, sprung the realities already sprung (each
 	// springs once a game), snareRule a test's choice of snares.

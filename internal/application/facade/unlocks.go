@@ -75,7 +75,11 @@ func (a *App) Rank() (game.Rank, bool) {
 // are to be learned, or else the configured one.
 func (a *App) energyCap() float64 {
 	if a.unlocks && a.ranks && a.energyMax > 0 {
-		return game.RankOf(a.learnedCount()).EnergyCap
+		c := game.RankOf(a.learnedCount()).EnergyCap
+		if a.wallet != nil {
+			c *= a.wallet.PoolFactor()
+		}
+		return c
 	}
 	return a.energyMax
 }
@@ -160,6 +164,7 @@ func (a *App) takeShard() (string, bool) {
 	}
 	msg := fmt.Sprintf("You take a shard of the %s rift, and it teaches you to %s.", s.Mode, moveWords[s.Mode][1])
 	msg += a.rankUp()
+	msg += a.earn(game.CreditPerShard, "the move learned")
 	if next, ok := a.nextShard(); ok {
 		msg += fmt.Sprintf(" Another shard calls, from %s", clueFor(next.Where, a.homeLocation()))
 	} else {
@@ -177,8 +182,8 @@ func (a *App) rankUp() string {
 	}
 	msg := fmt.Sprintf(" You are a %s now.", r.Title)
 	if a.ranks && a.energyInForce() && a.session.HasEnergy() {
-		a.session.SetEnergy(r.EnergyCap, a.energyRegen)
-		msg += fmt.Sprintf(" Your energy pool grows to %.0f, and fills.", r.EnergyCap)
+		a.session.SetEnergy(a.energyCap(), a.energyRegen)
+		msg += fmt.Sprintf(" Your energy pool grows to %.0f, and fills.", a.energyCap())
 	}
 	return msg
 }

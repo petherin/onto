@@ -34,6 +34,7 @@ const (
 	KindUniverse = "universe"
 	KindBests    = "bests"
 	KindUnlocks  = "unlocks"
+	KindWallet   = "wallet"
 	KindJournal  = "journal"
 )
 
@@ -235,6 +236,9 @@ func (p *PlayerStore) Bests() PlayerBests { return PlayerBests{p} }
 // Unlocks keeps the moves the player has learned.
 func (p *PlayerStore) Unlocks() PlayerUnlocks { return PlayerUnlocks{p} }
 
+// Wallet keeps the player's credit, pool bought and permits.
+func (p *PlayerStore) Wallet() PlayerWallet { return PlayerWallet{p} }
+
 // Journal keeps the player's field journal.
 func (p *PlayerStore) Journal() PlayerJournal { return PlayerJournal{p} }
 
@@ -293,6 +297,19 @@ func (u PlayerUnlocks) Load() ([]universe.TravelModeVO, error) {
 
 // Save writes them.
 func (u PlayerUnlocks) Save(modes []universe.TravelModeVO) error { return u.p.Put(KindUnlocks, modes) }
+
+// PlayerWallet keeps a player's wallet.
+type PlayerWallet struct{ p *PlayerStore }
+
+// Load reads it (none yet: an empty one).
+func (w PlayerWallet) Load() (game.Wallet, error) {
+	var out game.Wallet
+	_, err := w.p.Get(KindWallet, &out)
+	return out, err
+}
+
+// Save writes it.
+func (w PlayerWallet) Save(wallet game.Wallet) error { return w.p.Put(KindWallet, wallet) }
 
 // PlayerJournal keeps a player's field journal.
 type PlayerJournal struct{ p *PlayerStore }

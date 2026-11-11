@@ -54,8 +54,13 @@ func (a *App) dispatch(input string) string {
 	if closed := a.collapseHold(cmd, args); closed != "" {
 		return closed
 	}
-	if mode, ok := lockFor(cmd, args); ok && !a.knows(mode) {
-		return a.notYet(mode)
+	if mode, ok := lockFor(cmd, args); ok {
+		if !a.knows(mode) {
+			return a.notYet(mode)
+		}
+		if barred := a.permitNeeded(mode); barred != "" {
+			return barred
+		}
 	}
 
 	switch cmd {
@@ -152,6 +157,10 @@ func (a *App) dispatch(input string) string {
 		return a.Bests()
 	case "hint":
 		return a.Hint()
+	case "credit":
+		return a.Credit()
+	case "buy":
+		return a.Buy(args)
 	case "moves":
 		return a.Moves()
 	case "talk":

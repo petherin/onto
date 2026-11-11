@@ -680,9 +680,12 @@ plan, in phases (persistence, phase 1, is built above):
    lies in a reality the moves already known reach, and the pool is filled
    when a rank is gained. `ONTO_ENERGY_MAX` fixes the pool instead.
 
-3. **Credit.** Earned from wins (more for more stars), journal pages and
-   achievements; spent on raising the energy cap and on the permits the
-   universe and mathematical moves need on top of knowing them.
+3. **Credit.** *(Built.)* Earned from wins (10 a star, doubled on the daily),
+   new photographs (their page's points), achievements (25) and moves learned
+   (20); spent on raising the energy cap (a quarter of the rank's pool a
+   level, four levels at 25, 100, 225 and 400) and on the permits the
+   universe (300) and mathematical (1,500) crossings need on top of knowing
+   the move. Kept per player, beside the learned moves.
 4. **Each rank a new place to be.** Reaching a rank opens a challenge in
    its realities (deeper simulations glitch harder, other universes have
    other physics, the mathematical structures barely hold a walker), an

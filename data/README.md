@@ -15,8 +15,8 @@ If you want to point the app at a different save file, set the
 `ONTO_DATA_FILE` environment variable.
 
 Personal bests on the daily expeditions are kept beside it, in `bests.json`,
-the reality moves you have learned in `unlocks.json`, and your field journal
-and achievements in `journal.json` (none committed; `ONTO_BESTS_FILE`,
+the reality moves you have learned in `unlocks.json`, your field journal
+and achievements in `journal.json` and your credit in `wallet.json` (none committed; `ONTO_BESTS_FILE`, `ONTO_WALLET_FILE`,
 `ONTO_UNLOCKS_FILE` and `ONTO_JOURNAL_FILE` move them).
 
 The browser version gives each player a game of their own, kept in the SQLite

@@ -50,7 +50,10 @@ type Config struct {
 	// (ONTO_UNLOCKS_FILE); by default unlocks.json beside DataFile.
 	// UnlockAll (ONTO_UNLOCK_ALL) starts every move known, nothing to learn.
 	UnlocksFile string
-	UnlockAll   bool
+	// WalletFile is where the credit earned, pool bought and permits are
+	// kept (ONTO_WALLET_FILE; wallet.json beside the data file).
+	WalletFile string
+	UnlockAll  bool
 	// JournalFile is where the field journal and achievements are kept
 	// (ONTO_JOURNAL_FILE); by default journal.json beside DataFile.
 	JournalFile string
@@ -90,6 +93,7 @@ func DefaultConfig() Config {
 		Objectives:    parseAddressList(os.Getenv("ONTO_OBJECTIVES")),
 		BestsFile:     bestsFile(os.Getenv("ONTO_BESTS_FILE"), dataFile),
 		UnlocksFile:   besideData(os.Getenv("ONTO_UNLOCKS_FILE"), dataFile, "unlocks.json"),
+		WalletFile:    besideData(os.Getenv("ONTO_WALLET_FILE"), dataFile, "wallet.json"),
 		UnlockAll:     truthy(os.Getenv("ONTO_UNLOCK_ALL")),
 		JournalFile:   besideData(os.Getenv("ONTO_JOURNAL_FILE"), dataFile, "journal.json"),
 		DBFile:        besideData(os.Getenv("ONTO_DB_FILE"), dataFile, "onto.db"),
@@ -244,15 +248,20 @@ func GameOptions(cfg Config, state State) []facade.Option {
 		if cfg.UnlocksFile != "" {
 			store = persistence.NewJSONUnlocks(cfg.UnlocksFile)
 		}
-		opts = append(opts, learning(cfg, store)...)
+		var wallet facade.WalletStore
+		if cfg.WalletFile != "" {
+			wallet = persistence.NewJSONWallet(cfg.WalletFile)
+		}
+		opts = append(opts, learning(cfg, store, wallet)...)
 	}
 	return opts
 }
 
 // learning makes the reality moves something to learn, kept in store, with
-// the energy pool set by the traveller's rank unless a cap is configured.
-func learning(cfg Config, store facade.UnlocksStore) []facade.Option {
-	opts := []facade.Option{facade.WithUnlocks(store)}
+// the energy pool set by the traveller's rank unless a cap is configured, and
+// credit to earn and spend, kept in wallet.
+func learning(cfg Config, store facade.UnlocksStore, wallet facade.WalletStore) []facade.Option {
+	opts := []facade.Option{facade.WithUnlocks(store), facade.WithWallet(wallet)}
 	if cfg.EnergyMax <= 0 {
 		opts = append(opts, facade.WithRanks())
 	}
