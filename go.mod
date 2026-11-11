@@ -2,6 +2,12 @@ module github.com/petherin/onto
 
 go 1.26.11
 
+// The front end's npm packages are not Go, though some carry Go files.
+ignore (
+	./internal/interface/web/node_modules
+	./internal/interface/web/e2e/node_modules
+)
+
 require (
 	github.com/chzyer/readline v1.5.1
 	github.com/stretchr/testify v1.12.1
