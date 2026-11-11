@@ -78,11 +78,17 @@ func TestExpedition_DailyIsTheDaysOwn(t *testing.T) {
 // reach goes from home to target: the reality moves, then the walk.
 func reach(t *testing.T, a *facade.App, home, target universe.CoordinateVO) {
 	t.Helper()
+	for i := universe.MathematicsAxis.Level(home); i < universe.MathematicsAxis.Level(target); i++ {
+		a.Execute("mathematical")
+	}
 	for i := universe.UniverseAxis.Level(home); i < universe.UniverseAxis.Level(target); i++ {
 		a.Execute("universe")
 	}
 	for i := universe.HubbleAxis.Level(home); i < universe.HubbleAxis.Level(target); i++ {
 		a.Execute("hubble")
+	}
+	if !target.Time.Equal(home.Time) {
+		a.Execute("time " + target.Time.UTC().Format(time.RFC3339))
 	}
 	for i := home.QuantumLevel(); i < target.QuantumLevel(); i++ {
 		a.Execute("shift")

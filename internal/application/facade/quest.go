@@ -37,9 +37,10 @@ func (a *App) newSession(location string, coord universe.CoordinateVO) *explorat
 // configured rules.
 func (a *App) applyGameRules(s *exploration.Entity) {
 	if a.energyInForce() {
-		s.SetEnergy(a.energyCap(), a.energyRegen)
+		s.SetEnergy(a.energyCap(), a.regen())
 	}
 	s.EnableDebt(a.realityDebt)
+	s.SetDebtRate(a.debtRate())
 	a.questKey, a.questLabel = "", ""
 	a.revealed = nil
 	a.snare, a.sprung, a.spoken = nil, nil, nil

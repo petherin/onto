@@ -260,6 +260,52 @@ if (labelsBtn) {
 }
 renderLabels();
 
+// renderCeremony marks a rank gained or proven (the server's RankInfo) with
+// a ceremony: the title, what the rank brought and gives, and its trial. It
+// stays quiet on the first state seen, so a page load is never a ceremony.
+let lastRank = null;
+// forgetRank starts afresh, for a change of traveller (no ceremony for that).
+export function forgetRank() { lastRank = null; }
+export function renderCeremony(s) {
+  const info = s && s.session && s.session.RankInfo;
+  const prev = lastRank;
+  lastRank = info || null;
+  if (!info || !prev) return;
+  const modal = document.getElementById("rank-modal");
+  if (!modal) return;
+  let kicker, lines;
+  if (info.Level > prev.Level) {
+    kicker = "A new rank";
+    lines = [
+      info.Learned ? `You have learned to <b>${escapeHtml(info.Learned)}</b>.` : "",
+      `Your energy pool is <b>${Math.round(info.Pool)}</b>, and full.`,
+      info.Advantages ? `Your rank gives ${escapeHtml(info.Advantages)}.` : "",
+      `Your trial awaits: <code>trial</code> sets out on it.`,
+    ];
+  } else if (info.Proven && !prev.Proven && info.Level === prev.Level) {
+    kicker = "Trial passed";
+    lines = [`You are <b>${escapeHtml(info.Title)} proven</b>.`, "Find the next shard to rank up again (<code>moves</code>)."];
+  } else {
+    return;
+  }
+  document.getElementById("rank-kicker").textContent = kicker;
+  document.getElementById("rank-title").textContent = kicker === "Trial passed" ? `${info.Title} proven` : info.Title;
+  document.getElementById("rank-body").innerHTML = lines.filter(Boolean).map((l) => `<p>${l}</p>`).join("");
+  modal.classList.remove("hidden");
+}
+(function initCeremony() {
+  const modal = document.getElementById("rank-modal");
+  if (!modal) return;
+  const close = () => modal.classList.add("hidden");
+  for (const id of ["rank-close", "rank-backdrop"]) {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("click", close);
+  }
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !modal.classList.contains("hidden")) close();
+  });
+})();
+
 // Help modal: an About/Help overlay explaining reality transitions. Its axis
 // table is built from the same cost-sorted view the legend uses, so the colours,
 // commands, and costs never drift from the map and it reads cheapest-first.

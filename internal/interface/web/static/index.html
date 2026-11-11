@@ -254,6 +254,11 @@
           <tr><td>Cosmonaut</td><td>universe</td><td>12,000</td></tr>
           <tr><td>Geometer</td><td>mathematical</td><td>120,000</td></tr>
         </table>
+        <p>Each rank also gives you <b>advantages</b> that build as you rise: one more energy
+          back on every move, and reality debt that builds 8% slower. And each has a
+          <b>trial</b> (<code>trial</code>): an expedition into the realities its newest move
+          opens, said plainly rather than in clues. Pass it to be <i>proven</i> at that rank,
+          a title for your journal and credit besides (40 a rank).</p>
         <p><code>moves</code> lists what you know, your rank, and where the next shard lies.</p>
         <p><b>Credit.</b> You earn credit by winning expeditions (10 a star, twice that on the
           daily expedition), by new photographs for the journal (their page's points), and
@@ -298,6 +303,17 @@
           <p id="claim-msg" class="claim-msg" role="status"></p>
         </section>
       </div>
+    </div>
+  </div>
+
+  <!-- A rank gained, or proven: its ceremony (ui.js renderCeremony). -->
+  <div id="rank-modal" class="help-modal hidden" role="dialog" aria-modal="true" aria-labelledby="rank-title">
+    <div class="help-backdrop" id="rank-backdrop"></div>
+    <div class="help-panel rank-panel" role="document">
+      <p class="rank-kicker" id="rank-kicker">A new rank</p>
+      <h2 id="rank-title" class="rank-title"></h2>
+      <div id="rank-body" class="rank-body"></div>
+      <button id="rank-close" type="button" class="rank-close">Onward</button>
     </div>
   </div>
 

@@ -255,3 +255,45 @@ func TestWallet_PoolPermitsAndWins(t *testing.T) {
 	require.Equal(t, 30, WinCredit(3, false))
 	require.Equal(t, 60, WinCredit(3, true))
 }
+
+func TestTrials_OnePerRankInTheRealitiesItsMoveOpens(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	places := []string{"Home", "Park", "Station", "Well"}
+	all := func([]universe.CoordinateVO) bool { return true }
+	for n := range Ranks {
+		obj, ok := DrawTrial(n, home, places, all)
+		require.True(t, ok, Ranks[n].Title)
+		again, _ := DrawTrial(n, home, places, all)
+		require.Equal(t, obj, again, "the same trial for everyone of a rank")
+		require.Len(t, obj, TrialSize(n))
+		for _, o := range obj {
+			w := o.Where
+			require.NotEqual(t, home.OntoAddress(), w.OntoAddress())
+			if n > 0 {
+				mode := Learnable[n-1]
+				axis, _ := universe.AxisFor(mode)
+				require.True(t, axis.Differs(home, w), "%s's trial needs %s: %s", Ranks[n].Title, mode, w.ShortOntoAddress())
+			}
+		}
+		a, ok := AchievementByID(TrialKey(n))
+		require.True(t, ok)
+		require.Equal(t, Ranks[n].Title+" proven", a.Title)
+	}
+	require.Greater(t, RegenBonus(3), RegenBonus(0))
+	require.Less(t, DebtFactor(6), DebtFactor(0))
+	require.InDelta(t, 1.0, DebtFactor(0), 1e-9)
+	require.Positive(t, DebtFactor(99))
+}
+
+func TestTrials_TwoArtefactsInTwoRealities(t *testing.T) {
+	home := universe.DefaultCoordinateVO()
+	places := []string{"Home", "Park", "Station", "Well"}
+	for n := range Ranks {
+		obj, _ := DrawTrial(n, home, places, func([]universe.CoordinateVO) bool { return true })
+		if len(obj) == 2 {
+			a, b := obj[0].Where, obj[1].Where
+			a.Location, b.Location = "", ""
+			require.NotEqual(t, a.OntoAddress(), b.OntoAddress(), Ranks[n].Title)
+		}
+	}
+}

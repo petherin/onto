@@ -182,9 +182,14 @@ func (a *App) rankUp() string {
 	}
 	msg := fmt.Sprintf(" You are a %s now.", r.Title)
 	if a.ranks && a.energyInForce() && a.session.HasEnergy() {
-		a.session.SetEnergy(a.energyCap(), a.energyRegen)
+		a.session.SetEnergy(a.energyCap(), a.regen())
+		a.session.SetDebtRate(a.debtRate())
 		msg += fmt.Sprintf(" Your energy pool grows to %.0f, and fills.", a.energyCap())
 	}
+	if adv := rankAdvantages(a.learnedCount()); adv != "" {
+		msg += " Your rank gives " + adv + "."
+	}
+	msg += fmt.Sprintf(" The trial of the %s awaits ('trial').", r.Title)
 	return msg
 }
 
@@ -193,7 +198,16 @@ func (a *App) rankUp() string {
 func (a *App) Moves() string {
 	var b strings.Builder
 	if r, ok := a.Rank(); ok {
-		fmt.Fprintf(&b, "You are a %s (energy pool %.0f).\n", r.Title, r.EnergyCap)
+		n := a.learnedCount()
+		fmt.Fprintf(&b, "You are a %s (energy pool %.0f).", r.Title, a.energyCap())
+		if adv := rankAdvantages(n); adv != "" {
+			fmt.Fprintf(&b, " Your rank gives %s.", adv)
+		}
+		if a.journalEarned(game.TrialKey(n)) {
+			fmt.Fprintf(&b, " You are %s proven.\n", r.Title)
+		} else {
+			fmt.Fprintf(&b, " Your trial awaits ('trial').\n")
+		}
 	}
 	b.WriteString("Reality moves you know: travel, home, observe, drift")
 	for _, m := range game.Learnable {

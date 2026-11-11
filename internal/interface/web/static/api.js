@@ -6,7 +6,7 @@
 import { detectTransition, sessionMoved, transitionIntensity } from "./logic.js";
 import { playSound } from "./audio.js";
 import { emit } from "./views.js";
-import { renderConfirm, renderDirty, renderGameButton, renderHUD, renderLog, renderQuestButton } from "./ui.js";
+import { forgetRank, renderCeremony, renderConfirm, renderDirty, renderGameButton, renderHUD, renderLog, renderQuestButton } from "./ui.js";
 
 export let state = null;
 
@@ -40,6 +40,7 @@ export async function claim(code) {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }),
   });
   if (!res.ok) return (await res.text()).trim() || "That code didn't work.";
+  forgetRank();
   apply(await res.json());
   return "";
 }
@@ -84,6 +85,7 @@ function apply(s) {
   renderQuestButton(s);
   renderGameButton(s);
   renderConfirm(s);
+  renderCeremony(s);
   const mode = detectTransition(prev, s.session);
   const intensity = mode ? transitionIntensity(mode) : 0;
   if (mode) {

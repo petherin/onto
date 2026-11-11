@@ -50,6 +50,8 @@ type Entity struct {
 	// built up since you were last home.
 	debtOn bool
 	debt   float64
+	// debtRate scales the debt each move adds (0 means 1: SetDebtRate).
+	debtRate float64
 }
 
 // Reality debt builds up the further you are from home: every move that
@@ -123,7 +125,22 @@ func (s *Entity) accrue(towardHome bool) {
 	if s.Carrying() != "" {
 		d *= CarryingDebtFactor
 	}
+	if s.debtRate > 0 {
+		d *= s.debtRate
+	}
 	s.debt += d
+}
+
+// SetDebtRate scales the reality debt each move adds (1, or 0, for the
+// usual rate; less for a steadier traveller).
+func (s *Entity) SetDebtRate(rate float64) { s.debtRate = rate }
+
+// DebtRate is the scale on the reality debt each move adds (1 as usual).
+func (s *Entity) DebtRate() float64 {
+	if s.debtRate <= 0 {
+		return 1
+	}
+	return s.debtRate
 }
 
 // AddDebt adds reality debt not owed to a move (a snare's; nothing when

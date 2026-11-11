@@ -686,11 +686,15 @@ plan, in phases (persistence, phase 1, is built above):
    level, four levels at 25, 100, 225 and 400) and on the permits the
    universe (300) and mathematical (1,500) crossings need on top of knowing
    the move. Kept per player, beside the learned moves.
-4. **Each rank a new place to be.** Reaching a rank opens a challenge in
-   its realities (deeper simulations glitch harder, other universes have
-   other physics, the mathematical structures barely hold a walker), an
-   advantage (cheaper moves of the kinds already mastered, longer collapse
-   clocks), a ceremony when it is reached and a title to wear.
+4. **Each rank a new place to be.** *(Built.)* Each rank has a trial, an
+   expedition into the realities its newest move opens (the same for
+   everyone of the rank; one artefact for the three dearest crossings), told
+   plainly; passing it proves the rank, a journal title and 40 credit a rank.
+   The advantages build rank by rank: one more energy back on every move and
+   reality debt 8% slower. Gaining a rank, or proving it, has a ceremony in
+   the browser. Still to come: harder realities at the higher ranks (deeper
+   simulations glitching, other physics in other universes, mathematics that
+   barely holds a walker), and longer collapse clocks.
 
 ### Parked
 
