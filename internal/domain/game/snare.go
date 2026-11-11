@@ -45,7 +45,7 @@ func (s Snare) Holds(cmd, args, here string) bool {
 	}
 	switch s.Kind {
 	case universe.ObserverLock:
-		return !(cmd == "observe" && args == "back") || here == s.CaughtAt
+		return cmd != "observe" || args != "back" || here == s.CaughtAt
 	case universe.TimeEddy:
 		return s.EddyLeft() > 0
 	}

@@ -15,7 +15,7 @@ import (
 // a clue.
 // 'home' always gets you out.
 
-// Snare tuning (game.EddyJourneys and the rest), for tests.
+// LeakJolt is the debt a σ leak costs as you arrive (game.LeakJolt), for tests.
 const LeakJolt = game.LeakJolt
 
 // WithRealityTraps lets realities hold snares while a game is played.
