@@ -9,17 +9,26 @@
 // birdsong by day in the park and the streets, crickets at night; trains
 // rumbling at the station, a tram's bell in the 1950s, hooves and cart
 // wheels in the 1800s; a hum under everything inside a simulation, deeper
-// the deeper you are; and your own footsteps. It follows the header's mute
-// button (audio.js), and is silent while another view is showing.
+// the deeper you are; and your own footsteps, by what is underfoot. Every
+// short sound echoes as the place's space does (acoustics.js). It follows
+// the header's mute button (audio.js), and is silent while another view is
+// showing.
 
 import { audioOut, isMuted } from "../audio.js";
+import { echoOf, GAITS, SPACES, STEPS } from "./acoustics.js";
 
 // createAmbience returns { set(world), step(), start(), stop() }: set gives it
 // the world to sound like, step plays a footstep, start and stop follow the
 // view being shown.
 export function createAmbience() {
   let out = null, master = null, wind = null, rain = null, hum = null, riftHum = null, riftLevel = 0, riftAt = 0;
-  let world = null, running = false, timer = 0, chimeLevel = 0, chimeAt = 0, quakeAt = 0;
+  let world = null, running = false, timer = 0, chimeLevel = 0, chimeAt = 0, quakeAt = 0, alarmAt = 0, bodyAt = 0;
+  // The steady sounds of bodies (buzz, hiss, servo, drone), made the first
+  // time each is wanted.
+  const loops = {};
+  // voice carries the short sounds made in a place (steps, drips, bells),
+  // straight out and through room, the echo of the place's space (SPACES).
+  let voice = null, room = null, roomWet = null, roomSpace = "";
 
   function init() {
     if (out) return true;
@@ -70,7 +79,62 @@ export function createAmbience() {
       o.start();
     }
     trem.connect(riftHum).connect(master);
+    voice = ctx.createGain();
+    voice.connect(master);
+    room = ctx.createConvolver();
+    roomWet = ctx.createGain();
+    roomWet.gain.value = 0;
+    voice.connect(room).connect(roomWet).connect(master);
     return true;
+  }
+
+  // bodyLoops sets the steady body sounds: kind's on (louder moving), the
+  // rest off.
+  function bodyLoops(kind, moving) {
+    const want = { buzz: moving ? 0.05 : 0.032, slither: moving ? 0.045 : 0, servo: moving ? 0.03 : 0.006, drone: 0.03 };
+    if (want[kind] !== undefined && !loops[kind]) loops[kind] = makeLoop(kind);
+    for (const k of Object.keys(loops)) ramp(loops[k].gain, k === kind ? want[k] : 0, 0.25);
+    if (kind === "servo" && loops.servo) ramp(loops.servo.pitch.frequency, moving ? 190 : 120, 0.4);
+  }
+  function makeLoop(kind) {
+    const { ctx, noise } = out;
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.connect(voice);
+    const osc = (type, f, to) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; o.connect(to); o.start(); return o; };
+    if (kind === "slither") { // a dry hiss along the ground
+      const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = "highpass"; f.frequency.value = 3200;
+      src.connect(f).connect(gain); src.start();
+      return { gain };
+    }
+    const f = ctx.createBiquadFilter();
+    f.connect(gain);
+    if (kind === "buzz") { // wings at 230 a second, two a little apart, wavering
+      f.type = "bandpass"; f.frequency.value = 900; f.Q.value = 0.8;
+      osc("sawtooth", 228, f); osc("sawtooth", 233, f);
+      const lfo = ctx.createOscillator(), depth = ctx.createGain();
+      lfo.frequency.value = 7; depth.gain.value = 0.012;
+      lfo.connect(depth).connect(gain.gain); lfo.start();
+      return { gain };
+    }
+    if (kind === "servo") { // a motor whining up as it goes
+      f.type = "lowpass"; f.frequency.value = 1400;
+      return { gain, pitch: osc("square", 120, f) };
+    }
+    f.type = "lowpass"; f.frequency.value = 400; // drone: a low, unearthly chord
+    osc("sine", 70, f); osc("sine", 105.3, f); osc("triangle", 52.5, f);
+    return { gain };
+  }
+
+  // hearSpace gives the short sounds the echo of the space they are made in.
+  function hearSpace(space) {
+    const s = SPACES[space] || SPACES.open;
+    if (space !== roomSpace) {
+      roomSpace = space;
+      if (s.decay > 0) room.buffer = echoOf(out.ctx, s);
+    }
+    ramp(roomWet.gain, s.decay > 0 ? s.wet : 0, 0.3);
   }
 
   const now = () => out.ctx.currentTime;
@@ -87,7 +151,7 @@ export function createAmbience() {
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(vol, t + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    o.connect(g).connect(master);
+    o.connect(g).connect(voice);
     o.start(t); o.stop(t + len + 0.05);
   }
   function thud(freq, len, vol, at = 0, type = "lowpass") {
@@ -98,7 +162,7 @@ export function createAmbience() {
     const t = now() + at;
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    src.connect(f).connect(g).connect(master);
+    src.connect(f).connect(g).connect(voice);
     src.start(t, Math.random() * 1.5); src.stop(t + len + 0.05);
   }
   function swell(freq, len, vol) { // a train going by: a long low rumble
@@ -170,11 +234,12 @@ export function createAmbience() {
     }
     if (!init()) return;
     level();
+    if (world) hearSpace(world.space);
     if (!timer) timer = setTimeout(tick, 800);
   }
 
   return {
-    set(w) { world = w; if (running && out) level(); },
+    set(w) { world = w; if (running && out) { level(); hearSpace(w.space); } },
     start() {
       running = true;
       begin();
@@ -184,13 +249,20 @@ export function createAmbience() {
       if (timer) { clearTimeout(timer); timer = 0; }
       if (out) level();
     },
-    // step plays one footstep: gravel, flagstone or a splash, by what is
-    // underfoot.
-    step(surface) {
+    // step plays one footstep, by what is underfoot (STEPS), each a little
+    // different from the last, echoing as the place does. Deep in a
+    // simulation a step now and then stutters.
+    step(surface, gait = "foot") {
       if (!running || !out || isMuted()) return;
-      if (surface === "water") thud(1400, 0.12, 0.18, 0, "bandpass");
-      else if (surface === "snow") thud(500, 0.09, 0.2);
-      else thud(surface === "paving" ? 1800 : 900, 0.06, 0.16);
+      const g = GAITS[gait] || GAITS.foot;
+      const voices = STEPS[surface] || STEPS.grass, k = 0.9 + Math.random() * 0.2;
+      if (g.vol > 0) for (const [freq, len, vol, at, type] of voices) thud(freq * k * g.pitch, len, vol * k * g.vol, at, type);
+      for (const [freq, len, vol, at, type] of g.add || []) thud(freq * k, len, vol, at, type);
+      const sim = (world && world.look.strength && world.look.strength.simulation) || 0;
+      if (sim >= 2 && Math.random() < 0.15 * sim) {
+        for (const [freq, len, vol, at, type] of voices) thud(freq * k, len, vol * 0.7, at + 0.055, type);
+        chirp(1760, 1760, 0.02, 0.02, 0.05);
+      }
     },
     // quake is a reality coming apart: a low rumble, more often and louder
     // as the end nears (level 0 to 1).
@@ -200,6 +272,38 @@ export function createAmbience() {
       if (t - quakeAt < every) return;
       quakeAt = t;
       thud(90 + 60 * Math.random(), 0.7, 0.12 + 0.3 * level);
+    },
+    // alarm is the last seconds of a collapse: two-note beeps, quicker as
+    // the end nears (level 0 to 1). Made of pure tones, it cuts through the
+    // rumble and every other sound of a place.
+    alarm(level) {
+      if (!running || !out || isMuted() || level <= 0) return;
+      const t = performance.now(), every = 900 - 600 * level;
+      if (t - alarmAt < every) return;
+      alarmAt = t;
+      chirp(988, 988, 0.12, 0.06);
+      chirp(740, 740, 0.12, 0.06, 0.14);
+    },
+    // body is the sound of the body you are in going about (bodies.js):
+    // kind names it ("" for none), moving whether you are. Steady sounds (a
+    // bee's buzz, a snake's hiss, a machine's whine, an alien drone) rise
+    // as you go; wingbeats, flutters, clicks and panting come now and then.
+    body(kind, moving) {
+      if (!out) return;
+      const on = running && !isMuted();
+      bodyLoops(on ? kind : "", moving);
+      if (!on || !kind) return;
+      const t = performance.now();
+      const every = { wings: moving ? 1300 : 3200, hush: moving ? 1100 : 0, flutter: moving ? 330 : 900, pant: 2400, whistle: 4200 }[kind];
+      if (!every || t - bodyAt < every * (0.85 + Math.random() * 0.3)) return;
+      bodyAt = t;
+      if (kind === "wings") { thud(170, 0.32, 0.14); thud(320, 0.2, 0.05, 0.05); }
+      else if (kind === "hush") thud(380, 0.35, 0.025);
+      else if (kind === "flutter") {
+        for (let i = 0; i < 3; i++) thud(650, 0.04, 0.05, i * 0.07);
+        chirp(9000, 7000, 0.012, 0.02, 0.05); chirp(9000, 7000, 0.012, 0.018, 0.12);
+      } else if (kind === "pant") { thud(1700, 0.12, 0.035, 0, "bandpass"); thud(1500, 0.12, 0.03, 0.22, "bandpass"); }
+      else if (kind === "whistle") { chirp(1800, 2700, 0.28, 0.035); chirp(2600, 1900, 0.2, 0.03, 0.32); }
     },
     // shutter is a camera's click.
     shutter() {
@@ -233,3 +337,4 @@ export function createAmbience() {
     follow() { if (running) level(); },
   };
 }
+

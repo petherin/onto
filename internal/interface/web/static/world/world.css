@@ -69,3 +69,17 @@
 
 /* The pad would sit over the observer chips; it steps aside while the form is open. */
 .world-ask:not([hidden]) ~ .world-pad { display: none; }
+
+/* A reality coming apart: a banner no creature's senses can tint away,
+   pulsing quicker in the last seconds. */
+.world-collapse {
+  position: absolute; left: 50%; top: 52px; transform: translateX(-50%); z-index: 4; pointer-events: none;
+  padding: 8px 18px; border-radius: 10px; border: 2px solid #fff;
+  background: #c4121a; color: #fff; font: 700 16px/1.2 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.04em;
+  box-shadow: 0 0 0 3px #000, 0 6px 24px rgba(0, 0, 0, 0.5);
+  animation: collapse-pulse 1s ease-in-out infinite;
+}
+.world-collapse[hidden] { display: none; }
+.world-collapse.final { animation-duration: 0.45s; }
+@keyframes collapse-pulse { 50% { background: #5a0006; transform: translateX(-50%) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .world-collapse { animation: none; } }

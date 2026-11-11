@@ -1509,6 +1509,13 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
     eye: look.observer === "child" ? 1.05 : 1.65,
     // The height of the ground at (x, z).
     heightAt: heightAt || (() => 0),
+    // What is underfoot at (x, z), for the sound of a step: "water", "stone"
+    // (below ground, or down the well), "paving", "leaves" (a forest
+    // floor), "mud" (a marsh) or "grass".
+    surfaceAt: surfaceFor(B, groundAt, small, character.kind),
+    // How the place sounds round a sound made in it (ambience.js): out in
+    // the open, between buildings, or the echo of somewhere enclosed.
+    space: small ? "well" : B.indoor ? character.kind : family === "urban" ? "street" : "open",
     // The artefact lying here, still to find ({ x, z, name, kind }), or null.
     artefact: found,
     // The shard of the next move to learn, when it lies here ({ x, z, mode }).
@@ -1519,6 +1526,20 @@ export function buildWorld(sess, graph, { doors = doorsFor(sess, graph), rifts =
   if (heightAt) drape(world, heightAt);
   for (const p of portals) if (p.y === undefined) p.y = 0;
   return world;
+}
+
+// surfaceFor is what lies underfoot anywhere in a place built as B, whose
+// ground groundAt colours (null for grass, the glass colour for water).
+function surfaceFor(B, groundAt, small, kind) {
+  const water = B.water, glass = B.P.glass;
+  return (x, z) => {
+    if (B.flood) return "water";
+    if (small || B.indoor) return "stone";
+    if (water && Math.hypot(x - water.x, z - water.z) < water.r) return "water";
+    const c = groundAt ? groundAt(x, z) : null;
+    if (c) return c === glass ? "water" : "paving";
+    return kind === "forest" ? "leaves" : kind === "marsh" ? "mud" : "grass";
+  };
 }
 
 // sparkle is an artefact's glint: motes of light turning about it, so it

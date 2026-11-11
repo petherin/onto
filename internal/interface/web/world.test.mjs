@@ -859,3 +859,49 @@ test("another you stands about the place, within reach, clear of the portals", (
   assert.ok(w.sprites.some((sp) => sp.box), "labelled");
   assert.equal(buildWorld(session("park"), graph("park", "a")).self, null);
 });
+
+test("what is underfoot, and how a place sounds", () => {
+  const park = buildWorld(session("park"), graph("park", "a"));
+  assert.equal(park.surfaceAt(-12, 16), "water", "the park's pond");
+  assert.equal(park.space, "open");
+  const surfaces = new Set();
+  for (let x = -30; x <= 30; x += 3) for (let z = -30; z <= 30; z += 3) surfaces.add(park.surfaceAt(x, z));
+  assert.ok(surfaces.has("grass"), "the park's lawns");
+  const city = buildWorld(session("city-centre"), graph("city-centre", "a"));
+  assert.equal(city.surfaceAt(0, 0), "paving", "the square");
+  assert.equal(city.space, "street", "between buildings");
+  const well = buildWorld(session("well"), graph("well"));
+  assert.equal(well.surfaceAt(0, 0), "stone");
+  assert.equal(well.space, "well");
+  const place = (id, name) => buildWorld(session(id, [], { Place: id, Location: id, OntoAddress: "onto://Leeds/" + id }),
+    { Nodes: [{ ID: id, Name: name, Reachable: true }, { ID: "home", Name: "Home", Reachable: true }], Edges: [{ From: id, To: "home", Mode: "walk", Cost: 1 }] });
+  const cellar = place("home-1", "The Sunken Undercroft");
+  assert.equal(cellar.surfaceAt(0, 0), "stone", "a cellar's floor");
+  assert.equal(cellar.space, "cellar", "and its echo");
+  const flood = buildWorld(session("home", [{ Mode: "hubble", Visuals: ["flooded"] }]), graph("home"));
+  assert.equal(flood.surfaceAt(5, 5), "water", "knee-deep");
+});
+
+test("each footstep and each space has its sound", async () => {
+  const { STEPS, SPACES } = await import("./static/world/acoustics.js");
+  for (const s of ["grass", "wet-grass", "leaves", "mud", "paving", "wet-paving", "stone", "water", "snow"]) assert.ok(STEPS[s] && STEPS[s].length, s);
+  assert.ok(SPACES.cavern.decay > SPACES.cellar.decay, "a cave rings longest");
+  assert.equal(SPACES.open.decay, 0, "the open air doesn't echo");
+});
+
+test("each creature has a body: where its eyes are, how it moves, how it sounds", async () => {
+  const { BODIES, bodyFor, hover } = await import("./static/world/bodies.js");
+  const { GAITS } = await import("./static/world/acoustics.js");
+  assert.equal(bodyFor("Bee"), BODIES.bee, "any spelling");
+  assert.equal(bodyFor("a tired giraffe"), BODIES.human, "anyone else walks as a person");
+  assert.equal(bodyFor(undefined), BODIES.human);
+  assert.ok(BODIES.eagle.eye > 5, "an eagle sees from high up");
+  assert.ok(BODIES.spider.eye < 0.2 && BODIES.child.eye < BODIES.human.eye, "a spider and a child from low down");
+  for (const flier of ["bee", "eagle", "owl", "bat"]) {
+    const b = BODIES[flier];
+    assert.ok(b.fly > 0 && !b.steps && b.sound, `${flier} flies, without steps, and is heard`);
+    assert.notEqual(hover(b, 0.3), hover(b, 1.1), `${flier} rises and falls`);
+  }
+  assert.equal(hover(BODIES.human, 1), 0, "a person keeps their height");
+  for (const [name, b] of Object.entries(BODIES)) if (b.steps) assert.ok(GAITS[b.steps], `${name}'s steps have a sound`);
+});

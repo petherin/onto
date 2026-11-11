@@ -95,8 +95,22 @@ the same each time you return: fair or cloudy, rain, mist (coal smoke in the
 1800s) or, in winter, snow lying on the ground. And it sounds like somewhere:
 wind and rain, birdsong by day and crickets at night, trains at the station,
 hooves and carts in the 1800s, a tram's bell in the 1950s, the hum of the
-machine inside a simulation, and your own footsteps. All of it is made on the
-spot, and follows the mute button.
+machine inside a simulation, and your own footsteps, which sound of what you
+walk on: grass, a forest's fallen leaves, marsh mud, paving, the stone floor
+below ground, a splash through a pond or the flood, crunching snow, and wet
+underfoot in the rain (deep in a simulation, a step now and then stutters).
+Every short sound echoes as the place does: a little between buildings, round
+and round down the well, ringing in the tunnels and for seconds in a cavern;
+out in the open, not at all. All of it is made on the spot, and follows the
+mute button.
+
+Seeing as another creature, you are in its body too: a bee hovers at knee
+height, buzzing; an eagle wheels ten metres up on slow wingbeats; an owl
+flies silently, a bat flutters and clicks; a cat, a dog or a child sees
+from lower down (the dog padding and panting), a spider from the ground,
+skittering; a snake slithers with a hiss; a dolphin glides and whistles; a
+machine clanks and whines; an alien drifts on a low drone. Each moves at
+its own pace (bodies.js); below ground even an eagle keeps under the roof.
 
 In game mode a beacon, a column of light, stands over the next step towards
 your objective: the rift to take, or the gate on the way to the right place

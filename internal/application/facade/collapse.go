@@ -161,13 +161,15 @@ func WithUnstableRule(rule func(universe.CoordinateVO) bool) Option {
 	return func(a *App) { a.snares, a.unstableRule = true, rule }
 }
 
-// CollapseSnapshot is a collapse under way: when it ends and when each rift
-// closes (by the command that takes it), as Unix milliseconds, with the
-// server's time now, so a view can count down in step.
+// CollapseSnapshot is a collapse under way: when it began and when it ends,
+// and when each rift closes (by the command that takes it), as Unix
+// milliseconds, with the server's time now, so a view can count down in
+// step (and know how far through it is, however long it takes).
 type CollapseSnapshot struct {
-	Now    int64
-	EndsAt int64
-	Closes map[string]int64
+	Now     int64
+	StartAt int64
+	EndsAt  int64
+	Closes  map[string]int64
 }
 
 func (a *App) collapseSnapshot() *CollapseSnapshot {
@@ -175,7 +177,7 @@ func (a *App) collapseSnapshot() *CollapseSnapshot {
 	if c == nil {
 		return nil
 	}
-	out := &CollapseSnapshot{Now: a.today().UnixMilli(), EndsAt: c.start.Add(c.span()).UnixMilli(), Closes: map[string]int64{}}
+	out := &CollapseSnapshot{Now: a.today().UnixMilli(), StartAt: c.start.UnixMilli(), EndsAt: c.start.Add(c.span()).UnixMilli(), Closes: map[string]int64{}}
 	for _, k := range collapseOrder {
 		out.Closes[k] = c.closesAt(k).UnixMilli()
 	}
