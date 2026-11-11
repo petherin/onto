@@ -19,6 +19,13 @@ const RegenPerRank = 1.0
 // SteadierPerRank is how much slower reality debt builds with each rank.
 const SteadierPerRank = 0.08
 
+// CollapsePerRank is how much longer a collapsing reality takes to come
+// apart round a traveller of each rank: they know the signs, and move sooner.
+const CollapsePerRank = 10 * time.Second
+
+// CollapseBonus is how much longer a collapse takes at rank n.
+func CollapseBonus(n int) time.Duration { return CollapsePerRank * time.Duration(clampRank(n)) }
+
 // RegenBonus is the extra energy back per move at rank n.
 func RegenBonus(n int) float64 { return RegenPerRank * float64(clampRank(n)) }
 

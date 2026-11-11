@@ -30,6 +30,7 @@ func (a *App) SetGameMode(on bool) string {
 		a.session.SetEnergy(0, 0)
 		a.session.SetTargets(nil)
 		a.session.EnableDebt(false)
+		a.session.EnableStrain(false)
 		a.snare = nil
 		return "Game mode off: no energy limit and no objective. Explore freely; 'game on' starts a fresh game from here."
 	}

@@ -52,6 +52,9 @@ type Entity struct {
 	debt   float64
 	// debtRate scales the debt each move adds (0 means 1: SetDebtRate).
 	debtRate float64
+	// strainOn puts the strain of hard realities in force (EnableStrain,
+	// universe.StrainOf).
+	strainOn bool
 }
 
 // Reality debt builds up the further you are from home: every move that
@@ -128,7 +131,24 @@ func (s *Entity) accrue(towardHome bool) {
 	if s.debtRate > 0 {
 		d *= s.debtRate
 	}
+	d *= s.strain(s.currentCoordinate).DebtFactor
 	s.debt += d
+}
+
+// EnableStrain puts the strain of hard realities (universe.StrainOf) in
+// force, or takes it off: moves made in them cost more, energy may not come
+// back, and reality debt may build faster.
+func (s *Entity) EnableStrain(on bool) { s.strainOn = on }
+
+// StrainOn reports whether the strain of hard realities is in force.
+func (s *Entity) StrainOn() bool { return s.strainOn }
+
+// strain is the strain of the reality at coord, while in force.
+func (s *Entity) strain(coord universe.CoordinateVO) universe.StrainVO {
+	if !s.strainOn {
+		return universe.StrainVO{DebtFactor: 1}
+	}
+	return universe.StrainOf(coord)
 }
 
 // SetDebtRate scales the reality debt each move adds (1, or 0, for the
@@ -288,13 +308,20 @@ func (s *Entity) CanAfford(cost float64) bool {
 	if !s.HasEnergy() {
 		return true
 	}
-	return s.energy >= cost
+	return s.energy >= cost+s.strain(s.currentCoordinate).Surcharge
 }
 
 // spend applies the energy cost of a successful move, then refunds the flat
 // per-move regen capped at the pool max. Cumulative cost (used for par/stars)
 // is tracked separately and never refills.
-func (s *Entity) spend(cost float64) {
+func (s *Entity) spend(cost float64) { s.spendFrom(cost, s.currentCoordinate) }
+
+// spendFrom spends as spend does for a move made from the reality at from,
+// whose strain (universe.StrainOf) drains its surcharge from the pool and may
+// hold back the regen. The strain wears on the traveller, not the route: it
+// is not counted in the cost a run is scored on.
+func (s *Entity) spendFrom(cost float64, from universe.CoordinateVO) {
+	strain := s.strain(from)
 	if s.debtOn && s.debt >= DebtSlipping {
 		cost += SlipSurcharge
 	}
@@ -302,8 +329,8 @@ func (s *Entity) spend(cost float64) {
 	if !s.HasEnergy() {
 		return
 	}
-	s.energy -= cost
-	if !s.debtOn || s.debt < DebtUnsettled {
+	s.energy -= cost + strain.Surcharge
+	if (!s.debtOn || s.debt < DebtUnsettled) && !strain.NoRegen {
 		s.energy += s.regenPerMove
 	}
 	if s.energy > s.maxEnergy {
@@ -454,10 +481,10 @@ func (s *Entity) ContextTransitions() []ContextTransition {
 
 // MoveTo updates position, spends energy (with regen), and records the move in travel history.
 func (s *Entity) MoveTo(loc universe.LocationEntity, cost float64) {
-	prev := s.currentLocation
+	prev, from := s.currentLocation, s.currentCoordinate
 	s.currentLocation = loc.ID
 	s.currentCoordinate = loc.Coordinate
-	s.spend(cost)
+	s.spendFrom(cost, from)
 	s.travelHistory = append(s.travelHistory, fmt.Sprintf("%s -> %s", prev, loc.ID))
 	s.evaluateGoal()
 	s.accrue(false)
@@ -469,10 +496,10 @@ func (s *Entity) MoveTo(loc universe.LocationEntity, cost float64) {
 // different order than they were entered (e.g. 'universe back' before
 // 'shift back') keeps the stack consistent with the coordinate.
 func (s *Entity) TransitionTo(loc universe.LocationEntity, cost float64, mode universe.TravelModeVO, reversed bool) {
-	prev := s.currentLocation
+	prev, from := s.currentLocation, s.currentCoordinate
 	s.currentLocation = loc.ID
 	s.currentCoordinate = loc.Coordinate
-	s.spend(cost)
+	s.spendFrom(cost, from)
 	s.evaluateGoal()
 	s.accrue(reversed)
 	label := string(mode) + " shift"

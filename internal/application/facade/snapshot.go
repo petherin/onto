@@ -87,6 +87,9 @@ type SessionSnapshot struct {
 	Locked []string
 	// Rank is the traveller's title while moves are to be learned ("" otherwise).
 	Rank string
+	// Strain says how hard the reality you are in is to be in ("" for
+	// an ordinary one; universe.StrainOf).
+	Strain string
 	// RankInfo is the rank at length, while moves are to be learned.
 	RankInfo *RankSnapshot
 	// Credit is the credit held, while credit is earned (CreditOn).
@@ -383,6 +386,7 @@ func (a *App) addProgress(snap *SessionSnapshot) {
 	snap.Snare = a.snareSnapshot()
 	snap.Journal = a.journalSnapshot()
 	snap.Collapse = a.collapseSnapshot()
+	snap.Strain = a.strainText()
 	snap.Self = a.selfSnapshot()
 	for _, m := range a.Locked() {
 		snap.Locked = append(snap.Locked, string(m))

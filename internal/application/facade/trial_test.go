@@ -11,11 +11,12 @@ import (
 
 // rankApp is a game for a traveller who has learned the first n moves, with
 // every permit.
-func rankApp(t *testing.T, n int, wallet *memWallet) *facade.App {
+func rankApp(t *testing.T, n int, wallet *memWallet, extra ...facade.Option) *facade.App {
 	t.Helper()
 	learned := &memUnlocks{saved: append([]universe.TravelModeVO(nil), game.Learnable[:n]...)}
 	wallet.w.Permits = []universe.TravelModeVO{universe.UniverseShift, universe.MathematicalShift}
-	return gameApp(t, day, &memBests{}, true, facade.WithUnlocks(learned), facade.WithWallet(wallet))
+	opts := append([]facade.Option{facade.WithUnlocks(learned), facade.WithWallet(wallet)}, extra...)
+	return gameApp(t, day, &memBests{}, true, opts...)
 }
 
 func TestTrials_EachRanksPlayedThroughAndProven(t *testing.T) {

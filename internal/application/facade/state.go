@@ -40,6 +40,8 @@ type SnareState struct {
 type CollapseState struct {
 	Reality string    `json:"reality"`
 	Start   time.Time `json:"start"`
+	// Length is how long it takes (0: CollapseTime).
+	Length time.Duration `json:"length,omitempty"`
 }
 
 // GameState is the game in progress, to keep.
@@ -58,7 +60,7 @@ func (a *App) GameState() GameState {
 		st.Snare = &SnareState{Kind: sn.kind, Reality: sn.reality, CaughtAt: sn.caughtAt, Creature: sn.creature, Walked: sn.walked}
 	}
 	if c := a.collapsing; c != nil {
-		st.Collapse = &CollapseState{Reality: c.reality, Start: c.start}
+		st.Collapse = &CollapseState{Reality: c.reality, Start: c.start, Length: c.length}
 	}
 	return st
 }
@@ -77,7 +79,7 @@ func (a *App) RestoreGame(st GameState) {
 		a.snare = &snare{kind: sn.Kind, reality: sn.Reality, caughtAt: sn.CaughtAt, creature: sn.Creature, walked: sn.Walked}
 	}
 	if c := st.Collapse; c != nil {
-		a.collapsing = &collapse{reality: c.Reality, start: c.Start}
+		a.collapsing = &collapse{reality: c.Reality, start: c.Start, length: c.Length}
 	}
 }
 

@@ -103,6 +103,7 @@ func (a *App) startExpedition(objectives []game.Objective, key, label string) {
 		s.SetEnergy(a.energyCap(), a.regen())
 	}
 	s.EnableDebt(a.realityDebt)
+	s.EnableStrain(a.realityDebt)
 	s.SetDebtRate(a.debtRate())
 	where := make([]universe.CoordinateVO, len(objectives))
 	finds := make([]string, len(objectives))
