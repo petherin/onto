@@ -154,6 +154,8 @@ func (a *App) dispatch(input string) string {
 		return a.Bests()
 	case "hint":
 		return a.Hint()
+	case "trial":
+		return a.Trial()
 	case "credit":
 		return a.Credit()
 	case "buy":

@@ -22,6 +22,7 @@ type State struct {
 	Won            bool                    `json:"won"`
 	DebtOn         bool                    `json:"debtOn"`
 	Debt           float64                 `json:"debt"`
+	DebtRate       float64                 `json:"debtRate,omitempty"`
 }
 
 // State returns everything the entity holds, to keep.
@@ -33,7 +34,7 @@ func (s *Entity) State() State {
 		MaxEnergy: cp.maxEnergy, Energy: cp.energy, Regen: cp.regenPerMove,
 		Targets: append([]universe.CoordinateVO(nil), cp.targets...), Finds: cp.finds,
 		ObjectiveIndex: cp.objectiveIndex, ReachedCurrent: cp.reachedCurrent, Won: cp.won,
-		DebtOn: cp.debtOn, Debt: cp.debt,
+		DebtOn: cp.debtOn, Debt: cp.debt, DebtRate: cp.debtRate,
 	}
 }
 
@@ -46,7 +47,7 @@ func FromState(st State) *Entity {
 		maxEnergy:    st.MaxEnergy, energy: st.Energy, regenPerMove: st.Regen,
 		targets: append([]universe.CoordinateVO(nil), st.Targets...), finds: append([]string(nil), st.Finds...),
 		objectiveIndex: st.ObjectiveIndex, reachedCurrent: st.ReachedCurrent, won: st.Won,
-		debtOn: st.DebtOn, debt: st.Debt,
+		debtOn: st.DebtOn, debt: st.Debt, debtRate: st.DebtRate,
 	}
 	if len(e.finds) < len(e.targets) {
 		e.finds = append(e.finds, make([]string, len(e.targets)-len(e.finds))...)

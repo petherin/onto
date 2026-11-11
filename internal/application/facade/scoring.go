@@ -53,6 +53,7 @@ func (a *App) goalBanner(doneBefore int, reachedBefore, wonBefore bool) string {
 			b.WriteString("\n" + best)
 		}
 		b.WriteString(a.winCredit())
+		b.WriteString(a.trialNews())
 	}
 	return b.String()
 }

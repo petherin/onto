@@ -1190,7 +1190,7 @@ function celebrate(prev, sess) {
   const learned = (prev.Locked || []).filter((m) => !(sess.Locked || []).includes(m));
   if (learned.length && sess.HasEnergy) {
     party = { start: performance.now(), big: true, bits: confetti(160) };
-    const word = { consensus: "drift", observer: "observe as another creature", simulation: "enter simulations", hubble: "cross Hubble volumes" }[learned[0]] || learned[0];
+    const word = { consensus: "drift", observer: "observe as another creature", simulation: "enter simulations", quantum: "shift between quantum branches", time: "travel in time", hubble: "cross Hubble volumes", universe: "cross to other universes", math: "cross to other mathematics" }[learned[0]] || learned[0];
     notice = { text: `You learned to ${word}! Its rifts are open to you now.`, until: performance.now() + 6000, good: true };
     return;
   }

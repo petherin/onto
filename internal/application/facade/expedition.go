@@ -100,9 +100,10 @@ func (a *App) startExpedition(objectives []game.Objective, key, label string) {
 	}
 	s := exploration.NewEntity(a.homeID, home.Coordinate)
 	if a.energyInForce() {
-		s.SetEnergy(a.energyCap(), a.energyRegen)
+		s.SetEnergy(a.energyCap(), a.regen())
 	}
 	s.EnableDebt(a.realityDebt)
+	s.SetDebtRate(a.debtRate())
 	where := make([]universe.CoordinateVO, len(objectives))
 	finds := make([]string, len(objectives))
 	for i, o := range objectives {
@@ -184,7 +185,11 @@ func (a *App) expeditionBriefing(title string) string {
 	for i := range finds {
 		fmt.Fprintf(&b, "\n  %d. %s", i+1, a.objectiveLabel(i))
 	}
-	fmt.Fprintf(&b, "\nEach is described by what its reality is like: find the reality that fits (the rifts' glimpses help; 'hint' gives it away for %.0f), then find the artefact where it lies (in the walk view it is hidden about the place; 'search' finds it for %.0f). Par %.0f.", HintCost, game.SearchCost, a.objectivePar())
+	if strings.HasPrefix(a.questKey, "trial-") {
+		fmt.Fprintf(&b, "\nA trial says plainly where each lies: the test is getting there and back within your pool, ahead of reality's debt ('search' finds an artefact for %.0f). Par %.0f.", game.SearchCost, a.objectivePar())
+	} else {
+		fmt.Fprintf(&b, "\nEach is described by what its reality is like: find the reality that fits (the rifts' glimpses help; 'hint' gives it away for %.0f), then find the artefact where it lies (in the walk view it is hidden about the place; 'search' finds it for %.0f). Par %.0f.", HintCost, game.SearchCost, a.objectivePar())
+	}
 	if best, ok := a.bests[a.questKey]; ok && a.questKey != "" {
 		fmt.Fprintf(&b, "\nYour best: %s (%.0f).", starBar(best.Stars), best.Cost)
 	}

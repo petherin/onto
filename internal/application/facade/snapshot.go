@@ -87,6 +87,8 @@ type SessionSnapshot struct {
 	Locked []string
 	// Rank is the traveller's title while moves are to be learned ("" otherwise).
 	Rank string
+	// RankInfo is the rank at length, while moves are to be learned.
+	RankInfo *RankSnapshot
 	// Credit is the credit held, while credit is earned (CreditOn).
 	CreditOn bool
 	Credit   int
@@ -385,8 +387,8 @@ func (a *App) addProgress(snap *SessionSnapshot) {
 	for _, m := range a.Locked() {
 		snap.Locked = append(snap.Locked, string(m))
 	}
-	if r, ok := a.Rank(); ok {
-		snap.Rank = r.Title
+	if snap.RankInfo = a.rankSnapshot(); snap.RankInfo != nil {
+		snap.Rank = snap.RankInfo.Title
 	}
 	if w, ok := a.Wallet(); ok {
 		snap.CreditOn, snap.Credit = true, w.Credit
@@ -481,4 +483,34 @@ func (a *App) GraphSnapshot() GraphSnapshot {
 		})
 	}
 	return GraphSnapshot{Nodes: nodes, Edges: edges}
+}
+
+// RankSnapshot is the traveller's rank: its title and level (moves learned),
+// the move that brought it, its energy pool, what it gives, and whether its
+// trial is passed.
+type RankSnapshot struct {
+	Title      string
+	Level      int
+	Learned    string
+	Pool       float64
+	Advantages string
+	Proven     bool
+}
+
+// rankSnapshot is the traveller's rank at length (nil when there are no
+// ranks in this game).
+func (a *App) rankSnapshot() *RankSnapshot {
+	r, ok := a.Rank()
+	if !ok {
+		return nil
+	}
+	n := a.learnedCount()
+	info := &RankSnapshot{
+		Title: r.Title, Level: n, Pool: a.energyCap(), Advantages: rankAdvantages(n),
+		Proven: a.journalEarned(game.TrialKey(n)),
+	}
+	if n > 0 {
+		info.Learned = moveWords[game.Learnable[n-1]][0]
+	}
+	return info
 }

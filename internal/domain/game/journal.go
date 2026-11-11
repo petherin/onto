@@ -70,6 +70,11 @@ func AchievementByID(id string) (Achievement, bool) {
 			return Achievement{id, p.Title, "Photographed " + itoa(p.TitleAt) + " oddities of " + p.Name}, true
 		}
 	}
+	for n := range Ranks {
+		if id == TrialKey(n) {
+			return TrialAchievement(n), true
+		}
+	}
 	return Achievement{}, false
 }
 
