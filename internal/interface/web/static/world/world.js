@@ -1194,6 +1194,10 @@ function celebrate(prev, sess) {
     notice = { text: `You learned to ${word}! Its rifts are open to you now.`, until: performance.now() + 6000, good: true };
     return;
   }
+  if (sess.Strain && sess.Strain !== prev.Strain) {
+    notice = { text: sess.Strain, until: performance.now() + 6000 };
+    return;
+  }
   if (sess.Collapse && !prev.Collapse) {
     notice = { text: "The ground shudders: this reality is coming apart! Get out before its rifts close.", until: performance.now() + 6000 };
     return;

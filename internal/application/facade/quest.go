@@ -40,6 +40,7 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 		s.SetEnergy(a.energyCap(), a.regen())
 	}
 	s.EnableDebt(a.realityDebt)
+	s.EnableStrain(a.realityDebt)
 	s.SetDebtRate(a.debtRate())
 	a.questKey, a.questLabel = "", ""
 	a.revealed = nil

@@ -18,6 +18,7 @@ func (a *App) Execute(input string) string {
 	out := a.dispatch(input)
 	out += a.snareNews(realityBefore, placeBefore)
 	out += a.collapseNews(realityBefore)
+	out += a.strainNews(realityBefore)
 	out += a.goalBanner(doneBefore, reachedBefore, wonBefore)
 	out += a.debtNews(debtBefore)
 	out += a.clueNews()

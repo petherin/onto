@@ -89,5 +89,27 @@ func rankAdvantages(n int) string {
 	if n <= 0 {
 		return ""
 	}
-	return fmt.Sprintf("+%.0f energy back on every move, reality debt %.0f%% slower", game.RegenBonus(n), 100*(1-game.DebtFactor(n)))
+	return fmt.Sprintf("+%.0f energy back on every move, reality debt %.0f%% slower, and %s longer to escape a collapsing reality", game.RegenBonus(n), 100*(1-game.DebtFactor(n)), game.CollapseBonus(n))
+}
+
+// strainNews says how hard a reality is to be in on arriving there (the
+// higher ranks' challenge: universe.StrainOf).
+func (a *App) strainNews(realityBefore string) string {
+	s := a.session
+	if !s.StrainOn() || realityOf(s.Coordinate()) == realityBefore {
+		return ""
+	}
+	if text := universe.StrainOf(s.Coordinate()).Text; text != "" {
+		return "\n\n" + text
+	}
+	return ""
+}
+
+// strainText is the strain of the reality the traveller is in, while in
+// force ("" for none).
+func (a *App) strainText() string {
+	if !a.session.StrainOn() {
+		return ""
+	}
+	return universe.StrainOf(a.session.Coordinate()).Text
 }

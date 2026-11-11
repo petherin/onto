@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/petherin/onto/internal/domain/game"
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
@@ -30,19 +31,43 @@ var collapseOrder = []string{
 
 // collapse is a reality coming apart round the traveller.
 type collapse struct {
-	reality string    // the reality coming apart (realityOf)
-	start   time.Time // when it began
+	reality string        // the reality coming apart (realityOf)
+	start   time.Time     // when it began
+	length  time.Duration // how long it takes (0: CollapseTime)
+}
+
+// span is how long the collapse takes from arrival to the end.
+func (c *collapse) span() time.Duration {
+	if c.length > 0 {
+		return c.length
+	}
+	return CollapseTime
+}
+
+// at scales a moment of the standard collapse (CollapseFirst, say) to this
+// one's length.
+func (c *collapse) at(d time.Duration) time.Duration {
+	return time.Duration(float64(d) * float64(c.span()) / float64(CollapseTime))
+}
+
+// collapseLength is how long a collapse takes for the traveller: longer at
+// each rank (game.CollapseBonus).
+func (a *App) collapseLength() time.Duration {
+	if a.unlocks && a.ranks && !a.gameOff {
+		return CollapseTime + game.CollapseBonus(a.learnedCount())
+	}
+	return CollapseTime
 }
 
 // closesAt is when the rift a command takes closes.
 func (c *collapse) closesAt(key string) time.Time {
 	for i, k := range collapseOrder {
 		if k == key {
-			step := (CollapseLast - CollapseFirst) / time.Duration(len(collapseOrder)-1)
-			return c.start.Add(CollapseFirst + step*time.Duration(i))
+			step := (c.at(CollapseLast) - c.at(CollapseFirst)) / time.Duration(len(collapseOrder)-1)
+			return c.start.Add(c.at(CollapseFirst) + step*time.Duration(i))
 		}
 	}
-	return c.start.Add(CollapseTime)
+	return c.start.Add(c.span())
 }
 
 // riftKey is the rift a command takes, as collapseOrder names it ("" for
@@ -78,7 +103,7 @@ func (a *App) collapseHold(cmd, args string) string {
 // collapseLeft says how long is left, and which rifts are still open.
 func (a *App) collapseLeft(c *collapse) string {
 	now := a.today()
-	left := c.start.Add(CollapseTime).Sub(now).Round(time.Second)
+	left := c.start.Add(c.span()).Sub(now).Round(time.Second)
 	var open []string
 	for _, k := range collapseOrder {
 		if now.Before(c.closesAt(k)) {
@@ -110,15 +135,15 @@ func (a *App) collapseNews(realityBefore string) string {
 	if !unstable || s.Coordinate().NestingDepth() == 0 {
 		return ""
 	}
-	a.collapsing = &collapse{reality: now, start: a.today()}
-	return fmt.Sprintf("\n\nThe ground shudders: this reality is coming apart! Its rifts will close one by one, the furthest-reaching first, and in %s it will be gone. Get out — or go home.", CollapseTime)
+	a.collapsing = &collapse{reality: now, start: a.today(), length: a.collapseLength()}
+	return fmt.Sprintf("\n\nThe ground shudders: this reality is coming apart! Its rifts will close one by one, the furthest-reaching first, and in %s it will be gone. Get out — or go home.", a.collapsing.span())
 }
 
 // collapseDue throws the traveller home if the reality they are in has come
 // apart; it reports what happened ("" if nothing).
 func (a *App) collapseDue() string {
 	c := a.liveCollapse()
-	if c == nil || a.today().Before(c.start.Add(CollapseTime)) {
+	if c == nil || a.today().Before(c.start.Add(c.span())) {
 		return ""
 	}
 	a.collapsing = nil
@@ -150,7 +175,7 @@ func (a *App) collapseSnapshot() *CollapseSnapshot {
 	if c == nil {
 		return nil
 	}
-	out := &CollapseSnapshot{Now: a.today().UnixMilli(), EndsAt: c.start.Add(CollapseTime).UnixMilli(), Closes: map[string]int64{}}
+	out := &CollapseSnapshot{Now: a.today().UnixMilli(), EndsAt: c.start.Add(c.span()).UnixMilli(), Closes: map[string]int64{}}
 	for _, k := range collapseOrder {
 		out.Closes[k] = c.closesAt(k).UnixMilli()
 	}

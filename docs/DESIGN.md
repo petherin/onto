@@ -692,9 +692,12 @@ plan, in phases (persistence, phase 1, is built above):
    plainly; passing it proves the rank, a journal title and 40 credit a rank.
    The advantages build rank by rank: one more energy back on every move and
    reality debt 8% slower. Gaining a rank, or proving it, has a ceremony in
-   the browser. Still to come: harder realities at the higher ranks (deeper
-   simulations glitching, other physics in other universes, mathematics that
-   barely holds a walker), and longer collapse clocks.
+   the browser. The realities the higher ranks open are harder to be in
+   (universe.StrainOf): simulations two or more deep glitch (each move drains
+   4 more a layer past the first), other universes' physics double debt, and
+   other mathematics gives no energy back, drains 25 a move and triples
+   debt; the strain drains energy, not the score, so par stays fair. And a
+   collapse takes 10 seconds longer to come apart at each rank.
 
 ### Parked
 
