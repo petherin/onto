@@ -18,7 +18,7 @@ const NoAffordableQuestMessage = "No quest in the objective pool fits the curren
 // in force — as opposed to finite energy spent down to nothing, which is still
 // "in force" but exhausted. Quest affordability keys off this so "no limit" is
 // never confused with "no energy left".
-func (a *App) energyInForce() bool { return !a.gameOff && a.energyMax > 0 }
+func (a *App) energyInForce() bool { return !a.play.gameOff && a.rules.energyMax > 0 }
 
 // newSession builds a session at the given position and applies the configured
 // game rules (energy pool and quest chain), so New and Reset stay consistent. An
@@ -27,7 +27,7 @@ func (a *App) energyInForce() bool { return !a.gameOff && a.energyMax > 0 }
 // energy cap the session simply starts with no objective.
 func (a *App) newSession(location string, coord universe.CoordinateVO) *exploration.Entity {
 	s := exploration.NewEntity(location, coord)
-	if !a.gameOff {
+	if !a.play.gameOff {
 		a.applyGameRules(s)
 	}
 	return s
@@ -39,20 +39,20 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 	if a.energyInForce() {
 		s.SetEnergy(a.energyCap(), a.regen())
 	}
-	s.EnableDebt(a.realityDebt)
-	s.EnableStrain(a.realityDebt)
+	s.EnableDebt(a.rules.realityDebt)
+	s.EnableStrain(a.rules.realityDebt)
 	s.SetDebtRate(a.debtRate())
-	a.questKey, a.questLabel = "", ""
-	a.revealed = nil
-	a.snare, a.sprung, a.spoken = nil, nil, nil
+	a.play.questKey, a.play.questLabel = "", ""
+	a.play.revealed = nil
+	a.play.snare, a.play.sprung, a.play.spoken = nil, nil, nil
 	switch {
-	case len(a.targets) > 0:
-		s.SetTargets(a.targets)
-	case len(a.objectivePool) > 0:
+	case len(a.rules.targets) > 0:
+		s.SetTargets(a.rules.targets)
+	case len(a.rules.objectivePool) > 0:
 		if chain, ok := a.buildRandomQuest(a.energyCap()); ok {
 			s.SetTargets(chain)
 		}
-	case a.expeditions:
+	case a.rules.expeditions:
 		a.applyDailyExpedition(s)
 	}
 }
@@ -62,7 +62,7 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 // quest is fixed and 'quest' just says so, so delivery layers can hide the
 // action.
 func (a *App) CanRollQuest() bool {
-	return !a.gameOff && (len(a.objectivePool) > 0 || (a.expeditions && len(a.targets) == 0))
+	return !a.play.gameOff && (len(a.rules.objectivePool) > 0 || (a.rules.expeditions && len(a.rules.targets) == 0))
 }
 
 // NewQuest re-rolls the quest chain from the configured objective pool, resetting
@@ -74,10 +74,10 @@ func (a *App) CanRollQuest() bool {
 // spent down to nothing no quest fits and the current quest is left unchanged
 // with the reason reported.
 func (a *App) NewQuest() string {
-	if len(a.objectivePool) == 0 && a.expeditions && len(a.targets) == 0 {
+	if len(a.rules.objectivePool) == 0 && a.rules.expeditions && len(a.rules.targets) == 0 {
 		return a.NewExpedition()
 	}
-	if len(a.objectivePool) == 0 {
+	if len(a.rules.objectivePool) == 0 {
 		return "No objective pool configured — the quest is fixed."
 	}
 	chain, ok := a.buildRandomQuest(a.session.RemainingEnergy())
@@ -85,7 +85,7 @@ func (a *App) NewQuest() string {
 		return NoAffordableQuestMessage
 	}
 	a.session.SetTargets(chain)
-	a.questKey, a.questLabel = "", ""
+	a.play.questKey, a.play.questLabel = "", ""
 	var b strings.Builder
 	fmt.Fprintf(&b, "New quest — %d objectives:", len(chain))
 	for i, t := range chain {
@@ -103,7 +103,7 @@ func (a *App) NewQuest() string {
 // in force (unlimited spending — see energyInForce) affordability never binds,
 // so the first draw is always accepted.
 func (a *App) buildRandomQuest(energy float64) ([]universe.CoordinateVO, bool) {
-	return game.DrawQuest(a.objectivePool, func(chain []universe.CoordinateVO) bool {
+	return game.DrawQuest(a.rules.objectivePool, func(chain []universe.CoordinateVO) bool {
 		return !a.energyInForce() || a.chainPar(chain) <= energy
 	})
 }

@@ -26,18 +26,18 @@ type BestsStore interface {
 // objective pool is configured) the day's expedition, and lets 'quest' roll
 // a random expedition.
 func WithDailyExpedition() Option {
-	return func(a *App) { a.expeditions = true }
+	return func(a *App) { a.rules.expeditions = true }
 }
 
 // WithBests keeps personal bests in store, loading those already kept.
 func WithBests(store BestsStore) Option {
 	return func(a *App) {
-		a.bestsStore = store
+		a.progress.bestsStore = store
 		if store == nil {
 			return
 		}
 		if bests, err := store.Load(); err == nil && bests != nil {
-			a.bests = bests
+			a.progress.bests = bests
 		}
 	}
 }
@@ -45,12 +45,12 @@ func WithBests(store BestsStore) Option {
 // WithClock sets what the app takes the time to be (which day's expedition
 // is today's); tests pin it.
 func WithClock(now func() time.Time) Option {
-	return func(a *App) { a.now = now }
+	return func(a *App) { a.rules.now = now }
 }
 
 func (a *App) today() time.Time {
-	if a.now != nil {
-		return a.now()
+	if a.rules.now != nil {
+		return a.rules.now()
 	}
 	return time.Now()
 }
@@ -102,8 +102,8 @@ func (a *App) startExpedition(objectives []game.Objective, key, label string) {
 	if a.energyInForce() {
 		s.SetEnergy(a.energyCap(), a.regen())
 	}
-	s.EnableDebt(a.realityDebt)
-	s.EnableStrain(a.realityDebt)
+	s.EnableDebt(a.rules.realityDebt)
+	s.EnableStrain(a.rules.realityDebt)
 	s.SetDebtRate(a.debtRate())
 	where := make([]universe.CoordinateVO, len(objectives))
 	finds := make([]string, len(objectives))
@@ -112,9 +112,9 @@ func (a *App) startExpedition(objectives []game.Objective, key, label string) {
 	}
 	s.SetQuest(where, finds)
 	a.session = s
-	a.questKey, a.questLabel = key, label
-	a.revealed = nil
-	a.snare, a.sprung, a.spoken = nil, nil, nil
+	a.play.questKey, a.play.questLabel = key, label
+	a.play.revealed = nil
+	a.play.snare, a.play.sprung, a.play.spoken = nil, nil, nil
 }
 
 // applyDailyExpedition installs today's expedition on s (used for a fresh
@@ -131,8 +131,8 @@ func (a *App) applyDailyExpedition(s *exploration.Entity) bool {
 		where[i], finds[i] = o.Where, o.Artefact.Name
 	}
 	s.SetQuest(where, finds)
-	a.questKey, a.questLabel = a.dailyKey(day), dailyLabel(day)
-	a.revealed = nil
+	a.play.questKey, a.play.questLabel = a.dailyKey(day), dailyLabel(day)
+	a.play.revealed = nil
 	return true
 }
 
@@ -141,7 +141,7 @@ func (a *App) applyDailyExpedition(s *exploration.Entity) bool {
 // played knowing more moves is another expedition, with a best of its own.
 func (a *App) dailyKey(day time.Time) string {
 	key := game.DailyKey(day)
-	if n := len(game.Learnable) - len(a.Locked()); a.unlocks && !a.gameOff && n < len(game.Learnable) {
+	if n := len(game.Learnable) - len(a.Locked()); a.rules.unlocks && !a.play.gameOff && n < len(game.Learnable) {
 		key += fmt.Sprintf("-k%d", n)
 	}
 	return key
@@ -186,12 +186,12 @@ func (a *App) expeditionBriefing(title string) string {
 	for i := range finds {
 		fmt.Fprintf(&b, "\n  %d. %s", i+1, a.objectiveLabel(i))
 	}
-	if strings.HasPrefix(a.questKey, "trial-") {
+	if strings.HasPrefix(a.play.questKey, "trial-") {
 		fmt.Fprintf(&b, "\nA trial says plainly where each lies: the test is getting there and back within your pool, ahead of reality's debt ('search' finds an artefact for %.0f). Par %.0f.", game.SearchCost, a.objectivePar())
 	} else {
 		fmt.Fprintf(&b, "\nEach is described by what its reality is like: find the reality that fits (the rifts' glimpses help; 'hint' gives it away for %.0f), then find the artefact where it lies (in the walk view it is hidden about the place; 'search' finds it for %.0f). Par %.0f.", HintCost, game.SearchCost, a.objectivePar())
 	}
-	if best, ok := a.bests[a.questKey]; ok && a.questKey != "" {
+	if best, ok := a.progress.bests[a.play.questKey]; ok && a.play.questKey != "" {
 		fmt.Fprintf(&b, "\nYour best: %s (%.0f).", starBar(best.Stars), best.Cost)
 	}
 	return b.String()
@@ -335,21 +335,21 @@ func capitalise(s string) string {
 // recordBest keeps the finished run as the quest's personal best when it is
 // one, saying so.
 func (a *App) recordBest() string {
-	if a.questKey == "" {
+	if a.play.questKey == "" {
 		return ""
 	}
 	par := a.objectivePar()
 	run := game.Best{Stars: game.Stars(a.session.CumulativeCost(), par), Cost: a.session.CumulativeCost(), Par: par}
-	if a.bests == nil {
-		a.bests = map[string]game.Best{}
+	if a.progress.bests == nil {
+		a.progress.bests = map[string]game.Best{}
 	}
-	prev, had := a.bests[a.questKey]
+	prev, had := a.progress.bests[a.play.questKey]
 	if had && !run.Beats(prev) {
 		return fmt.Sprintf("Your best: %s (%.0f).", starBar(prev.Stars), prev.Cost)
 	}
-	a.bests[a.questKey] = run
-	if a.bestsStore != nil {
-		_ = a.bestsStore.Save(a.bests)
+	a.progress.bests[a.play.questKey] = run
+	if a.progress.bestsStore != nil {
+		_ = a.progress.bestsStore.Save(a.progress.bests)
 	}
 	if had {
 		return "A new personal best!"
@@ -359,17 +359,17 @@ func (a *App) recordBest() string {
 
 // Best returns the personal best on the current quest, if there is one.
 func (a *App) Best() (game.Best, bool) {
-	if a.questKey == "" {
+	if a.play.questKey == "" {
 		return game.Best{}, false
 	}
-	b, ok := a.bests[a.questKey]
+	b, ok := a.progress.bests[a.play.questKey]
 	return b, ok
 }
 
 // Bests lists the personal bests on daily expeditions, latest first.
 func (a *App) Bests() string {
 	var keys []string
-	for k := range a.bests {
+	for k := range a.progress.bests {
 		if strings.HasPrefix(k, "daily-") {
 			keys = append(keys, k)
 		}
@@ -381,7 +381,7 @@ func (a *App) Bests() string {
 	var b strings.Builder
 	b.WriteString("Personal bests on the daily expeditions:")
 	for _, k := range keys {
-		best := a.bests[k]
+		best := a.progress.bests[k]
 		day := strings.TrimPrefix(k, "daily-")
 		if i := strings.Index(day, "-k"); i > 0 {
 			day = fmt.Sprintf("%s (knowing %s of %d moves)", day[:i], day[i+2:], len(game.Learnable))

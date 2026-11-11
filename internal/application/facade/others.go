@@ -23,18 +23,18 @@ const (
 // WithOtherSelfRule decides which other you each reality holds instead of
 // universe.OtherSelfOf (for tests).
 func WithOtherSelfRule(rule func(universe.CoordinateVO) universe.OtherSelf) Option {
-	return func(a *App) { a.snares, a.selfRule = true, rule }
+	return func(a *App) { a.rules.snares, a.rules.selfRule = true, rule }
 }
 
 // selfHere is the other you standing where the traveller is (NoOtherSelf
 // for none: none outside a game).
 func (a *App) selfHere() universe.OtherSelf {
-	if !a.snares || a.gameOff {
+	if !a.rules.snares || a.play.gameOff {
 		return universe.NoOtherSelf
 	}
 	c := a.session.Coordinate()
-	if a.selfRule != nil {
-		return a.selfRule(c)
+	if a.rules.selfRule != nil {
+		return a.rules.selfRule(c)
 	}
 	return universe.OtherSelfOf(c)
 }
@@ -46,13 +46,13 @@ func (a *App) Talk() string {
 		return "There's no one here to talk to but you. (Your other selves wait in the far realities.)"
 	}
 	reality := realityOf(a.session.Coordinate())
-	if a.spoken[reality] {
+	if a.play.spoken[reality] {
 		return "Your other self smiles, and says nothing more: they've told you all they can."
 	}
-	if a.spoken == nil {
-		a.spoken = map[string]bool{}
+	if a.play.spoken == nil {
+		a.play.spoken = map[string]bool{}
 	}
-	a.spoken[reality] = true
+	a.play.spoken[reality] = true
 	say := "Another you looks up, unsurprised. "
 	switch kind {
 	case universe.SelfHint:
@@ -126,7 +126,7 @@ func (a *App) selfWarning() string {
 		if universe.IsUnstable(n) {
 			return fmt.Sprintf("\"Don't take the %s rift from here. That reality is coming apart — I barely got out.\"", step.cmd)
 		}
-		if t := universe.RealityTrapOf(n); t != universe.NoRealityTrap && !a.sprung[realityOf(n)] {
+		if t := universe.RealityTrapOf(n); t != universe.NoRealityTrap && !a.play.sprung[realityOf(n)] {
 			return fmt.Sprintf("\"Don't take the %s rift from here: there's a %s on the other side.\"", step.cmd, t.Label())
 		}
 	}
@@ -152,5 +152,5 @@ func (a *App) selfSnapshot() *SelfSnapshot {
 	for _, c := range []byte("self " + reality) {
 		h = (h ^ uint32(c)) * 16777619
 	}
-	return &SelfSnapshot{Kind: string(kind), Spoken: a.spoken[reality], Seed: h}
+	return &SelfSnapshot{Kind: string(kind), Spoken: a.play.spoken[reality], Seed: h}
 }

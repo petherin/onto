@@ -53,7 +53,7 @@ func (c *collapse) at(d time.Duration) time.Duration {
 // collapseLength is how long a collapse takes for the traveller: longer at
 // each rank (game.CollapseBonus).
 func (a *App) collapseLength() time.Duration {
-	if a.unlocks && a.ranks && !a.gameOff {
+	if a.rules.unlocks && a.rules.ranks && !a.play.gameOff {
 		return CollapseTime + game.CollapseBonus(a.learnedCount())
 	}
 	return CollapseTime
@@ -84,10 +84,10 @@ func riftKey(cmd, args string) string {
 
 // liveCollapse is the collapse under way where the traveller is, or nil.
 func (a *App) liveCollapse() *collapse {
-	if a.collapsing != nil && realityOf(a.session.Coordinate()) != a.collapsing.reality {
-		a.collapsing = nil
+	if a.play.collapsing != nil && realityOf(a.session.Coordinate()) != a.play.collapsing.reality {
+		a.play.collapsing = nil
 	}
-	return a.collapsing
+	return a.play.collapsing
 }
 
 // collapseHold refuses a rift that has closed ("" when it is open).
@@ -121,22 +121,22 @@ func (a *App) collapseLeft(c *collapse) string {
 func (a *App) collapseNews(realityBefore string) string {
 	s := a.session
 	now := realityOf(s.Coordinate())
-	if c := a.collapsing; c != nil && c.reality != now {
-		a.collapsing = nil
+	if c := a.play.collapsing; c != nil && c.reality != now {
+		a.play.collapsing = nil
 		return "\n\nYou're out, and behind you the reality folds away." + a.award("escaped")
 	}
-	if a.collapsing != nil || now == realityBefore || !a.snares || a.gameOff || a.snare != nil {
+	if a.play.collapsing != nil || now == realityBefore || !a.rules.snares || a.play.gameOff || a.play.snare != nil {
 		return ""
 	}
 	unstable := universe.IsUnstable(s.Coordinate())
-	if a.unstableRule != nil {
-		unstable = a.unstableRule(s.Coordinate())
+	if a.rules.unstableRule != nil {
+		unstable = a.rules.unstableRule(s.Coordinate())
 	}
 	if !unstable || s.Coordinate().NestingDepth() == 0 {
 		return ""
 	}
-	a.collapsing = &collapse{reality: now, start: a.today(), length: a.collapseLength()}
-	return fmt.Sprintf("\n\nThe ground shudders: this reality is coming apart! Its rifts will close one by one, the furthest-reaching first, and in %s it will be gone. Get out — or go home.", a.collapsing.span())
+	a.play.collapsing = &collapse{reality: now, start: a.today(), length: a.collapseLength()}
+	return fmt.Sprintf("\n\nThe ground shudders: this reality is coming apart! Its rifts will close one by one, the furthest-reaching first, and in %s it will be gone. Get out — or go home.", a.play.collapsing.span())
 }
 
 // collapseDue throws the traveller home if the reality they are in has come
@@ -146,7 +146,7 @@ func (a *App) collapseDue() string {
 	if c == nil || a.today().Before(c.start.Add(c.span())) {
 		return ""
 	}
-	a.collapsing = nil
+	a.play.collapsing = nil
 	dropped := a.session.Drop()
 	msg := "The reality comes apart round you, and you are thrown home."
 	if dropped != "" {
@@ -158,7 +158,7 @@ func (a *App) collapseDue() string {
 // WithUnstableRule decides which realities are unstable instead of
 // universe.IsUnstable (for tests).
 func WithUnstableRule(rule func(universe.CoordinateVO) bool) Option {
-	return func(a *App) { a.snares, a.unstableRule = true, rule }
+	return func(a *App) { a.rules.snares, a.rules.unstableRule = true, rule }
 }
 
 // CollapseSnapshot is a collapse under way: when it began and when it ends,

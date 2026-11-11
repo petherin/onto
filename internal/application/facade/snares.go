@@ -32,13 +32,13 @@ type snare struct {
 
 // WithRealityTraps lets realities hold snares while a game is played.
 func WithRealityTraps() Option {
-	return func(a *App) { a.snares = true }
+	return func(a *App) { a.rules.snares = true }
 }
 
 // WithSnareRule decides which snare each reality holds instead of
 // universe.RealityTrapOf (for tests).
 func WithSnareRule(rule func(universe.CoordinateVO) universe.RealityTrap) Option {
-	return func(a *App) { a.snares, a.snareRule = true, rule }
+	return func(a *App) { a.rules.snares, a.rules.snareRule = true, rule }
 }
 
 // realityOf names the reality c is in, whatever the place.
@@ -51,7 +51,7 @@ func realityOf(c universe.CoordinateVO) string {
 // a game, in a reality already sprung, or where an objective or the next
 // shard lies.
 func (a *App) snareFor(c universe.CoordinateVO) universe.RealityTrap {
-	if !a.snares || a.gameOff || a.sprung[realityOf(c)] || c.NestingDepth() == 0 {
+	if !a.rules.snares || a.play.gameOff || a.play.sprung[realityOf(c)] || c.NestingDepth() == 0 {
 		return universe.NoRealityTrap
 	}
 	home, _ := a.univ.GetLocation(a.homeID)
@@ -63,8 +63,8 @@ func (a *App) snareFor(c universe.CoordinateVO) universe.RealityTrap {
 	if next, ok := a.nextShard(); ok && onTheWay(c, home.Coordinate, next.Where) {
 		return universe.NoRealityTrap
 	}
-	if a.snareRule != nil {
-		return a.snareRule(c)
+	if a.rules.snareRule != nil {
+		return a.rules.snareRule(c)
 	}
 	return universe.RealityTrapOf(c)
 }
@@ -102,10 +102,10 @@ func isRealityMove(cmd string) bool {
 // liveSnare is the snare holding the traveller: nil once they are out of
 // its reality, however they left (thrown home, or home confirmed).
 func (a *App) liveSnare() *snare {
-	if a.snare != nil && realityOf(a.session.Coordinate()) != a.snare.reality {
-		a.snare, a.freed = nil, true
+	if a.play.snare != nil && realityOf(a.session.Coordinate()) != a.play.snare.reality {
+		a.play.snare, a.play.freed = nil, true
 	}
-	return a.snare
+	return a.play.snare
 }
 
 // snareHold refuses what the snare holding you won't let you do ("" when it
@@ -145,7 +145,7 @@ func (a *App) snareNews(realityBefore, placeBefore string) string {
 	s := a.session
 	now := realityOf(s.Coordinate())
 	var msg string
-	if sn := a.snare; sn != nil {
+	if sn := a.play.snare; sn != nil {
 		if now == sn.reality {
 			if s.Location() != placeBefore {
 				sn.walked++
@@ -158,11 +158,11 @@ func (a *App) snareNews(realityBefore, placeBefore string) string {
 			}
 			return msg
 		}
-		a.snare, a.freed = nil, true
+		a.play.snare, a.play.freed = nil, true
 		msg += fmt.Sprintf("\n\nYou're free of the %s.", sn.kind.Label())
 		if sn.kind == universe.ConsensusCollapse && s.Coordinate().NestingDepth() > 0 && s.Location() != a.homeID {
 			msg += "\n\nBut nobody agreed where that rift went: it leaves you a level further from consensus too."
-			a.sprung[now] = true
+			a.play.sprung[now] = true
 			msg += "\n" + a.Drift()
 			now = realityOf(s.Coordinate())
 		}
@@ -170,11 +170,11 @@ func (a *App) snareNews(realityBefore, placeBefore string) string {
 	if now == realityBefore || s.Location() == a.homeID {
 		return msg
 	}
-	if a.sprung == nil {
-		a.sprung = map[string]bool{}
+	if a.play.sprung == nil {
+		a.play.sprung = map[string]bool{}
 	}
 	kind := a.snareFor(s.Coordinate())
-	a.sprung[now] = true
+	a.play.sprung[now] = true
 	return msg + a.spring(kind, now)
 }
 
@@ -190,17 +190,17 @@ func (a *App) spring(kind universe.RealityTrap, now string) string {
 		creature := universe.LockCreature(s.Coordinate())
 		msg := fmt.Sprintf("\n\nA snare — an observer lock! As you arrive, a %s's senses close round yours.", creature)
 		msg += "\n" + a.Observe(creature)
-		a.snare = &snare{kind: kind, reality: realityOf(s.Coordinate()), caughtAt: s.Location(), creature: creature}
-		a.sprung[a.snare.reality] = true
+		a.play.snare = &snare{kind: kind, reality: realityOf(s.Coordinate()), caughtAt: s.Location(), creature: creature}
+		a.play.sprung[a.play.snare.reality] = true
 		return msg + "\nNo rift will take you now. Walk somewhere else, then 'observe back' to break free. (Or 'home'.)"
 	case universe.TimeEddy:
-		a.snare = &snare{kind: kind, reality: now}
+		a.play.snare = &snare{kind: kind, reality: now}
 		return fmt.Sprintf("\n\nA snare — a time eddy! Time turns in circles here: no rift will open until you've walked the circle round (%d journeys from place to place). (Or 'home'.)", EddyJourneys)
 	case universe.ConsensusCollapse:
-		a.snare = &snare{kind: kind, reality: now}
+		a.play.snare = &snare{kind: kind, reality: now}
 		return "\n\nA snare — consensus collapse! Nobody here agrees where the rifts go: whichever you take will leave you a level further from consensus too. (Going home is safe.)"
 	case universe.SigmaLeak:
-		a.snare = &snare{kind: kind, reality: now}
+		a.play.snare = &snare{kind: kind, reality: now}
 		s.AddDebt(LeakJolt)
 		return fmt.Sprintf("\n\nA snare — a σ leak! Reality is leaking away round you: your debt jumps by %.0f, and builds three times as fast while you stay.", LeakJolt)
 	}

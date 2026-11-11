@@ -25,15 +25,15 @@ type UnlocksStore interface {
 // run only).
 func WithUnlocks(store UnlocksStore) Option {
 	return func(a *App) {
-		a.unlocks = true
-		a.unlockStore = store
-		a.learned = map[universe.TravelModeVO]bool{}
+		a.rules.unlocks = true
+		a.progress.unlockStore = store
+		a.progress.learned = map[universe.TravelModeVO]bool{}
 		if store == nil {
 			return
 		}
 		if modes, err := store.Load(); err == nil {
 			for _, m := range modes {
-				a.learned[m] = true
+				a.progress.learned[m] = true
 			}
 		}
 	}
@@ -41,12 +41,12 @@ func WithUnlocks(store UnlocksStore) Option {
 
 // WithRanks sets the energy pool by the traveller's rank (game.Ranks) while
 // moves are to be learned, in place of the configured one.
-func WithRanks() Option { return func(a *App) { a.ranks = true } }
+func WithRanks() Option { return func(a *App) { a.rules.ranks = true } }
 
 // knows reports whether the traveller can make move mode: always, unless
 // moves are to be learned in this game and it is one not learned yet.
 func (a *App) knows(mode universe.TravelModeVO) bool {
-	return !a.unlocks || a.gameOff || !game.IsLearnable(mode) || a.learned[mode]
+	return !a.rules.unlocks || a.play.gameOff || !game.IsLearnable(mode) || a.progress.learned[mode]
 }
 
 // learnedCount is how many of game.Learnable the traveller has learned, in
@@ -65,7 +65,7 @@ func (a *App) learnedCount() int {
 // Rank is the traveller's rank: by the moves learned, while moves are to be
 // learned in a game (ok=false otherwise).
 func (a *App) Rank() (game.Rank, bool) {
-	if !a.unlocks || a.gameOff {
+	if !a.rules.unlocks || a.play.gameOff {
 		return game.Rank{}, false
 	}
 	return game.RankOf(a.learnedCount()), true
@@ -74,14 +74,14 @@ func (a *App) Rank() (game.Rank, bool) {
 // energyCap is the energy pool a game starts with: the rank's, while moves
 // are to be learned, or else the configured one.
 func (a *App) energyCap() float64 {
-	if a.unlocks && a.ranks && a.energyMax > 0 {
+	if a.rules.unlocks && a.rules.ranks && a.rules.energyMax > 0 {
 		c := game.RankOf(a.learnedCount()).EnergyCap
-		if a.wallet != nil {
-			c *= a.wallet.PoolFactor()
+		if a.progress.wallet != nil {
+			c *= a.progress.wallet.PoolFactor()
 		}
 		return c
 	}
-	return a.energyMax
+	return a.rules.energyMax
 }
 
 // Locked lists the moves still to be learned (none outside a game where
@@ -152,15 +152,15 @@ func (a *App) takeShard() (string, bool) {
 	if !ok {
 		return "", false
 	}
-	a.learned[s.Mode] = true
-	if a.unlockStore != nil {
+	a.progress.learned[s.Mode] = true
+	if a.progress.unlockStore != nil {
 		var modes []universe.TravelModeVO
 		for _, m := range game.Learnable {
-			if a.learned[m] {
+			if a.progress.learned[m] {
 				modes = append(modes, m)
 			}
 		}
-		_ = a.unlockStore.Save(modes)
+		_ = a.progress.unlockStore.Save(modes)
 	}
 	msg := fmt.Sprintf("You take a shard of the %s rift, and it teaches you to %s.", s.Mode, moveWords[s.Mode][1])
 	msg += a.rankUp()
@@ -181,7 +181,7 @@ func (a *App) rankUp() string {
 		return ""
 	}
 	msg := fmt.Sprintf(" You are a %s now.", r.Title)
-	if a.ranks && a.energyInForce() && a.session.HasEnergy() {
+	if a.rules.ranks && a.energyInForce() && a.session.HasEnergy() {
 		a.session.SetEnergy(a.energyCap(), a.regen())
 		a.session.SetDebtRate(a.debtRate())
 		msg += fmt.Sprintf(" Your energy pool grows to %.0f, and fills.", a.energyCap())

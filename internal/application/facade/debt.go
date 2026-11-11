@@ -11,7 +11,7 @@ import (
 
 // WithRealityDebt puts reality debt in force while a game is played.
 func WithRealityDebt() Option {
-	return func(a *App) { a.realityDebt = true }
+	return func(a *App) { a.rules.realityDebt = true }
 }
 
 // DebtState names how the reality holds you at a given debt: steady,
