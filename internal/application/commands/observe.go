@@ -39,11 +39,13 @@ func (c *ObserveCommand) Execute() (*ObserveResult, error) {
 	if c.Back {
 		return c.observeBack()
 	}
-	if strings.EqualFold(strings.TrimSpace(c.Observer), c.Session.Coordinate().Observer) {
+	// One spelling for each observer, whatever case it was typed in, so a
+	// bee is the same reality however it is asked for.
+	observer := universe.CanonicalObserver(c.Observer)
+	if strings.EqualFold(observer, c.Session.Coordinate().Observer) {
 		return nil, ErrObserverUnchanged
 	}
 
-	observer := strings.TrimSpace(c.Observer)
 	destID := c.Session.NextObserverID(observerID(observer))
 	if err := universe.BranchObserver(c.Universe, c.Session.Location(), c.Session.Coordinate(), locationName(c.Universe, c.Session.Location()), destID, observer); err != nil {
 		return nil, err

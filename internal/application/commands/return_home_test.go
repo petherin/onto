@@ -346,7 +346,7 @@ func TestReturnHomeExecute_SealedVaultInsideBranch_TravelsHome(t *testing.T) {
 
 const (
 	modelMaxDepth  = 5
-	modelObserver  = "Cat"
+	modelObserver  = "cat"
 	modelTimeStr   = "2020-01-02T03:04:05Z"
 	modelMaxStates = 400000
 )

@@ -218,7 +218,7 @@ test("plays moves from the scene view", async ({ page }) => {
   await expect(chips.first()).toBeVisible();
   expect(await chips.count()).toBeGreaterThan(10);
   await chips.filter({ hasText: /^Bat$/ }).click();
-  await expect(page.locator("#axes .badge", { hasText: "observer" })).toHaveText("observer Bat");
+  await expect(page.locator("#axes .badge", { hasText: "observer" })).toHaveText("observer bat"); // one spelling, whatever the button says
 
   // A door is ordinary travel within this reality.
   const door = page.locator(".scene-door[data-travel]").first();

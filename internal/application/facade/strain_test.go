@@ -65,3 +65,24 @@ func TestCollapse_LongerAtEachRank(t *testing.T) {
 	}
 	require.Equal(t, 2*time.Minute, facade.CollapseTime+game.CollapseBonus(len(game.Learnable)), "two minutes for a Geometer")
 }
+
+// The case from a player's screenshot: an artefact lies with the bee, and
+// the observer picked from the suggestions is "Bee".
+func TestObserve_ACapitalisedObserverStillFindsTheArtefact(t *testing.T) {
+	for i := 0; i < 400; i++ {
+		d := day.AddDate(0, 0, i)
+		probe := gameApp(t, d, &memBests{}, false, calm...)
+		tg := probe.SessionEntity().Targets()[0]
+		if tg.Observer != "bee" || tg.Consensus != 0 || tg.Simulation != 0 || tg.Quantum != "Q0" || tg.Location != "Home" {
+			continue
+		}
+		a := gameApp(t, d, &memBests{}, false, calm...)
+		out := a.Execute("observe Bee")
+		require.Contains(t, out, "This is the reality the clue describes", out)
+		require.Equal(t, tg.OntoAddress(), a.SessionEntity().Coordinate().OntoAddress())
+		require.True(t, a.Snapshot().Objectives[0].Solved)
+		require.NotNil(t, a.Snapshot().ArtefactHere)
+		return
+	}
+	t.Fatal("no day found whose first artefact lies at home with the bee")
+}
