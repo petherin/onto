@@ -167,6 +167,16 @@ func (s *Entity) SetEnergy(maxEnergy, regenPerMove float64) {
 	s.regenPerMove = regenPerMove
 }
 
+// RaiseMaxEnergy raises the pool's cap to maxEnergy, adding the difference
+// to the energy left (nothing with no pool in force, or a lower cap).
+func (s *Entity) RaiseMaxEnergy(maxEnergy float64) {
+	if !s.HasEnergy() || maxEnergy <= s.maxEnergy {
+		return
+	}
+	s.energy += maxEnergy - s.maxEnergy
+	s.maxEnergy = maxEnergy
+}
+
 // SetTarget installs a single-objective quest (a chain of length one) and
 // re-evaluates progress against the current position. It is preserved for
 // callers with one objective; SetTargets installs a multi-objective chain.

@@ -74,6 +74,11 @@ function renderGame(sess) {
   // sessions never do.
   if (questBtn) questBtn.disabled = !sess.HasEnergy;
   if (dailyBtn) dailyBtn.hidden = !sess.HasEnergy;
+  const creditEl = document.getElementById("credit");
+  if (creditEl) {
+    creditEl.hidden = !sess.CreditOn;
+    document.getElementById("credit-value").textContent = sess.Credit || 0;
+  }
   if (debtEl) {
     // Reality debt: a bar filling toward the limit, amber once unsettled,
     // red once slipping.

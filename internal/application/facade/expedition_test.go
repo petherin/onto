@@ -37,12 +37,13 @@ func expeditionApp(t *testing.T, day time.Time, bests *memBests) *facade.App {
 
 // gameApp is the real game on the given day; with learning, the moves are
 // to be learned, else all known.
-func gameApp(t *testing.T, day time.Time, bests *memBests, learning bool) *facade.App {
+func gameApp(t *testing.T, day time.Time, bests *memBests, learning bool, extra ...facade.Option) *facade.App {
 	t.Helper()
 	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true, UnlockAll: !learning}
 	state, err := bootstrap.Bootstrap(cfg)
 	require.NoError(t, err)
 	opts := append(bootstrap.AppOptions(cfg, state), facade.WithClock(func() time.Time { return day }), facade.WithBests(bests))
+	opts = append(opts, extra...)
 	a, err := facade.New(state.Universe, state.Repo, state.StartID, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)
 	require.NoError(t, err)
 	return a
@@ -291,7 +292,8 @@ func TestClues_HintGivesItAwayForAPrice(t *testing.T) {
 }
 
 func TestUnlocks_EachMoveLearnedOpensTheWayToTheNext(t *testing.T) {
-	a := gameApp(t, day, &memBests{}, true)
+	wallet := &memWallet{w: game.Wallet{Credit: 200}}
+	a := gameApp(t, day, &memBests{}, true, facade.WithWallet(wallet))
 	s := a.SessionEntity()
 	home := s.Coordinate()
 	snap := a.Snapshot()
@@ -314,6 +316,13 @@ func TestUnlocks_EachMoveLearnedOpensTheWayToTheNext(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, mode, shard.Mode)
 		require.NotNil(t, a.Snapshot().Shard)
+		if mode == universe.MathematicalShift {
+			// Its shard lies in another universe, and that crossing needs a
+			// permit: 200 credit to start and 20 for each move learned buys it.
+			require.Contains(t, a.Execute("universe"), "needs a permit")
+			require.Contains(t, a.Execute("buy permit universe"), "You hold the universe permit")
+			require.Equal(t, 0, wallet.w.Credit)
+		}
 		reach(t, a, home, shard.Where)
 		require.True(t, a.Snapshot().Shard.Here, "%s's shard lies here: at %s", mode, s.Coordinate().ShortOntoAddress())
 		out := a.Execute("take")
@@ -353,6 +362,15 @@ func TestUnlocks_KeptAndOffOutsideTheGame(t *testing.T) {
 	require.Len(t, b.Snapshot().Locked, len(game.Learnable)-1)
 	require.Equal(t, string(universe.QuantumShift), b.Snapshot().Shard.Mode)
 	require.Equal(t, "Diver", b.Snapshot().Rank)
+}
+
+// memWallet keeps a wallet in memory.
+type memWallet struct{ w game.Wallet }
+
+func (m *memWallet) Load() (game.Wallet, error) { return m.w, nil }
+func (m *memWallet) Save(w game.Wallet) error {
+	m.w = w
+	return nil
 }
 
 // memUnlocks keeps learned moves in memory.

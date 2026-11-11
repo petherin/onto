@@ -107,11 +107,14 @@ func (a *App) Photograph() string {
 	}
 	var b strings.Builder
 	b.WriteString("📷 Click.")
+	points := 0
 	for _, o := range fresh {
 		a.photos[o.Visual] = true
 		page, _ := game.PageOf(o.Mode)
+		points += page.Points
 		fmt.Fprintf(&b, "\n  %s (+%d, %s)", o.Text, page.Points, page.Name)
 	}
+	b.WriteString(a.earn(points, "the photographs"))
 	b.WriteString(a.award("first-photo"))
 	for _, p := range game.Pages {
 		if p.Title != "" && a.pageCount(p.Mode) >= p.TitleAt {
@@ -213,7 +216,7 @@ func (a *App) award(id string) string {
 	}
 	a.earned[id] = true
 	a.saveJournal()
-	return fmt.Sprintf("\n\n🏅 Achievement: %s — %s.", ach.Title, ach.Text)
+	return fmt.Sprintf("\n\n🏅 Achievement: %s — %s.", ach.Title, ach.Text) + a.earn(game.CreditPerAchievement, "the achievement")
 }
 
 // achievementNews awards what the last command earned (given whether the

@@ -81,7 +81,7 @@ func (l *Lobby) Open(id string) (*facade.App, error) {
 	if l.cfg.Game {
 		opts = append(opts, facade.WithBests(p.Bests()), facade.WithJournal(p.Journal()))
 		if !l.cfg.UnlockAll {
-			opts = append(opts, learning(l.cfg, p.Unlocks())...)
+			opts = append(opts, learning(l.cfg, p.Unlocks(), p.Wallet())...)
 		}
 	}
 	app, err := facade.New(u, p.Universe(), l.start, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)

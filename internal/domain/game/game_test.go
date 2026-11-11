@@ -231,3 +231,27 @@ func TestRanks_OnePerMoveLearnedWithEverLargerPools(t *testing.T) {
 		}
 	}
 }
+
+func TestWallet_PoolPermitsAndWins(t *testing.T) {
+	var w Wallet
+	require.InDelta(t, 1.0, w.PoolFactor(), 1e-9)
+	price, ok := w.PoolPrice()
+	require.True(t, ok)
+	require.Equal(t, 25, price)
+	w.Pool = MaxPoolLevel
+	require.InDelta(t, 2.0, w.PoolFactor(), 1e-9, "four levels double the pool")
+	_, ok = w.PoolPrice()
+	require.False(t, ok, "no more to buy")
+
+	p, ok := PermitFor(universe.UniverseShift)
+	require.True(t, ok)
+	require.Positive(t, p.Price)
+	_, ok = PermitFor(universe.QuantumShift)
+	require.False(t, ok, "only the dearest crossings need one")
+	require.False(t, w.HasPermit(universe.UniverseShift))
+	w.Permits = append(w.Permits, universe.UniverseShift)
+	require.True(t, w.HasPermit(universe.UniverseShift))
+
+	require.Equal(t, 30, WinCredit(3, false))
+	require.Equal(t, 60, WinCredit(3, true))
+}

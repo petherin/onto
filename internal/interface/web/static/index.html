@@ -24,6 +24,10 @@
         <span id="budget-label" class="cost-label">energy</span>
         <span id="budget-value" class="cost-value">—</span>
       </div>
+      <div id="credit" class="cost" title="Credit: earned by winning, new photographs, achievements and moves learned. 'credit' says what it buys." hidden>
+        <span class="cost-label">credit</span>
+        <span id="credit-value" class="cost-value">0</span>
+      </div>
       <div id="debt" class="cost debt" title="Reality debt: it builds the further you are from home, faster while carrying an artefact. Past 50 no energy comes back; past 75 every move costs more; at 100 reality throws you home. Home pays it off." hidden>
         <span class="cost-label">debt</span>
         <span class="debt-bar"><span id="debt-fill"></span></span>
@@ -251,6 +255,13 @@
           <tr><td>Geometer</td><td>mathematical</td><td>120,000</td></tr>
         </table>
         <p><code>moves</code> lists what you know, your rank, and where the next shard lies.</p>
+        <p><b>Credit.</b> You earn credit by winning expeditions (10 a star, twice that on the
+          daily expedition), by new photographs for the journal (their page's points), and
+          for each achievement (25) and move learned (20). Spend it with <code>buy pool</code>
+          on an energy pool a quarter larger than your rank gives (up to twice as large), and
+          on the <b>permits</b> the two dearest crossings need on top of knowing the move:
+          <code>buy permit universe</code> (300) and <code>buy permit mathematical</code> (1,500).
+          <code>credit</code> says what you have and what it buys.</p>
         <p><b>Snares.</b> About one reality in seven holds a trap: an <i>observer lock</i>
           (you sense as a bat or a dog until you walk somewhere else and
           <code>observe back</code>), a <i>time eddy</i> (no rift opens until you've made three
