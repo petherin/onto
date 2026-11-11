@@ -53,6 +53,61 @@ func RankOf(n int) Rank {
 	return Ranks[n]
 }
 
+// Moves are the reality moves a traveller has learned (of Learnable), kept
+// between games.
+type Moves map[universe.TravelModeVO]bool
+
+// MovesOf are the moves listed.
+func MovesOf(modes []universe.TravelModeVO) Moves {
+	out := Moves{}
+	for _, m := range modes {
+		out[m] = true
+	}
+	return out
+}
+
+// Knows reports whether mode can be made: every move not to be learned, and
+// those learned.
+func (m Moves) Knows(mode universe.TravelModeVO) bool { return !IsLearnable(mode) || m[mode] }
+
+// Learn adds mode to the moves learned.
+func (m Moves) Learn(mode universe.TravelModeVO) { m[mode] = true }
+
+// Count is how many of Learnable are learned, in order: the first not
+// learned ends the count (and gives the rank: RankOf).
+func (m Moves) Count() int {
+	n := 0
+	for _, mode := range Learnable {
+		if !m[mode] {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+// Locked lists the moves still to learn, in the order they are learned.
+func (m Moves) Locked() []universe.TravelModeVO {
+	var out []universe.TravelModeVO
+	for _, mode := range Learnable {
+		if !m[mode] {
+			out = append(out, mode)
+		}
+	}
+	return out
+}
+
+// List lists the moves learned, in the order they are learned (to keep).
+func (m Moves) List() []universe.TravelModeVO {
+	var out []universe.TravelModeVO
+	for _, mode := range Learnable {
+		if m[mode] {
+			out = append(out, mode)
+		}
+	}
+	return out
+}
+
 // IsLearnable reports whether mode is one to be learned.
 func IsLearnable(mode universe.TravelModeVO) bool {
 	for _, m := range Learnable {

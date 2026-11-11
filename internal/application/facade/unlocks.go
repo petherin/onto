@@ -27,14 +27,12 @@ func WithUnlocks(store UnlocksStore) Option {
 	return func(a *App) {
 		a.rules.unlocks = true
 		a.progress.unlockStore = store
-		a.progress.learned = map[universe.TravelModeVO]bool{}
+		a.progress.learned = game.Moves{}
 		if store == nil {
 			return
 		}
 		if modes, err := store.Load(); err == nil {
-			for _, m := range modes {
-				a.progress.learned[m] = true
-			}
+			a.progress.learned = game.MovesOf(modes)
 		}
 	}
 }
@@ -46,21 +44,21 @@ func WithRanks() Option { return func(a *App) { a.rules.ranks = true } }
 // knows reports whether the traveller can make move mode: always, unless
 // moves are to be learned in this game and it is one not learned yet.
 func (a *App) knows(mode universe.TravelModeVO) bool {
-	return !a.rules.unlocks || a.play.gameOff || !game.IsLearnable(mode) || a.progress.learned[mode]
+	return !a.learning() || a.progress.learned.Knows(mode)
 }
 
 // learnedCount is how many of game.Learnable the traveller has learned, in
 // order (the first not learned ends the count).
 func (a *App) learnedCount() int {
-	n := 0
-	for _, m := range game.Learnable {
-		if !a.knows(m) {
-			break
-		}
-		n++
+	if !a.learning() {
+		return len(game.Learnable)
 	}
-	return n
+	return a.progress.learned.Count()
 }
+
+// learning reports whether moves are to be learned in the game being
+// played.
+func (a *App) learning() bool { return a.rules.unlocks && !a.play.gameOff }
 
 // Rank is the traveller's rank: by the moves learned, while moves are to be
 // learned in a game (ok=false otherwise).
@@ -87,13 +85,10 @@ func (a *App) energyCap() float64 {
 // Locked lists the moves still to be learned (none outside a game where
 // moves are learned).
 func (a *App) Locked() []universe.TravelModeVO {
-	var out []universe.TravelModeVO
-	for _, m := range game.Learnable {
-		if !a.knows(m) {
-			out = append(out, m)
-		}
+	if !a.learning() {
+		return nil
 	}
-	return out
+	return a.progress.learned.Locked()
 }
 
 // NextShard is the shard to find next (for tests and views); see nextShard.
@@ -106,10 +101,8 @@ func (a *App) nextShard() (game.Shard, bool) {
 	if !ok {
 		return game.Shard{}, false
 	}
-	for _, m := range game.Learnable {
-		if !a.knows(m) {
-			return game.ShardFor(m, home.Coordinate, a.expeditionPlaces()), true
-		}
+	if locked := a.Locked(); len(locked) > 0 {
+		return game.ShardFor(locked[0], home.Coordinate, a.expeditionPlaces()), true
 	}
 	return game.Shard{}, false
 }
@@ -152,15 +145,9 @@ func (a *App) takeShard() (string, bool) {
 	if !ok {
 		return "", false
 	}
-	a.progress.learned[s.Mode] = true
+	a.progress.learned.Learn(s.Mode)
 	if a.progress.unlockStore != nil {
-		var modes []universe.TravelModeVO
-		for _, m := range game.Learnable {
-			if a.progress.learned[m] {
-				modes = append(modes, m)
-			}
-		}
-		_ = a.progress.unlockStore.Save(modes)
+		_ = a.progress.unlockStore.Save(a.progress.learned.List())
 	}
 	msg := fmt.Sprintf("You take a shard of the %s rift, and it teaches you to %s.", s.Mode, moveWords[s.Mode][1])
 	msg += a.rankUp()

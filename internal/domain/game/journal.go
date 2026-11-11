@@ -91,3 +91,108 @@ type Journal struct {
 	Photos       []string `json:"photos"`
 	Achievements []string `json:"achievements"`
 }
+
+// Notebook is the field journal in play: the oddities photographed (by
+// visual name) and the achievements earned (by id), read from a kept
+// Journal and kept as one again.
+type Notebook struct {
+	photos, earned map[string]bool
+}
+
+// NotebookOf opens the journal kept as j.
+func NotebookOf(j Journal) *Notebook {
+	n := &Notebook{photos: map[string]bool{}, earned: map[string]bool{}}
+	for _, v := range j.Photos {
+		n.photos[v] = true
+	}
+	for _, id := range j.Achievements {
+		n.earned[id] = true
+	}
+	return n
+}
+
+// Has reports whether the oddity visual is photographed.
+func (n *Notebook) Has(visual string) bool { return n.photos[visual] }
+
+// Add photographs the oddity visual.
+func (n *Notebook) Add(visual string) { n.photos[visual] = true }
+
+// PageCount is how many of the oddities of mode's page are photographed.
+func (n *Notebook) PageCount(mode universe.TravelModeVO) int {
+	c := 0
+	for _, o := range universe.Oddities() {
+		if o.Mode == mode && n.photos[o.Visual] {
+			c++
+		}
+	}
+	return c
+}
+
+// Score is the journal's score (each oddity its page's points), and how
+// many oddities it holds.
+func (n *Notebook) Score() (score, count int) {
+	for _, o := range universe.Oddities() {
+		if n.photos[o.Visual] {
+			page, _ := PageOf(o.Mode)
+			score += page.Points
+			count++
+		}
+	}
+	return score, count
+}
+
+// Earned reports whether the achievement id is earned.
+func (n *Notebook) Earned(id string) bool { return n.earned[id] }
+
+// Earn earns the achievement id, reporting whether it is newly earned (and
+// one there is).
+func (n *Notebook) Earn(id string) (Achievement, bool) {
+	ach, ok := AchievementByID(id)
+	if !ok || n.earned[id] {
+		return Achievement{}, false
+	}
+	n.earned[id] = true
+	return ach, true
+}
+
+// EarnedIDs are the achievements earned, in order: the achievements, then
+// the pages' titles, then the ranks proven.
+func (n *Notebook) EarnedIDs() []string {
+	var out []string
+	for _, id := range allAchievementIDs() {
+		if n.earned[id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// Journal is the notebook to keep.
+func (n *Notebook) Journal() Journal {
+	var j Journal
+	for _, o := range universe.Oddities() {
+		if n.photos[o.Visual] {
+			j.Photos = append(j.Photos, o.Visual)
+		}
+	}
+	j.Achievements = n.EarnedIDs()
+	return j
+}
+
+// allAchievementIDs are every achievement there is, in order: the
+// achievements, the pages' titles, the ranks proven.
+func allAchievementIDs() []string {
+	var out []string
+	for _, a := range Achievements {
+		out = append(out, a.ID)
+	}
+	for _, p := range Pages {
+		if p.Title != "" {
+			out = append(out, "page-"+string(p.Mode))
+		}
+	}
+	for n := range Ranks {
+		out = append(out, TrialKey(n))
+	}
+	return out
+}

@@ -157,12 +157,11 @@ type play struct {
 // oddities photographed and achievements earned, by visual name and id) and
 // the personal bests (by quest key).
 type progress struct {
-	learned      map[universe.TravelModeVO]bool
+	learned      game.Moves
 	unlockStore  UnlocksStore
 	wallet       *game.Wallet
 	walletStore  WalletStore
-	photos       map[string]bool
-	earned       map[string]bool
+	journal      *game.Notebook
 	journalStore JournalStore
 	bests        map[string]game.Best
 	bestsStore   BestsStore

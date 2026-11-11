@@ -64,8 +64,7 @@ func (a *App) Trial() string {
 
 // journalEarned reports whether the achievement id is earned.
 func (a *App) journalEarned(id string) bool {
-	a.ensureJournal()
-	return a.progress.earned[id]
+	return a.notebook().Earned(id)
 }
 
 // trialNews proves the rank whose trial was just won, the first time, with
