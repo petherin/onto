@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — a self-contained canvas front-end for the Onto facade.
 // No build step, no external deps: it talks to /api/state and /api/execute.
 // The pure view logic (defaults, mode styling, transition detection, node

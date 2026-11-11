@@ -2,8 +2,15 @@
   "name": "onto-web",
   "private": true,
   "type": "module",
-  "description": "Marks the front-end JS as ES modules and defines the zero-dependency test task. Placed outside static/ so it is never embedded into the Go binary (go:embed static/*).",
+  "description": "Marks the front-end JS as ES modules and defines its test and lint tasks. Placed outside static/ so it is never embedded into the Go binary (go:embed static/*). The tests need nothing installed; lint needs `npm ci` (ESLint, and TypeScript to type-check the files marked // @ts-check).",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "lint": "eslint . && tsc -p jsconfig.json"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "globals": "17.14.0",
+    "typescript": "5.9.3"
   }
 }

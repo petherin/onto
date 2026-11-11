@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map (map view) — going places from the map: Enter or a
 // double-click on a node chains whatever reality transitions and travel it
 // takes to get there.

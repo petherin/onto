@@ -205,7 +205,7 @@ const PLACE_PAINTERS = {
     clockFace(c, A, 480, G - 196, 22);
     sign(c, L, A, 480, G - 150, "LEEDS", { bg: "#123a7a" });
   },
-  park(c, L, A, P, R) {
+  park(c, L, A, P, _R) {
     c.save(); c.fillStyle = shade(P.ground, 1.05);
     c.beginPath(); c.moveTo(380, H); c.quadraticCurveTo(470, G + 20, 520, G); c.lineTo(560, G); c.quadraticCurveTo(560, G + 40, 640, H); c.fill();
     c.restore();
@@ -234,7 +234,7 @@ const PLACE_PAINTERS = {
     building(c, L, A, P, R, 790, 160, 240, shade(P.stone, 0.8), { cols: 3, rows: 7 });
     sign(c, L, A, 160, G + 20, "THE HEADROW", { bg: "#1e1e1e", size: 13 });
   },
-  "kirkstall-abbey"(c, L, A, P, R) {
+  "kirkstall-abbey"(c, L, A, P, _R) {
     const stone = shade(P.stone, 0.92);
     rect(c, 230, G - 170, 420, 170, stone);
     // Broken tops: the ruin's outline against the sky.

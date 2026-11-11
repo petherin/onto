@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — what kind of place a place is, and how each kind is
 // built (world/).
 //
@@ -131,8 +132,6 @@ export function characterOf(place, name) {
 
 // ── The plan of a place ──────────────────────────────────────────────────────
 
-// The plaza where you arrive, which every kind leaves open.
-const PLAZA = { x0: -22, x1: 22, z0: -26, z1: 9 };
 const inRect = (r, x, z, m = 0) => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m;
 const overlaps = (a, b) => a.x1 > b.x0 && a.x0 < b.x1 && a.z1 > b.z0 && a.z0 < b.z1;
 
@@ -253,7 +252,7 @@ const LOTS = {
     B.group = null;
     B.clock(cx, 17.5, cz - 2.05, 1.1);
   },
-  community(B, l, R) {
+  community(B, l, _R) {
     const h = 4.2, rgb = scale(B.P.brick, 0.95), w = l.x1 - l.x0;
     B.building(l.x0, l.x1, l.z0, l.z1, h, rgb, { group: "outskirts", ground: false, mat: "brick" });
     B.group = "outskirts";
@@ -505,7 +504,7 @@ const FIELDS = {
     }
     B.nooks.push(mid(c));
   },
-  farmyard(B, c, R) {
+  farmyard(B, c, _R) {
     const [x, z] = mid2(c);
     // The farmhouse, and the barn across the yard.
     B.building(x - 6, x - 0.5, z + 1, z + 6, 6, scale(B.P.stone, 0.9), { roof: "pitched", group: "outskirts", mat: "stone" });

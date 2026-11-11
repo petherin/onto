@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — the per-transition canvas animations and the screen shake a
 // costly transition sets off.
 

@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — talking to the server. Every request funnels through
 // apply(), which installs the new state, updates the shared parts of the page
 // (header, log, console, sound) and announces it to the views (views.js), which

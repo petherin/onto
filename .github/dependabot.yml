@@ -27,3 +27,11 @@ updates:
     directory: /internal/interface/web/e2e
     schedule:
       interval: weekly
+  # The front end's lint tools (ESLint, TypeScript).
+  - package-ecosystem: npm
+    directory: /internal/interface/web
+    schedule:
+      interval: weekly
+    groups:
+      lint:
+        patterns: ["*"]

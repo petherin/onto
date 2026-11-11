@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — how space bends in another mathematics (world/).
 //
 // In a mathematical reality space is not the flat, Euclidean space of home,

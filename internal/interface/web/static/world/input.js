@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — the walkable world's input (world.js): the keys held
 // down (W A S D, the arrows, shift to hurry; P to photograph), dragging to
 // look, a click (a press that barely moved) to pick what is under it, and

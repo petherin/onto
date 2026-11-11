@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — the selection state several modules share.
 //
 // ES module bindings can only be reassigned by the module that declares them,

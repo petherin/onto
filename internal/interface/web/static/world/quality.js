@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — how much detail the walkable world draws (world.js).
 // QUALITY lists the levels; the governor steps down them while frames are
 // slow and back up after a long run of quick ones, so a slow machine stays

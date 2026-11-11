@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — the signs of a reality coming apart, in the walkable
 // world (world.js): closed rifts dark and dead, those about to close
 // flickering red, cracks and a quickening red pulse at the edges, the view

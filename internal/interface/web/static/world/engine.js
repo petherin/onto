@@ -1,3 +1,4 @@
+// @ts-check
 // Onto Reality Map — a small 3D renderer for the walkable world (world/),
 // drawing flat-shaded low-poly worlds on a 2D canvas, so the page still needs
 // no libraries and no build step. The world is normally drawn by WebGL
@@ -214,7 +215,7 @@ export function drawSprites(ctx, world, cam, offsets = [[0, 0]], warp = null) {
       if (p[2] < 0.3 || p[2] > (s.range || fog.far)) continue;
       const [x, y] = project(cam, p);
       if (x < -200 || x > w + 200 || y < -200 || y > h + 200) continue;
-      sprites.push({ s, x, y, scale: cam.f / p[2], dist: p[2] });
+      sprites.push({ s, x, y, scale: cam.f / p[2], dist: p[2], skip: false });
     }
   }
   declutter(ctx, sprites, w, h);
