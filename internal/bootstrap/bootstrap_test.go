@@ -87,7 +87,7 @@ func TestGameOptions(t *testing.T) {
 	app := newApp(t, state, GameOptions(Config{Game: true}, state))
 	snap := app.Snapshot()
 	assert.True(t, snap.HasEnergy)
-	assert.Equal(t, facade.DefaultEnergyMax, snap.EnergyMax)
+	assert.Equal(t, game.RankOf(0).EnergyCap, snap.EnergyMax, "a new traveller's pool is a Wanderer's")
 	assert.True(t, snap.HasTarget)
 	assert.GreaterOrEqual(t, snap.ObjectiveCount, game.ExpeditionSizeMin)
 	assert.LessOrEqual(t, snap.ObjectiveCount, game.ExpeditionSizeMax)

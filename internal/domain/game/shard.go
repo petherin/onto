@@ -6,17 +6,51 @@ import (
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
-// Reality moves are learned by exploring. A traveller starts knowing only
-// ordinary travel, the quantum shift and time travel; each of the moves in
-// Learnable is learned by finding a shard of its rift, lying somewhere out in
-// a reality reached by the move learned before it (the first in a quantum
-// branch), so each move learned opens the way to the next. The universe and
-// mathematical-structure moves are known of from the start, though no
-// traveller can gather the energy for them.
+// Reality moves are learned by exploring, cheapest first. A traveller
+// starts knowing only ordinary travel and the two cheapest moves, observing
+// as another creature and drifting from consensus; each of the moves in
+// Learnable is learned by finding a shard of its rift, lying out in a
+// reality the moves already known reach. Each move learned is a rank gained
+// (Ranks), and each rank a larger energy pool, enough for the dearer
+// realities the new move opens.
 
-// Learnable are the moves to be learned, in the order their shards are found.
+// Learnable are the moves to be learned, cheapest first, in the order their
+// shards are found.
 var Learnable = []universe.TravelModeVO{
-	universe.ConsensusShift, universe.ObserverShift, universe.SimulationEntry, universe.HubbleShift,
+	universe.SimulationEntry, universe.QuantumShift, universe.TimeShift,
+	universe.HubbleShift, universe.UniverseShift, universe.MathematicalShift,
+}
+
+// Rank is how far a traveller has come: a title, and the energy pool it
+// brings. Ranks[n] is the rank of a traveller who has learned the first n
+// moves of Learnable.
+type Rank struct {
+	Title     string
+	EnergyCap float64
+}
+
+// Ranks are the ranks in order, from a new traveller's to one who knows
+// every move.
+var Ranks = []Rank{
+	{"Wanderer", 200},
+	{"Diver", 300},
+	{"Brancher", 600},
+	{"Chrononaut", 1000},
+	{"Voyager", 2500},
+	{"Cosmonaut", 12000},
+	{"Geometer", 120000},
+}
+
+// RankOf is the rank of a traveller who has learned the first n moves of
+// Learnable.
+func RankOf(n int) Rank {
+	if n < 0 {
+		n = 0
+	}
+	if n >= len(Ranks) {
+		n = len(Ranks) - 1
+	}
+	return Ranks[n]
 }
 
 // IsLearnable reports whether mode is one to be learned.
@@ -36,17 +70,21 @@ type Shard struct {
 }
 
 // shardReality is how the reality each move's shard lies in differs from
-// home's: by the move learned before it, chosen by h.
+// home's: one the moves known before it reach, chosen by h.
 func shardReality(mode universe.TravelModeVO, h uint64) twist {
 	switch mode {
-	case universe.ConsensusShift:
-		return quantum([]string{"Q1", "Q2", "Q3"}[h%3])
-	case universe.ObserverShift:
-		return consensus(1 + int(h%2))
-	case universe.SimulationEntry:
-		return observer([]string{"bat", "dog", "owl", "bee", "cat"}[h%5])
-	default: // the Hubble volume: in a simulation
+	case universe.SimulationEntry: // drifted consensus, or another creature's world
+		return []twist{consensus(1), consensus(2), observer("bat"), observer("dog"), observer("owl"), observer("bee")}[h%6]
+	case universe.QuantumShift: // in a simulation
 		return sim(1 + int(h%2))
+	case universe.TimeShift: // in another quantum branch
+		return quantum([]string{"Q1", "Q2", "Q3"}[h%3])
+	case universe.HubbleShift: // a quantum branch of a simulation
+		return both(quantum([]string{"Q1", "Q2"}[h%2]), sim(1))
+	case universe.UniverseShift: // in a distant Hubble volume
+		return level(universe.HubbleAxis, 1)
+	default: // mathematics: in another universe
+		return level(universe.UniverseAxis, 1)
 	}
 }
 

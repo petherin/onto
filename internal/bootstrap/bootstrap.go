@@ -244,7 +244,17 @@ func GameOptions(cfg Config, state State) []facade.Option {
 		if cfg.UnlocksFile != "" {
 			store = persistence.NewJSONUnlocks(cfg.UnlocksFile)
 		}
-		opts = append(opts, facade.WithUnlocks(store))
+		opts = append(opts, learning(cfg, store)...)
+	}
+	return opts
+}
+
+// learning makes the reality moves something to learn, kept in store, with
+// the energy pool set by the traveller's rank unless a cap is configured.
+func learning(cfg Config, store facade.UnlocksStore) []facade.Option {
+	opts := []facade.Option{facade.WithUnlocks(store)}
+	if cfg.EnergyMax <= 0 {
+		opts = append(opts, facade.WithRanks())
 	}
 	return opts
 }

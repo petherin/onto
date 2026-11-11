@@ -8,9 +8,10 @@ import (
 	"github.com/petherin/onto/internal/domain/universe"
 )
 
-// Reality moves learned by exploring (game.Learnable): each by finding a
-// shard of its rift, out in a reality the move before it reaches. Until then
-// the move is refused, its rifts sealed.
+// Reality moves learned by exploring (game.Learnable), cheapest first: each
+// by finding a shard of its rift, out in a reality the moves known reach.
+// Until then the move is refused, its rifts sealed. Each move learned is a
+// rank gained (game.Ranks), and a larger energy pool with it.
 
 // UnlocksStore keeps the moves learned between runs of the app. Load
 // returns none, not an error, when nothing has been kept yet.
@@ -38,10 +39,45 @@ func WithUnlocks(store UnlocksStore) Option {
 	}
 }
 
+// WithRanks sets the energy pool by the traveller's rank (game.Ranks) while
+// moves are to be learned, in place of the configured one.
+func WithRanks() Option { return func(a *App) { a.ranks = true } }
+
 // knows reports whether the traveller can make move mode: always, unless
 // moves are to be learned in this game and it is one not learned yet.
 func (a *App) knows(mode universe.TravelModeVO) bool {
 	return !a.unlocks || a.gameOff || !game.IsLearnable(mode) || a.learned[mode]
+}
+
+// learnedCount is how many of game.Learnable the traveller has learned, in
+// order (the first not learned ends the count).
+func (a *App) learnedCount() int {
+	n := 0
+	for _, m := range game.Learnable {
+		if !a.knows(m) {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+// Rank is the traveller's rank: by the moves learned, while moves are to be
+// learned in a game (ok=false otherwise).
+func (a *App) Rank() (game.Rank, bool) {
+	if !a.unlocks || a.gameOff {
+		return game.Rank{}, false
+	}
+	return game.RankOf(a.learnedCount()), true
+}
+
+// energyCap is the energy pool a game starts with: the rank's, while moves
+// are to be learned, or else the configured one.
+func (a *App) energyCap() float64 {
+	if a.unlocks && a.ranks && a.energyMax > 0 {
+		return game.RankOf(a.learnedCount()).EnergyCap
+	}
+	return a.energyMax
 }
 
 // Locked lists the moves still to be learned (none outside a game where
@@ -86,10 +122,14 @@ func (a *App) shardHere() (game.Shard, bool) {
 
 // moveWords names a move as the commands do.
 var moveWords = map[universe.TravelModeVO][2]string{
-	universe.ConsensusShift:  {"drift", "drift (and align back)"},
-	universe.ObserverShift:   {"observe", "observe as another creature (and observe back)"},
-	universe.SimulationEntry: {"simulate", "simulate: enter a simulation (and simulate back)"},
-	universe.HubbleShift:     {"hubble", "hubble: cross to a distant Hubble volume (and hubble back)"},
+	universe.ConsensusShift:    {"drift", "drift (and align back)"},
+	universe.ObserverShift:     {"observe", "observe as another creature (and observe back)"},
+	universe.SimulationEntry:   {"simulate", "simulate: enter a simulation (and simulate back)"},
+	universe.QuantumShift:      {"shift", "shift: cross to the next quantum branch (and shift back)"},
+	universe.TimeShift:         {"time", "time: travel to another moment (time <when>)"},
+	universe.HubbleShift:       {"hubble", "hubble: cross to a distant Hubble volume (and hubble back)"},
+	universe.UniverseShift:     {"universe", "universe: cross to another bubble universe (and universe back)"},
+	universe.MathematicalShift: {"mathematical", "mathematical: cross to another mathematical structure (and mathematical back)"},
 }
 
 // notYet refuses a move not yet learned, saying where to learn it.
@@ -119,6 +159,7 @@ func (a *App) takeShard() (string, bool) {
 		_ = a.unlockStore.Save(modes)
 	}
 	msg := fmt.Sprintf("You take a shard of the %s rift, and it teaches you to %s.", s.Mode, moveWords[s.Mode][1])
+	msg += a.rankUp()
 	if next, ok := a.nextShard(); ok {
 		msg += fmt.Sprintf(" Another shard calls, from %s", clueFor(next.Where, a.homeLocation()))
 	} else {
@@ -127,17 +168,35 @@ func (a *App) takeShard() (string, bool) {
 	return msg, true
 }
 
+// rankUp marks the rank a move learned has brought: its title, and, while
+// energy is in force, its larger pool, filled.
+func (a *App) rankUp() string {
+	r, ok := a.Rank()
+	if !ok {
+		return ""
+	}
+	msg := fmt.Sprintf(" You are a %s now.", r.Title)
+	if a.ranks && a.energyInForce() && a.session.HasEnergy() {
+		a.session.SetEnergy(r.EnergyCap, a.energyRegen)
+		msg += fmt.Sprintf(" Your energy pool grows to %.0f, and fills.", r.EnergyCap)
+	}
+	return msg
+}
+
 // Moves lists the reality moves known and to learn, and where the next
 // shard lies.
 func (a *App) Moves() string {
 	var b strings.Builder
-	b.WriteString("Reality moves you know: travel, home, shift, time")
+	if r, ok := a.Rank(); ok {
+		fmt.Fprintf(&b, "You are a %s (energy pool %.0f).\n", r.Title, r.EnergyCap)
+	}
+	b.WriteString("Reality moves you know: travel, home, observe, drift")
 	for _, m := range game.Learnable {
 		if a.knows(m) {
 			b.WriteString(", " + moveWords[m][0])
 		}
 	}
-	b.WriteString(" (universe and mathematical too, though no one can gather the energy for them).")
+	b.WriteString(".")
 	if locked := a.Locked(); len(locked) > 0 {
 		names := make([]string, len(locked))
 		for i, m := range locked {
@@ -146,6 +205,10 @@ func (a *App) Moves() string {
 		fmt.Fprintf(&b, "\nStill to learn: %s.", strings.Join(names, ", "))
 		if next, ok := a.nextShard(); ok {
 			fmt.Fprintf(&b, "\nFind the shard of the %s rift to learn to %s. It lies at %s", next.Mode, moveWords[next.Mode][0], clueFor(next.Where, a.homeLocation()))
+			if r, ok := a.Rank(); ok {
+				up := game.RankOf(a.learnedCount() + 1)
+				fmt.Fprintf(&b, "\nLearning it makes you a %s, with an energy pool of %.0f (now %.0f).", up.Title, up.EnergyCap, r.EnergyCap)
+			}
 		}
 	}
 	return b.String()
@@ -164,8 +227,16 @@ func lockFor(cmd, args string) (universe.TravelModeVO, bool) {
 		return universe.ObserverShift, args != ""
 	case "simulate":
 		return universe.SimulationEntry, true
+	case "shift":
+		return universe.QuantumShift, true
+	case "time":
+		return universe.TimeShift, args != ""
 	case "hubble":
 		return universe.HubbleShift, true
+	case "universe":
+		return universe.UniverseShift, true
+	case "mathematical":
+		return universe.MathematicalShift, true
 	}
 	return "", false
 }

@@ -123,7 +123,8 @@ func (a *App) ExecuteJourney(number int) string {
 		}
 	}
 	if mode, ok := map[JourneyKind]universe.TravelModeVO{
-		JourneyHubble: universe.HubbleShift, JourneySimulate: universe.SimulationEntry, JourneyDrift: universe.ConsensusShift,
+		JourneyShift: universe.QuantumShift, JourneyHubble: universe.HubbleShift, JourneyUniverse: universe.UniverseShift,
+		JourneyMathematical: universe.MathematicalShift, JourneySimulate: universe.SimulationEntry, JourneyDrift: universe.ConsensusShift,
 	}[option.Kind]; ok && !a.knows(mode) {
 		return a.notYet(mode)
 	}

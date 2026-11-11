@@ -87,7 +87,7 @@ func (a *App) drawExpedition(seed int64) ([]game.Objective, bool) {
 		return nil, false
 	}
 	return game.DrawExpedition(seed, home.Coordinate, a.expeditionPlaces(), a.knows, func(chain []universe.CoordinateVO) bool {
-		return !a.energyInForce() || a.chainPar(chain) <= a.energyMax
+		return !a.energyInForce() || a.chainPar(chain) <= a.energyCap()
 	})
 }
 
@@ -100,7 +100,7 @@ func (a *App) startExpedition(objectives []game.Objective, key, label string) {
 	}
 	s := exploration.NewEntity(a.homeID, home.Coordinate)
 	if a.energyInForce() {
-		s.SetEnergy(a.energyMax, a.energyRegen)
+		s.SetEnergy(a.energyCap(), a.energyRegen)
 	}
 	s.EnableDebt(a.realityDebt)
 	where := make([]universe.CoordinateVO, len(objectives))

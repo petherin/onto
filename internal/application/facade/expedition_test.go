@@ -77,6 +77,12 @@ func TestExpedition_DailyIsTheDaysOwn(t *testing.T) {
 // reach goes from home to target: the reality moves, then the walk.
 func reach(t *testing.T, a *facade.App, home, target universe.CoordinateVO) {
 	t.Helper()
+	for i := universe.UniverseAxis.Level(home); i < universe.UniverseAxis.Level(target); i++ {
+		a.Execute("universe")
+	}
+	for i := universe.HubbleAxis.Level(home); i < universe.HubbleAxis.Level(target); i++ {
+		a.Execute("hubble")
+	}
 	for i := home.QuantumLevel(); i < target.QuantumLevel(); i++ {
 		a.Execute("shift")
 	}
@@ -289,46 +295,55 @@ func TestUnlocks_EachMoveLearnedOpensTheWayToTheNext(t *testing.T) {
 	s := a.SessionEntity()
 	home := s.Coordinate()
 	snap := a.Snapshot()
-	require.Len(t, snap.Locked, len(game.Learnable), "only travel, shift and time to begin with")
+	require.Len(t, snap.Locked, len(game.Learnable), "only travel, observe and drift to begin with")
+	require.Equal(t, "Wanderer", snap.Rank)
+	require.InDelta(t, game.RankOf(0).EnergyCap, snap.EnergyMax, 0.001)
 	for _, o := range s.Targets() {
 		require.Equal(t, home.Simulation, o.Simulation)
-		require.Equal(t, home.Consensus, o.Consensus)
-		require.Equal(t, home.Observer, o.Observer, "the day's expedition needs only the moves you know")
+		require.Equal(t, home.Quantum, o.Quantum, "the day's expedition needs only the moves you know")
 	}
-	out := a.Execute("drift")
-	require.Contains(t, out, "don't know how to drift")
-	require.Contains(t, out, "shard")
+	out := a.Execute("shift")
+	require.Contains(t, out, "don't know how to shift")
+	require.Contains(t, out, "learn to simulate first")
 	require.Equal(t, home.OntoAddress(), s.Coordinate().OntoAddress(), "refused: nothing moved")
-	require.Contains(t, a.Execute("simulate"), "learn to drift first")
+	require.Contains(t, a.Execute("simulate"), "A shard of its rift lies at")
 	require.Contains(t, a.Execute("moves"), "Still to learn")
 
-	for _, mode := range game.Learnable {
+	for i, mode := range game.Learnable {
 		shard, ok := a.NextShard()
 		require.True(t, ok)
 		require.Equal(t, mode, shard.Mode)
 		require.NotNil(t, a.Snapshot().Shard)
 		reach(t, a, home, shard.Where)
-		require.True(t, a.Snapshot().Shard.Here, "%s's shard lies here", mode)
-		require.Contains(t, a.Execute("take"), "teaches you", mode)
+		require.True(t, a.Snapshot().Shard.Here, "%s's shard lies here: at %s", mode, s.Coordinate().ShortOntoAddress())
+		out := a.Execute("take")
+		require.Contains(t, out, "teaches you", mode)
+		rank := game.RankOf(i + 1)
+		require.Contains(t, out, "You are a "+rank.Title)
+		require.Equal(t, rank.Title, a.Snapshot().Rank)
+		require.InDelta(t, rank.EnergyCap, a.Snapshot().EnergyMax, 0.001, "a larger pool")
+		require.InDelta(t, rank.EnergyCap, a.Snapshot().RemainingEnergy, 0.001, "filled")
 		goHome(t, a)
 		require.Equal(t, "home", s.Location())
 	}
 	require.Empty(t, a.Snapshot().Locked)
 	require.Nil(t, a.Snapshot().Shard)
-	require.NotContains(t, a.Execute("hubble"), "don't know", "every move learned")
-	require.Contains(t, a.Execute("moves"), "hubble")
+	require.Equal(t, "Geometer", a.Snapshot().Rank)
+	require.NotContains(t, a.Execute("mathematical"), "don't know", "every move learned")
+	require.Contains(t, a.Execute("moves"), "mathematical")
 }
 
 func TestUnlocks_KeptAndOffOutsideTheGame(t *testing.T) {
 	store := &memUnlocks{}
 	a := gameApp(t, day, &memBests{}, true)
-	require.Contains(t, a.Execute("drift"), "don't know")
+	require.Contains(t, a.Execute("shift"), "don't know")
 	a.Execute("game off")
-	require.NotContains(t, a.Execute("drift"), "don't know", "outside a game, every move is free to make")
+	require.NotContains(t, a.Execute("shift"), "don't know", "outside a game, every move is free to make")
 	require.Empty(t, a.Snapshot().Locked)
+	require.Empty(t, a.Snapshot().Rank)
 
-	// Learned moves are kept.
-	store.saved = []universe.TravelModeVO{universe.ConsensusShift}
+	// Learned moves are kept, and the rank with them.
+	store.saved = []universe.TravelModeVO{universe.SimulationEntry}
 	cfg := bootstrap.Config{DataFile: filepath.Join(t.TempDir(), "locations.json"), StartLocation: "home", Game: true}
 	state, err := bootstrap.Bootstrap(cfg)
 	require.NoError(t, err)
@@ -336,7 +351,8 @@ func TestUnlocks_KeptAndOffOutsideTheGame(t *testing.T) {
 	b, err := facade.New(state.Universe, state.Repo, state.StartID, navigation.NewBFSPathfinder(), universe.NewClusterLocationGenerator(), opts...)
 	require.NoError(t, err)
 	require.Len(t, b.Snapshot().Locked, len(game.Learnable)-1)
-	require.Equal(t, string(universe.ObserverShift), b.Snapshot().Shard.Mode)
+	require.Equal(t, string(universe.QuantumShift), b.Snapshot().Shard.Mode)
+	require.Equal(t, "Diver", b.Snapshot().Rank)
 }
 
 // memUnlocks keeps learned moves in memory.
@@ -350,7 +366,7 @@ func (m *memUnlocks) Save(modes []universe.TravelModeVO) error {
 
 func TestUnlocks_TakeOneThingWhereTwoLie(t *testing.T) {
 	// On this day the first artefact lies where the first shard does.
-	a := gameApp(t, day, &memBests{}, true)
+	a := gameApp(t, time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC), &memBests{}, true)
 	s := a.SessionEntity()
 	shard, _ := a.NextShard()
 	require.Equal(t, shard.Where.OntoAddress(), s.Targets()[0].OntoAddress(), "the test's premise")

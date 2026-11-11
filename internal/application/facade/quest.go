@@ -37,7 +37,7 @@ func (a *App) newSession(location string, coord universe.CoordinateVO) *explorat
 // configured rules.
 func (a *App) applyGameRules(s *exploration.Entity) {
 	if a.energyInForce() {
-		s.SetEnergy(a.energyMax, a.energyRegen)
+		s.SetEnergy(a.energyCap(), a.energyRegen)
 	}
 	s.EnableDebt(a.realityDebt)
 	a.questKey, a.questLabel = "", ""
@@ -47,7 +47,7 @@ func (a *App) applyGameRules(s *exploration.Entity) {
 	case len(a.targets) > 0:
 		s.SetTargets(a.targets)
 	case len(a.objectivePool) > 0:
-		if chain, ok := a.buildRandomQuest(a.energyMax); ok {
+		if chain, ok := a.buildRandomQuest(a.energyCap()); ok {
 			s.SetTargets(chain)
 		}
 	case a.expeditions:

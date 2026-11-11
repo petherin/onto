@@ -85,7 +85,9 @@ type SessionSnapshot struct {
 	// shard of the next one's rift: where it lies, as a clue (nil once every
 	// move is known).
 	Locked []string
-	Shard  *ShardSnapshot
+	// Rank is the traveller's title while moves are to be learned ("" otherwise).
+	Rank  string
+	Shard *ShardSnapshot
 	// Snare is the trap holding the traveller (nil for none).
 	Snare *SnareSnapshot
 	// Journal is the field journal at a glance.
@@ -379,6 +381,9 @@ func (a *App) addProgress(snap *SessionSnapshot) {
 	snap.Self = a.selfSnapshot()
 	for _, m := range a.Locked() {
 		snap.Locked = append(snap.Locked, string(m))
+	}
+	if r, ok := a.Rank(); ok {
+		snap.Rank = r.Title
 	}
 	if next, ok := a.nextShard(); ok {
 		h := uint32(2166136261)

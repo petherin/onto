@@ -662,19 +662,23 @@ nothing costs more than a few dozen, and far too small for the universe and
 mathematical moves, which no pool short of tens of thousands reaches. The
 plan, in phases (persistence, phase 1, is built above):
 
-2. **Learn the moves cheapest first.** A new traveller knows only observe
+2. **Learn the moves cheapest first.** *(Built.)* A new traveller knows only observe
    (2) and drift (5). Each rank adds the next move and raises the energy
    cap, so reaching a dearer reality is something earned:
 
    | Rank | Moves known | Energy cap |
    |---|---|---|
    | Wanderer | observe, drift | 200 |
-   | Glitch-hunter | + simulate (10) | 300 |
-   | Branch-walker | + shift (20) | 600 |
-   | Time-tourist | + time (100) | 1,000 |
-   | Far-voyager | + hubble (800) | 2,500 |
+   | Diver | + simulate (10) | 300 |
+   | Brancher | + shift (20) | 600 |
+   | Chrononaut | + time (100) | 1,000 |
+   | Voyager | + hubble (800) | 2,500 |
    | Cosmonaut | + universe (5,000) | 12,000 |
    | Geometer | + mathematical (50,000) | 120,000 |
+
+   (The ranks' names stay clear of the journal's page titles.) Each shard
+   lies in a reality the moves already known reach, and the pool is filled
+   when a rank is gained. `ONTO_ENERGY_MAX` fixes the pool instead.
 
 3. **Credit.** Earned from wins (more for more stars), journal pages and
    achievements; spent on raising the energy cap and on the permits the

@@ -70,9 +70,9 @@ func TestPlayers_EachHasTheirOwnGameKeptBetweenVisits(t *testing.T) {
 	srv, lobby := playersServer(t, db)
 	alice, bob := newBrowser(t, srv.URL), newBrowser(t, srv.URL)
 
-	require.Equal(t, "Q1", alice.run("shift").Session.Quantum)
-	require.Equal(t, "Q0", bob.run("where").Session.Quantum, "Bob's game is his own")
-	require.Equal(t, "Q1", alice.run("where").Session.Quantum)
+	require.Equal(t, 1, alice.run("drift").Session.Consensus)
+	require.Equal(t, 0, bob.run("where").Session.Consensus, "Bob's game is his own")
+	require.Equal(t, 1, alice.run("where").Session.Consensus)
 	aliceDebt := alice.run("where").Session.Debt
 	require.NotEmpty(t, alice.code())
 	require.NotEqual(t, alice.code(), bob.code())
@@ -85,23 +85,23 @@ func TestPlayers_EachHasTheirOwnGameKeptBetweenVisits(t *testing.T) {
 	defer func() { _ = lobby.Close() }()
 	alice.url, bob.url = srv.URL, srv.URL
 	st := alice.run("where")
-	require.Equal(t, "Q1", st.Session.Quantum, "kept")
+	require.Equal(t, 1, st.Session.Consensus, "kept")
 	require.Equal(t, aliceDebt, st.Session.Debt)
-	require.Equal(t, "Q0", bob.run("where").Session.Quantum)
+	require.Equal(t, 0, bob.run("where").Session.Consensus)
 
 	// On another device, Alice's code carries her game over.
 	phone := newBrowser(t, srv.URL)
-	require.Equal(t, "Q0", phone.run("where").Session.Quantum, "a new traveller to begin with")
+	require.Equal(t, 0, phone.run("where").Session.Consensus, "a new traveller to begin with")
 	resp, claimed := phone.post("/api/claim", map[string]string{"code": alice.code()})
 	require.Equal(t, http.StatusOK, resp.StatusCode)
-	require.Equal(t, "Q1", claimed.Session.Quantum)
-	require.Equal(t, "Q1", phone.run("where").Session.Quantum, "and stays this browser's")
+	require.Equal(t, 1, claimed.Session.Consensus)
+	require.Equal(t, 1, phone.run("where").Session.Consensus, "and stays this browser's")
 	resp, _ = phone.post("/api/claim", map[string]string{"code": "AAAAA-AAAAA"})
 	require.Equal(t, http.StatusNotFound, resp.StatusCode)
 
 	// Resetting the map is Alice's alone.
 	alice.post("/api/reset", map[string]string{})
-	require.Equal(t, "Q0", alice.run("where").Session.Quantum)
+	require.Equal(t, 0, alice.run("where").Session.Consensus)
 	require.Len(t, bob.run("where").Graph.Nodes, len(alice.run("where").Graph.Nodes), "both on the starter map again")
 }
 

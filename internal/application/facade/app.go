@@ -99,7 +99,9 @@ type App struct {
 	realityDebt bool
 	// unlocks makes some reality moves something to learn (WithUnlocks);
 	// learned are those learned, kept in unlockStore.
-	unlocks     bool
+	unlocks bool
+	// ranks sets the energy pool by rank (WithRanks).
+	ranks       bool
 	learned     map[universe.TravelModeVO]bool
 	unlockStore UnlocksStore
 	// snares lets realities hold traps (WithRealityTraps); snare is the one
