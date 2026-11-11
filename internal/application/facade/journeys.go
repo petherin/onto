@@ -110,6 +110,26 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 	return options, true
 }
 
+// journeyMoves are the reality moves the forward journeys make.
+var journeyMoves = map[JourneyKind]universe.TravelModeVO{
+	JourneyShift: universe.QuantumShift, JourneyHubble: universe.HubbleShift, JourneyUniverse: universe.UniverseShift,
+	JourneyMathematical: universe.MathematicalShift, JourneySimulate: universe.SimulationEntry, JourneyDrift: universe.ConsensusShift,
+}
+
+// journeyHeld refuses a journey of kind that a snare holds you from, or
+// whose move is not yet learned or permitted ("" when it may go ahead).
+func (a *App) journeyHeld(kind JourneyKind) string {
+	if kind != JourneyTravel {
+		if held := a.snareHold("shift", ""); held != "" {
+			return held
+		}
+	}
+	if mode, ok := journeyMoves[kind]; ok {
+		return a.barred(mode)
+	}
+	return ""
+}
+
 // ExecuteJourney executes the one-based journey option currently shown by ls.
 func (a *App) ExecuteJourney(number int) string {
 	options, _ := a.JourneyOptions(a.univ.EdgesFrom(a.session.Location()))
@@ -117,18 +137,8 @@ func (a *App) ExecuteJourney(number int) string {
 		return fmt.Sprintf("No possible journey numbered %d. Use 'ls' to view available journeys.", number)
 	}
 	option := options[number-1]
-	if option.Kind != JourneyTravel {
-		if held := a.snareHold("shift", ""); held != "" {
-			return held
-		}
-	}
-	if mode, ok := map[JourneyKind]universe.TravelModeVO{
-		JourneyShift: universe.QuantumShift, JourneyHubble: universe.HubbleShift, JourneyUniverse: universe.UniverseShift,
-		JourneyMathematical: universe.MathematicalShift, JourneySimulate: universe.SimulationEntry, JourneyDrift: universe.ConsensusShift,
-	}[option.Kind]; ok {
-		if barred := a.barred(mode); barred != "" {
-			return barred
-		}
+	if held := a.journeyHeld(option.Kind); held != "" {
+		return held
 	}
 	switch option.Kind {
 	case JourneyTravel:
