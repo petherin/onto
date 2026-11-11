@@ -121,7 +121,7 @@ func (a *App) JournalText() string {
 		}
 		fmt.Fprintf(&b, "\n\n%s (%d of %d, %d each)", p.Name, a.pageCount(p.Mode), total, p.Points)
 		if p.Title != "" {
-			if a.notebook().Earned("page-"+string(p.Mode)) {
+			if a.notebook().Earned("page-" + string(p.Mode)) {
 				fmt.Fprintf(&b, " — title earned: %s", p.Title)
 			} else {
 				fmt.Fprintf(&b, " — %s at %d", p.Title, p.TitleAt)
