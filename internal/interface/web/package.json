@@ -8,9 +8,9 @@
     "lint": "eslint . && tsc -p jsconfig.json"
   },
   "devDependencies": {
-    "@eslint/js": "9.39.5",
-    "eslint": "9.39.5",
+    "@eslint/js": "10.0.1",
+    "eslint": "10.14.0",
     "globals": "17.14.0",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   }
 }
