@@ -1,10 +1,11 @@
 module github.com/petherin/onto
 
-go 1.26.10
+go 1.26.11
 
 require (
 	github.com/chzyer/readline v1.5.1
 	github.com/stretchr/testify v1.12.1
+	modernc.org/sqlite v1.34.5
 )
 
 require (
@@ -19,5 +20,4 @@ require (
 	modernc.org/libc v1.55.3 // indirect
 	modernc.org/mathutil v1.6.0 // indirect
 	modernc.org/memory v1.8.0 // indirect
-	modernc.org/sqlite v1.34.5 // indirect
 )
