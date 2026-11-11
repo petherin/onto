@@ -655,12 +655,12 @@ what gives a traveller something to come back to, then the larger pieces.
 
 ### Progression: from the cheapest moves to the dearest
 
-At the moment every traveller starts knowing quantum shifts, simulation and
-time, learns the rest from shards, and has one flat pool of 1,000 energy
-(5,000 was once considered). One flat pool is both too large early, where
-nothing costs more than a few dozen, and far too small for the universe and
+Every traveller used to start knowing quantum shifts, simulation and time,
+learn the rest from shards, and have one flat pool of 1,000 energy (5,000
+was once considered). One flat pool was both too large early, where nothing
+costs more than a few dozen, and far too small for the universe and
 mathematical moves, which no pool short of tens of thousands reaches. The
-plan, in phases (persistence, phase 1, is built above):
+plan, in phases (persistence, phase 1, is built above), is now all built:
 
 2. **Learn the moves cheapest first.** *(Built.)* A new traveller knows only observe
    (2) and drift (5). Each rank adds the next move and raises the energy
@@ -699,12 +699,68 @@ plan, in phases (persistence, phase 1, is built above):
    debt; the strain drains energy, not the score, so par stays fair. And a
    collapse takes 10 seconds longer to come apart at each rank.
 
+### Next: a world of travellers, and somewhere to go after Geometer
+
+The progression and one game per player are built. What they open up, in
+order: first keeping what players now have safe, then giving them each
+other, then giving the long game somewhere to go.
+
+1. **Keep the saves safe.** Every traveller's game now lives in one SQLite
+   file on one volume. Back it up continuously (Litestream to object
+   storage, or a nightly copy kept a week), version the schema so a later
+   change can migrate old rows rather than break them, and give a traveller
+   a way to export their save and import it again. Losing a Geometer's
+   months to a bad deploy would end the game for them.
+2. **Leaderboards by rank.** The daily expedition already differs by the
+   moves known (its best is kept per rank). Compare each day's results
+   among travellers of the same rank (stars, then cost, then time), showing
+   your place and the day's best, under a name the traveller picks (or a
+   generated one: "the Owl-eyed Diver of Kirkstall"). Trials get all-time
+   boards per rank too. No accounts needed beyond the recovery code.
+3. **Ghost runs.** Unparked now each traveller has their own game: on the
+   daily expedition, race a faint trail of your own best run, or the day's
+   best of your rank, through the walk view, a figure in a coat a few steps
+   ahead.
+4. **Marks left for others.** Let a traveller leave a mark at a place in a
+   reality, built from set phrases so there is nothing to moderate ("the
+   artefact is not here", "beware: snare", "try the owl's eyes", "a fine
+   view"), which other travellers then find standing there, with a count of
+   how many found it useful. Asynchronous company, and help on the hard
+   clues.
+5. **A streak.** Count the days in a row a traveller has played the daily
+   expedition; each day kept pays a little more credit (up to a cap), and a
+   missed day is forgiven once a week. A reason to come back, without
+   punishing a busy day.
+6. **Spending for looks.** Once the pool is bought out and the permits
+   held, credit has nothing left to buy. Give it things that change how you
+   look and how home looks, never how strong you are: a coat's colour and
+   the lantern's, the beacon home's shape, furnishings and frames for the
+   cabinet at home (item 3 above), a name plate. Prices from tens to
+   thousands, so a Geometer still has something to save for.
+7. **Glimpses of what's ahead.** A sealed rift today is grey. Let it show,
+   faintly and for a moment, the reality behind it (a frame of the walk view
+   seen through frosted glass), and say what learning the move would take,
+   so the ranks ahead are something seen and wanted, not only listed.
+8. **Artefacts against the strain.** Tie item 4 above to the harder
+   realities: some artefacts, carried or in the cabinet, ease a strain (a
+   stone that hums steadies a glitching simulation, the compass that points
+   home slows debt under other physics, the lantern that never went out
+   brings a little energy back in another mathematics). Choosing what to
+   carry into the dearest realities becomes the late game's decision.
+9. **After Geometer.** A traveller who has proven every rank can begin a
+   new cycle: back to Wanderer, with a mark beside their name for each
+   cycle, their journal, cabinet and looks kept, and the shards hidden in
+   new places (seeded by the cycle). A slower climb for those who want it,
+   and a reason the top is not the end.
+10. **Events everyone shares.** Now and then (a weekend, a full moon) a
+    change for every traveller at once: a rift storm in which every
+    reality is unstable and collapses pay double, a drift tide that brings
+    consensus-shifted realities nearer (cheaper drift), an eclipse in which
+    the dead realities' rifts open. Announced on the page a day ahead.
+
 ### Parked
 
-- **Ghost runs.** Showing other players' trails on the daily expedition, or
-  racing your own best run. Parked: other players' trails need one session
-  per player first (item 6), and racing your own run adds less than the
-  items above.
+- (Ghost runs, parked before, are item 3 above.)
 
 ### Smaller ideas worth keeping
 
@@ -712,7 +768,15 @@ plan, in phases (persistence, phase 1, is built above):
   feels unfair), a risky move says how risky before you commit ("this rift
   holds 70% of the time"), deep simulation and mathematical-structure shifts
   the riskiest.
-- **Leaderboards.** Compare daily results with other players (needs item 6).
+- **Claims limited on their own.** Recovery codes are long enough not to be
+  guessed, but limit failed claims per address separately from other
+  requests, and say on the page when one was used from somewhere new.
+- **A title to wear.** Let a traveller choose which earned title (a journal
+  page's, a proven rank's) shows beside their name on leaderboards and
+  marks.
+- **The rank on the map.** Draw the axes the traveller can't yet cross more
+  faintly on the reality map, so the map itself shows how far the ranks
+  reach.
 - **Photographs that are pictures.** Keep a small image of the view with
   each oddity photographed, for the journal's page and the share card.
 - **Rename `quest`.** The command and the "new quest" button now start an
