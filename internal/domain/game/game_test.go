@@ -180,25 +180,54 @@ func TestDrawExpedition_OnlyWhereTheMovesYouKnowReach(t *testing.T) {
 	}
 }
 
-func TestShardFor_EachInARealityTheMoveBeforeReaches(t *testing.T) {
+func TestShardFor_EachInARealityTheMovesKnownReach(t *testing.T) {
 	home := universe.DefaultCoordinateVO()
 	places := []string{"Home", "Park", "Station"}
-	prev := universe.QuantumShift
+	known := map[universe.TravelModeVO]bool{universe.ObserverShift: true, universe.ConsensusShift: true}
 	for _, m := range Learnable {
 		s := ShardFor(m, home, places)
 		if s != ShardFor(m, home, places) {
 			t.Fatal("the same for everyone")
 		}
 		w := s.Where
-		got := map[universe.TravelModeVO]bool{
+		if w.OntoAddress() == home.OntoAddress() {
+			t.Fatalf("%s's shard lies at home", m)
+		}
+		needs := map[universe.TravelModeVO]bool{
 			universe.QuantumShift: w.Quantum != home.Quantum, universe.ConsensusShift: w.Consensus != 0,
 			universe.ObserverShift: w.Observer != home.Observer, universe.SimulationEntry: w.Simulation != 0,
+			universe.HubbleShift: w.HubbleVolume != home.HubbleVolume, universe.UniverseShift: w.Universe != home.Universe,
+			universe.MathematicalShift: w.Mathematics != home.Mathematics,
 		}
-		for mode, away := range got {
-			if away != (mode == prev) {
-				t.Fatalf("%s's shard lies in a reality only %s reaches: %s", m, prev, w.ShortOntoAddress())
+		for mode, away := range needs {
+			if away && !known[mode] {
+				t.Fatalf("%s's shard lies where %s, not yet known, is needed: %s", m, mode, w.ShortOntoAddress())
 			}
 		}
-		prev = m
+		known[m] = true
+	}
+}
+
+func TestRanks_OnePerMoveLearnedWithEverLargerPools(t *testing.T) {
+	if len(Ranks) != len(Learnable)+1 {
+		t.Fatalf("%d ranks for %d moves", len(Ranks), len(Learnable))
+	}
+	for i := 1; i < len(Ranks); i++ {
+		if Ranks[i].EnergyCap <= Ranks[i-1].EnergyCap {
+			t.Fatalf("%s's pool is no larger than %s's", Ranks[i].Title, Ranks[i-1].Title)
+		}
+	}
+	if RankOf(0).Title != "Wanderer" || RankOf(99).Title != "Geometer" || RankOf(-1).Title != "Wanderer" {
+		t.Fatal("RankOf clamps to the ladder")
+	}
+	// Each rank's pool covers a round trip on the move it was given for.
+	costs := map[universe.TravelModeVO]float64{
+		universe.HubbleShift: universe.HubbleShiftCost, universe.UniverseShift: universe.UniverseShiftCost,
+		universe.MathematicalShift: universe.MathematicalShiftCost,
+	}
+	for i, m := range Learnable {
+		if c, ok := costs[m]; ok && Ranks[i+1].EnergyCap < 2*c {
+			t.Fatalf("%s cannot afford a round trip on %s", Ranks[i+1].Title, m)
+		}
 	}
 }

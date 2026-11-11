@@ -21,7 +21,7 @@
         <span id="cost-value" class="cost-value">0</span>
       </div>
       <div id="budget" class="cost" title="Energy remaining">
-        <span class="cost-label">energy</span>
+        <span id="budget-label" class="cost-label">energy</span>
         <span id="budget-value" class="cost-value">—</span>
       </div>
       <div id="debt" class="cost debt" title="Reality debt: it builds the further you are from home, faster while carrying an artefact. Past 50 no energy comes back; past 75 every move costs more; at 100 reality throws you home. Home pays it off." hidden>
@@ -232,11 +232,25 @@
           move that doesn't head home. Past 50 no energy comes back; past 75 every move
           costs 10 more; at 100 reality throws you home, and what you were carrying falls
           back where you found it. Going home clears it.</p>
-        <p><b>Moves to learn.</b> You start knowing how to walk, <code>shift</code> to another
-          quantum branch and travel in <code>time</code>. The rest are learned in order by
-          finding a <b>shard</b> of each rift: a glowing crystal hidden somewhere in a reality
-          the move before it reaches. Until then those rifts are sealed and grey; trying one
-          tells you where its shard lies. <code>moves</code> lists what you know.</p>
+        <p><b>Moves to learn, and ranks.</b> You start knowing how to walk, see as another
+          creature (<code>observe</code>) and <code>drift</code> from consensus, the two
+          cheapest moves. The rest are learned in order, cheapest first (simulate, shift,
+          time, hubble, universe, mathematical), by finding a <b>shard</b> of each rift: a
+          glowing crystal hidden somewhere in a reality the moves you know reach. Until
+          then those rifts are sealed and grey; trying one tells you where its shard lies.
+          Each move learned raises your <b>rank</b> and your energy pool with it, enough
+          for the dearer realities the move opens:</p>
+        <table class="help-ranks">
+          <tr><th>Rank</th><th>Learns</th><th>Energy</th></tr>
+          <tr><td>Wanderer</td><td>observe, drift</td><td>200</td></tr>
+          <tr><td>Diver</td><td>simulate</td><td>300</td></tr>
+          <tr><td>Brancher</td><td>shift</td><td>600</td></tr>
+          <tr><td>Chrononaut</td><td>time</td><td>1,000</td></tr>
+          <tr><td>Voyager</td><td>hubble</td><td>2,500</td></tr>
+          <tr><td>Cosmonaut</td><td>universe</td><td>12,000</td></tr>
+          <tr><td>Geometer</td><td>mathematical</td><td>120,000</td></tr>
+        </table>
+        <p><code>moves</code> lists what you know, your rank, and where the next shard lies.</p>
         <p><b>Snares.</b> About one reality in seven holds a trap: an <i>observer lock</i>
           (you sense as a bat or a dog until you walk somewhere else and
           <code>observe back</code>), a <i>time eddy</i> (no rift opens until you've made three

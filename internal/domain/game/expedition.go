@@ -85,6 +85,9 @@ func consensus(level int) twist {
 func observer(name string) twist {
 	return twist{func(c *universe.CoordinateVO) { c.Observer = name }, []universe.TravelModeVO{universe.ObserverShift}}
 }
+func level(axis *universe.AxisSpec, n int) twist {
+	return twist{func(c *universe.CoordinateVO) { *c = axis.WithLevel(*c, n) }, []universe.TravelModeVO{axis.Mode}}
+}
 func both(a, b twist) twist {
 	return twist{func(c *universe.CoordinateVO) { a.apply(c); b.apply(c) }, append(append([]universe.TravelModeVO(nil), a.needs...), b.needs...)}
 }

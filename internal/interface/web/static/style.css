@@ -219,6 +219,9 @@ body { display: flex; flex-direction: column; }
 .claim-form { display: flex; gap: 8px; flex-wrap: wrap; }
 .claim-form input { flex: 1 1 140px; min-width: 0; font: inherit; padding: 4px 8px; text-transform: uppercase; }
 .claim-msg { min-height: 1.2em; opacity: 0.8; }
+.help-ranks { border-collapse: collapse; margin: 4px 0 8px; font-size: 0.92em; }
+.help-ranks th, .help-ranks td { text-align: left; padding: 2px 12px 2px 0; }
+.help-ranks td:last-child, .help-ranks th:last-child { text-align: right; }
 .help-axis-refs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .help-ref { font-size: 11px; color: var(--accent); text-decoration: none; border-bottom: 1px dotted currentColor; }
 .help-ref:hover { color: var(--ink); }

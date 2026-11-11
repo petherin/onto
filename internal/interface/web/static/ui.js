@@ -97,7 +97,11 @@ function renderGame(sess) {
       const regen = halted ? " (no regen)" : sess.RegenPerMove ? " (+".concat(Math.round(sess.RegenPerMove), "/move)") : "";
       budgetValueEl.textContent = (exhausted ? "exhausted" : Math.round(remaining)) + regen;
       budgetEl.classList.toggle("low", exhausted);
-      budgetEl.title = exhausted ? "Energy exhausted — no spending left" : "Energy remaining";
+      budgetEl.title = (exhausted ? "Energy exhausted — no spending left" : "Energy remaining") +
+        ` of ${Math.round(sess.EnergyMax || 0)}` + (sess.Rank ? ` — the pool of a ${sess.Rank}; learn a move to rank up` : "");
+      // The traveller's rank, while moves are to be learned, heads the chip.
+      const label = document.getElementById("budget-label");
+      if (label) label.textContent = sess.Rank ? `${sess.Rank} · energy` : "energy";
     } else {
       budgetEl.style.display = "none";
     }
