@@ -126,10 +126,7 @@ func (a *App) ExecuteJourney(number int) string {
 		JourneyShift: universe.QuantumShift, JourneyHubble: universe.HubbleShift, JourneyUniverse: universe.UniverseShift,
 		JourneyMathematical: universe.MathematicalShift, JourneySimulate: universe.SimulationEntry, JourneyDrift: universe.ConsensusShift,
 	}[option.Kind]; ok {
-		if !a.knows(mode) {
-			return a.notYet(mode)
-		}
-		if barred := a.permitNeeded(mode); barred != "" {
+		if barred := a.barred(mode); barred != "" {
 			return barred
 		}
 	}

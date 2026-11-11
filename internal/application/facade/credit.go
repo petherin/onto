@@ -68,6 +68,15 @@ func (a *App) winCredit() string {
 	return a.earn(game.WinCredit(stars, strings.HasPrefix(a.questKey, "daily-")), "the expedition")
 }
 
+// barred refuses a move not yet learned, or a crossing without its permit
+// ("" when it may go ahead).
+func (a *App) barred(mode universe.TravelModeVO) string {
+	if !a.knows(mode) {
+		return a.notYet(mode)
+	}
+	return a.permitNeeded(mode)
+}
+
 // permitNeeded refuses a crossing that needs a permit not yet held, saying
 // what it costs ("" when it may go ahead). Permits are needed only while
 // moves are learned and credit earned.

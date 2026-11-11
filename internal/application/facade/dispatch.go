@@ -55,10 +55,7 @@ func (a *App) dispatch(input string) string {
 		return closed
 	}
 	if mode, ok := lockFor(cmd, args); ok {
-		if !a.knows(mode) {
-			return a.notYet(mode)
-		}
-		if barred := a.permitNeeded(mode); barred != "" {
+		if barred := a.barred(mode); barred != "" {
 			return barred
 		}
 	}
