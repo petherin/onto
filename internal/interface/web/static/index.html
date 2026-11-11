@@ -260,6 +260,18 @@
         <p>To explore without any of this, turn the game off with the <b>🎮 game</b>
           button (or <code>game off</code>): no energy limit, no objective, every move free.
           Turning it back on starts a fresh game from wherever you are.</p>
+        <section id="traveller" class="help-traveller hidden">
+          <h3>Your traveller</h3>
+          <p>Your game is kept for you on this device. To carry on somewhere else, keep
+            this code and enter it there:</p>
+          <p class="traveller-code"><code id="player-code">…</code></p>
+          <form id="claim-form" class="claim-form">
+            <input id="claim-code" type="text" autocomplete="off" spellcheck="false"
+              placeholder="XXXXX-XXXXX" aria-label="Recovery code">
+            <button id="claim-go" type="submit">Carry on</button>
+          </form>
+          <p id="claim-msg" class="claim-msg" role="status"></p>
+        </section>
       </div>
     </div>
   </div>

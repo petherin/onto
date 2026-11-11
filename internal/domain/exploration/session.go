@@ -74,8 +74,8 @@ const (
 // transition on a given axis, so the number of entries for a mode always
 // equals that axis's current level.
 type ContextTransition struct {
-	Mode     universe.TravelModeVO
-	OriginID string
+	Mode     universe.TravelModeVO `json:"mode"`
+	OriginID string                `json:"origin"`
 }
 
 // NewEntity creates an Entity positioned at the given location and coordinate.

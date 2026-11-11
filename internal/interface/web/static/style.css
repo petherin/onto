@@ -214,6 +214,11 @@ body { display: flex; flex-direction: column; }
 .help-axis-what { grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
 /* Authoritative further-reading links (Wikipedia, etc.) for the more exotic
    concepts. They open in a new tab; the ↗ glyph marks them as external. */
+.help-traveller { margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 10px; }
+.traveller-code code { font-size: 1.2em; letter-spacing: 0.08em; user-select: all; }
+.claim-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.claim-form input { flex: 1 1 140px; min-width: 0; font: inherit; padding: 4px 8px; text-transform: uppercase; }
+.claim-msg { min-height: 1.2em; opacity: 0.8; }
 .help-axis-refs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .help-ref { font-size: 11px; color: var(--accent); text-decoration: none; border-bottom: 1px dotted currentColor; }
 .help-ref:hover { color: var(--ink); }

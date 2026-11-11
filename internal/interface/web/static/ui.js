@@ -5,7 +5,7 @@
 // views to follow.
 
 import { axisActive, escapeHtml, HUD_AXES, modeStyle, TRANSITIONS_BY_COST } from "./logic.js";
-import { resetMap, run, runMove, state } from "./api.js";
+import { claim, player, resetMap, run, runMove, state } from "./api.js";
 import { emit } from "./views.js";
 
 const brandEl = document.getElementById("brand");
@@ -280,7 +280,29 @@ renderLabels();
       );
     }).join("");
   }
-  const open = () => modal.classList.remove("hidden");
+  // Your traveller: the recovery code, and a form to carry on as another.
+  const traveller = document.getElementById("traveller");
+  const codeEl = document.getElementById("player-code");
+  const claimForm = document.getElementById("claim-form");
+  const claimInput = document.getElementById("claim-code");
+  const claimMsg = document.getElementById("claim-msg");
+  const showTraveller = async () => {
+    if (!traveller) return;
+    const p = await player();
+    traveller.classList.toggle("hidden", !!p.shared || !p.code);
+    if (p.code) codeEl.textContent = p.code;
+  };
+  if (claimForm) {
+    claimForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const code = claimInput.value.trim();
+      if (!code) return;
+      const err = await claim(code);
+      claimMsg.textContent = err || "Welcome back.";
+      if (!err) { claimInput.value = ""; await showTraveller(); }
+    });
+  }
+  const open = () => { modal.classList.remove("hidden"); if (claimMsg) claimMsg.textContent = ""; showTraveller(); };
   const close = () => modal.classList.add("hidden");
   openBtn.addEventListener("click", open);
   if (closeBtn) closeBtn.addEventListener("click", close);

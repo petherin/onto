@@ -18,3 +18,8 @@ Personal bests on the daily expeditions are kept beside it, in `bests.json`,
 the reality moves you have learned in `unlocks.json`, and your field journal
 and achievements in `journal.json` (none committed; `ONTO_BESTS_FILE`,
 `ONTO_UNLOCKS_FILE` and `ONTO_JOURNAL_FILE` move them).
+
+The browser version gives each player a game of their own, kept in the SQLite
+database `onto.db` here (with its `-wal` and `-shm` files; `ONTO_DB_FILE` moves
+it). The files above are used only by the command line and by the browser
+version run with `ONTO_SHARED_GAME=1`.

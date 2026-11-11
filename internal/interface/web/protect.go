@@ -62,12 +62,12 @@ func maxLocationsFromEnv() int {
 
 // mapFull reports whether command must be refused because the map has reached
 // its cap. Called with s.mu held.
-func (s *Server) mapFull(command string) bool {
+func (s *Server) mapFull(g *game, command string) bool {
 	fields := strings.Fields(command)
 	if len(fields) == 0 || readOnlyCommands[strings.ToLower(fields[0])] {
 		return false
 	}
-	return s.app.LocationCount() >= s.maxLocations
+	return g.app.LocationCount() >= s.maxLocations
 }
 
 // clientIP identifies the client for the lockout and rate limit. On Fly.io

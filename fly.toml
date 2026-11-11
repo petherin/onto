@@ -1,13 +1,12 @@
 # Fly.io deployment for the Onto browser Reality Map (cmd/web).
 #
 # One small machine runs the single-binary web server; a 1 GB volume at /data
-# holds the saved universe (ONTO_DATA_FILE). The machine stops itself when idle
+# holds every player's game, in the SQLite database ONTO_DB_FILE. The machine stops itself when idle
 # (saving first — the server saves on SIGINT/SIGTERM) and starts again on the
 # next visit.
 #
-# Keep it to ONE machine: the server holds a single game in memory, so a second
-# machine would be a second, separate game (and a volume can only attach to one
-# machine anyway). First-time setup and deploys: see "Cloud deployment" in
+# Keep it to ONE machine: the database lives on the volume, and a volume can
+# only attach to one machine. First-time setup and deploys: see "Cloud deployment" in
 # README.md, or `make fly-setup` then `make deploy`.
 
 # App names are global on Fly.io — change this to something unique to you
@@ -26,6 +25,7 @@ kill_timeout = "10s"
 [env]
   ONTO_WEB_ADDR = ":8090"
   ONTO_DATA_FILE = "/data/locations.json"
+  ONTO_DB_FILE = "/data/onto.db"
   # The site is password-protected: the server refuses to start unless the Fly
   # secret ONTO_WEB_PASSWORD is set (the deploy workflow sets it from the
   # GitHub secret of the same name; or run `fly secrets set ONTO_WEB_PASSWORD=...`).

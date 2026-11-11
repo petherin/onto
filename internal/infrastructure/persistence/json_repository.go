@@ -35,7 +35,18 @@ func (r *JSONRepository) Load() (*universe.Aggregate, error) {
 	if err != nil {
 		return nil, err
 	}
+	return DecodeUniverse(data)
+}
 
+// EncodeUniverse is a universe in the saved form (the JSON the repository
+// writes).
+func EncodeUniverse(u *universe.Aggregate) ([]byte, error) {
+	return json.MarshalIndent(serialized{Locations: u.AllLocations(), Edges: u.AllEdgesFlat()}, "", "  ")
+}
+
+// DecodeUniverse rebuilds a universe from its saved form, upgrading saves
+// written by older versions on the way.
+func DecodeUniverse(data []byte) (*universe.Aggregate, error) {
 	var s serialized
 	if err := json.Unmarshal(data, &s); err != nil {
 		return nil, err
@@ -224,12 +235,7 @@ func mergeCoordinate(c, defaults universe.CoordinateVO) universe.CoordinateVO {
 // The parent directory is created if it doesn't exist yet (e.g. on a fresh
 // checkout, before any runtime save file has been written).
 func (r *JSONRepository) Save(u *universe.Aggregate) error {
-	s := serialized{
-		Locations: u.AllLocations(),
-		Edges:     u.AllEdgesFlat(),
-	}
-
-	data, err := json.MarshalIndent(s, "", "  ")
+	data, err := EncodeUniverse(u)
 	if err != nil {
 		return err
 	}

@@ -85,33 +85,33 @@ func TestBrowsableURL(t *testing.T) {
 // completes the journey back to the start location.
 func TestExecute_HomeConfirmHandshake(t *testing.T) {
 	s := newTestServer(t)
-	start := s.app.Snapshot().Location
+	start := s.single.app.Snapshot().Location
 
-	s.execute("travel station")
+	s.execute(s.single, "travel station")
 
-	plan := s.execute("home")
-	require.True(t, s.awaitingHomeConfirm, "home should arm confirmation from a routable location")
+	plan := s.execute(s.single, "home")
+	require.True(t, s.single.awaitingHomeConfirm, "home should arm confirmation from a routable location")
 	assert.Contains(t, plan, "Route home")
 	assert.True(t, facade.NeedsHomeConfirm(plan))
 
-	s.execute("y")
-	assert.False(t, s.awaitingHomeConfirm, "confirmation flag clears after y")
-	assert.Equal(t, start, s.app.Snapshot().Location)
+	s.execute(s.single, "y")
+	assert.False(t, s.single.awaitingHomeConfirm, "confirmation flag clears after y")
+	assert.Equal(t, start, s.single.app.Snapshot().Location)
 }
 
 // TestExecute_HomeCancel confirms answering 'n' cancels the journey without
 // moving the traveller.
 func TestExecute_HomeCancel(t *testing.T) {
 	s := newTestServer(t)
-	s.execute("travel station")
+	s.execute(s.single, "travel station")
 
-	s.execute("home")
-	require.True(t, s.awaitingHomeConfirm)
+	s.execute(s.single, "home")
+	require.True(t, s.single.awaitingHomeConfirm)
 
-	resp := s.execute("n")
+	resp := s.execute(s.single, "n")
 	assert.Equal(t, "Cancelled.", resp)
-	assert.False(t, s.awaitingHomeConfirm)
-	assert.Equal(t, "station", s.app.Snapshot().Location, "cancelling must not move the traveller")
+	assert.False(t, s.single.awaitingHomeConfirm)
+	assert.Equal(t, "station", s.single.app.Snapshot().Location, "cancelling must not move the traveller")
 }
 
 // TestExecute_TerminalHome_NoConfirmPrompt covers the guard that a terminal
@@ -124,9 +124,9 @@ func TestExecute_HomeCancel(t *testing.T) {
 func TestExecute_TerminalHome_NoConfirmPrompt(t *testing.T) {
 	s := newTestServer(t)
 
-	resp := s.execute("home")
+	resp := s.execute(s.single, "home")
 	assert.Contains(t, resp, facade.MsgAlreadyHome)
-	assert.False(t, s.awaitingHomeConfirm)
+	assert.False(t, s.single.awaitingHomeConfirm)
 }
 
 // TestHandlers exercises the JSON API over httptest: state is served, execute
@@ -159,12 +159,12 @@ func TestReset_RestoresStartingMap(t *testing.T) {
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
 
-	starterIDs := s.app.GraphSnapshot().Nodes
+	starterIDs := s.single.app.GraphSnapshot().Nodes
 	require.Len(t, starterIDs, 6, "the starter map has six nodes")
 
 	// Grow the graph with a reality transition; the branch adds new locations.
 	postJSON(t, srv.URL+"/api/execute", `{"command":"shift"}`, &stateDTO{})
-	grown := s.app.GraphSnapshot()
+	grown := s.single.app.GraphSnapshot()
 	require.Greater(t, len(grown.Nodes), len(starterIDs), "shift must branch new locations onto the map")
 
 	var reset stateDTO
@@ -200,9 +200,9 @@ func nodesByID(g facade.GraphSnapshot) map[string]facade.NodeSnapshot {
 // from — proving the flag recomputes per location rather than being baked in once.
 func TestGraphSnapshot_Reachability(t *testing.T) {
 	s := newTestServer(t)
-	start := s.app.Snapshot().Location
+	start := s.single.app.Snapshot().Location
 
-	g := s.app.GraphSnapshot()
+	g := s.single.app.GraphSnapshot()
 	nodes := nodesByID(g)
 	require.Contains(t, nodes, start, "start location must appear in the graph")
 	assert.False(t, nodes[start].Reachable, "the current location is never marked reachable")
@@ -223,8 +223,8 @@ func TestGraphSnapshot_Reachability(t *testing.T) {
 	// stays reachable, proving the flag recomputes per location rather than being
 	// baked in once. The seed edges are now two-way, so park routes back to home
 	// and on to station and city-centre.
-	s.execute("travel park")
-	nodes = nodesByID(s.app.GraphSnapshot())
+	s.execute(s.single, "travel park")
+	nodes = nodesByID(s.single.app.GraphSnapshot())
 	assert.False(t, nodes["park"].Reachable, "the new current location is not reachable")
 	for _, id := range []string{start, "station", "city-centre"} {
 		assert.Truef(t, nodes[id].Reachable, "%s is reachable back from park now the seed world is two-way", id)
@@ -308,7 +308,7 @@ func TestScenePicture_DrawsEveryVisual(t *testing.T) {
 	}
 
 	s := newTestServer(t)
-	for _, n := range s.app.GraphSnapshot().Nodes {
+	for _, n := range s.single.app.GraphSnapshot().Nodes {
 		assert.Truef(t, strings.Contains(look, `"`+n.ID+`"`), "look.js PLACES must have a drawing for %q", n.ID)
 	}
 }
@@ -403,7 +403,7 @@ func TestServe_SavesOnShutdown(t *testing.T) {
 	data, err := os.ReadFile(dataFile)
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "Q1", "the shifted-to branch was saved")
-	assert.False(t, s.app.IsDirty())
+	assert.False(t, s.single.app.IsDirty())
 }
 
 // TestPassword_ProtectsEverythingButHealthz: with a password set, the page and
@@ -441,7 +441,7 @@ func TestPassword_ProtectsEverythingButHealthz(t *testing.T) {
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
-	assert.False(t, s.app.IsDirty(), "the rejected request did nothing")
+	assert.False(t, s.single.app.IsDirty(), "the rejected request did nothing")
 }
 
 // TestPassword_OpenWhenUnset: with no password (local play) everything is open.
