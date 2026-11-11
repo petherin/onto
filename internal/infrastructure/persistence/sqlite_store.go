@@ -247,6 +247,7 @@ var errNoMap = errors.New("no saved map")
 // IsNoMap reports whether err says a player has no saved map yet.
 func IsNoMap(err error) bool { return errors.Is(err, errNoMap) }
 
+// Load returns the player's saved map (an error IsNoMap reports for none).
 func (u playerUniverse) Load() (*universe.Aggregate, error) {
 	data, ok, err := u.p.s.get(u.p.id, KindUniverse)
 	if err != nil {
@@ -258,6 +259,7 @@ func (u playerUniverse) Load() (*universe.Aggregate, error) {
 	return DecodeUniverse(data)
 }
 
+// Save keeps a as the player's map.
 func (u playerUniverse) Save(a *universe.Aggregate) error {
 	data, err := EncodeUniverse(a)
 	if err != nil {

@@ -38,7 +38,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer lobby.Close()
+	defer func() {
+		if err := lobby.Close(); err != nil {
+			log.Print(err)
+		}
+	}()
 	log.Printf("Each player has their own game, kept in %s", cfg.DBFile)
 	if err := web.RunPlayers(lobby, addr); err != nil {
 		log.Print(err)

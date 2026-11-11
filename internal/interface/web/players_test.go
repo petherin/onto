@@ -33,7 +33,7 @@ func (b *browser) post(path string, body any) (*http.Response, stateDTO) {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := b.c.Do(req)
 	require.NoError(b.t, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var st stateDTO
 	_ = json.NewDecoder(resp.Body).Decode(&st)
 	return resp, st
@@ -49,7 +49,7 @@ func (b *browser) code() string {
 	b.t.Helper()
 	resp, err := b.c.Get(b.url + "/api/player")
 	require.NoError(b.t, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var out struct{ Code string }
 	require.NoError(b.t, json.NewDecoder(resp.Body).Decode(&out))
 	return out.Code
@@ -82,7 +82,7 @@ func TestPlayers_EachHasTheirOwnGameKeptBetweenVisits(t *testing.T) {
 	require.NoError(t, lobby.Close())
 	srv, lobby = playersServer(t, db)
 	defer srv.Close()
-	defer lobby.Close()
+	defer func() { _ = lobby.Close() }()
 	alice.url, bob.url = srv.URL, srv.URL
 	st := alice.run("where")
 	require.Equal(t, "Q1", st.Session.Quantum, "kept")
@@ -110,17 +110,17 @@ func TestPlayers_NewTravellersAreRateLimited(t *testing.T) {
 	t.Setenv("ONTO_NEW_PLAYERS_PER_HOUR", "2")
 	lobby, err := bootstrap.NewLobby(bootstrap.Config{StartLocation: "home", Game: true, DBFile: db})
 	require.NoError(t, err)
-	defer lobby.Close()
+	defer func() { _ = lobby.Close() }()
 	srv := httptest.NewServer(NewPlayersServer(lobby).Handler())
 	defer srv.Close()
 	for i := 0; i < 2; i++ {
 		resp, err := http.Get(srv.URL + "/api/state")
 		require.NoError(t, err)
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		require.Equal(t, http.StatusOK, resp.StatusCode)
 	}
 	resp, err := http.Get(srv.URL + "/api/state")
 	require.NoError(t, err)
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	require.Equal(t, http.StatusTooManyRequests, resp.StatusCode, "a cookie-less client can't make travellers without end")
 }

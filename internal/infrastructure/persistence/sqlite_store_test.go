@@ -63,7 +63,7 @@ func TestStore_PlayersKeepTheirOwn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	defer func() { _ = s.Close() }()
 	if bests, _ := s.Player(a).Bests().Load(); bests["daily-x"].Stars != 3 {
 		t.Fatal("bests kept")
 	}
