@@ -13,10 +13,17 @@ export let state = null;
 
 // ── Server API and applying new state ────────────────────────────────────────
 
+// API_TIMEOUT_MS is how long a request may take before it is given up: a
+// phone's connection can stall without failing, and a move left waiting for
+// ever would leave the walk unable to go through any portal.
+export const API_TIMEOUT_MS = 20000;
+
 async function api(path, body) {
+  /** @type {RequestInit} */
   const opts = body
     ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
     : {};
+  if (typeof AbortSignal.timeout === "function") opts.signal = AbortSignal.timeout(API_TIMEOUT_MS);
   const res = await fetch(path, opts);
   if (!res.ok) throw new Error(`${path} responded ${res.status}`);
   return res.json();
