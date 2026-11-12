@@ -5,8 +5,31 @@
 
 // seePixels runs fn over every pixel of the canvas c draws on, with luminance
 // l and an edge strength e (how sharply the brightness changes), and the
-// canvas size w × h, for the observers who see the world differently.
+// canvas size w × h, for the observers who see the world differently. A big
+// canvas (a phone's sharp screen) is filtered at a smaller size and drawn
+// back up, so an observer's eyes cost a frame no more than SEE_PIXELS do.
+export const SEE_PIXELS = 90000;
+let small = null;
 export function seePixels(c, fn) {
+  const W = c.canvas.width, H = c.canvas.height;
+  const k = Math.sqrt(SEE_PIXELS / (W * H));
+  if (k >= 1) { filterPixels(c, fn); return; }
+  const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+  if (!small) {
+    const canvas = typeof OffscreenCanvas === "function" ? new OffscreenCanvas(w, h) : document.createElement("canvas");
+    small = canvas.getContext("2d", { willReadFrequently: true });
+  }
+  if (small.canvas.width !== w || small.canvas.height !== h) { small.canvas.width = w; small.canvas.height = h; }
+  small.drawImage(c.canvas, 0, 0, W, H, 0, 0, w, h);
+  filterPixels(small, fn);
+  c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalAlpha = 1; c.globalCompositeOperation = "copy"; c.filter = "none"; c.imageSmoothingEnabled = true;
+  c.drawImage(small.canvas, 0, 0, w, h, 0, 0, W, H);
+  c.restore();
+}
+
+function filterPixels(c, fn) {
   const W = c.canvas.width, H = c.canvas.height;
   const img = c.getImageData(0, 0, W, H);
   const d = img.data;
