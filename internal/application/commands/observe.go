@@ -46,7 +46,13 @@ func (c *ObserveCommand) Execute() (*ObserveResult, error) {
 		return nil, ErrObserverUnchanged
 	}
 
-	destID := c.Session.NextObserverID(observerID(observer))
+	// Seeing as a human again is the place itself, not a copy of it with a
+	// human observer marked on: home seen as a human is home.
+	token := observerID(observer)
+	if observer == universe.DefaultCoordinateVO().Observer {
+		token = ""
+	}
+	destID := c.Session.NextObserverID(token)
 	if err := universe.BranchObserver(c.Universe, c.Session.Location(), c.Session.Coordinate(), locationName(c.Universe, c.Session.Location()), destID, observer); err != nil {
 		return nil, err
 	}

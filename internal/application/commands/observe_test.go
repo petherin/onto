@@ -41,6 +41,25 @@ func TestObserveCommand_TheSameObserverHoweverItIsTyped(t *testing.T) {
 	_, err = (&commands.ObserveCommand{Universe: u, Session: upper, Observer: "human"}).Execute()
 	require.NoError(t, err)
 	assert.Equal(t, loc.Coordinate.OntoAddress(), upper.Coordinate().OntoAddress(), "a human again is home's own reality")
+	assert.Equal(t, "home", upper.Location(), "and home itself, not a copy of it")
+}
+
+func TestObserveCommand_HumanAgainIsHomeForTheObjective(t *testing.T) {
+	u := mocks.NewTestUniverse()
+	loc, _ := u.GetLocation("home")
+	sess := exploration.NewEntity("home", loc.Coordinate)
+	dog := loc.Coordinate
+	dog.Observer = "dog"
+	sess.SetTargets([]universe.CoordinateVO{dog})
+	_, err := (&commands.ObserveCommand{Universe: u, Session: sess, Observer: "dog"}).Execute()
+	require.NoError(t, err)
+	require.True(t, sess.ReachedTarget(), "the objective is seeing home as a dog")
+
+	_, err = (&commands.ObserveCommand{Universe: u, Session: sess, Observer: "Human"}).Execute()
+
+	require.NoError(t, err)
+	assert.Equal(t, "home", sess.Location())
+	assert.Equal(t, 1, sess.ObjectiveIndex(), "back home as a human banks the objective")
 }
 
 func TestObserveCommand_ReturnsToPreviousPerspective(t *testing.T) {
