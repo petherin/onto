@@ -29,7 +29,9 @@ var lib library
 func (l *library) open(dir string) []byte {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.shut()
+	if err := l.shut(); err != nil {
+		return failure(err)
+	}
 	if dir == "" {
 		return failure(errors.New("no save folder given"))
 	}
