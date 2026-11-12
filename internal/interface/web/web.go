@@ -31,11 +31,6 @@ import (
 //go:embed static/*
 var staticFS embed.FS
 
-const (
-	msgGoodbye = "Goodbye."
-	cmdHome    = "home"
-)
-
 // Server serves the game to browsers: one shared game (NewServer), or a
 // game of their own for each player, kept between visits (NewPlayersServer;
 // players.go).
@@ -80,7 +75,7 @@ type stateDTO struct {
 // Handler.
 func NewServer(app *facade.App) *Server {
 	return &Server{
-		single:       &game{app: app},
+		single:       newGame("", app),
 		auth:         newAuthLimiter(),
 		commands:     newRateLimiter(cmdRatePerSec, cmdBurst),
 		maxLocations: maxLocationsFromEnv(),
@@ -318,7 +313,7 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer g.mu.Unlock()
-	g.awaitingHomeConfirm = false
+	g.con.Cancel()
 	response := g.app.Reset()
 	s.keep(g)
 	s.writeState(w, g, response)
@@ -327,34 +322,7 @@ func (s *Server) handleReset(w http.ResponseWriter, r *http.Request) {
 // execute runs one command line, mirroring the CLI's two-step 'home' flow.
 // It never terminates the process; an 'exit' command just saves and reports.
 // Callers hold g.mu.
-func (s *Server) execute(g *game, line string) string {
-	line = strings.TrimSpace(line)
-	if line == "" {
-		return ""
-	}
-	if g.awaitingHomeConfirm {
-		g.awaitingHomeConfirm = false
-		if strings.EqualFold(line, "y") {
-			return g.app.GoHomeConfirm()
-		}
-		return "Cancelled."
-	}
-	fields := strings.Fields(line)
-	if fields[0] == cmdHome {
-		plan := g.app.GoHome()
-		if facade.NeedsHomeConfirm(plan) {
-			g.awaitingHomeConfirm = true
-		}
-		return plan
-	}
-	response := g.app.Execute(line)
-	if response == msgGoodbye {
-		if err := g.app.SaveIfDirty(); err != nil {
-			return "Warning: failed to save: " + err.Error()
-		}
-	}
-	return response
-}
+func (s *Server) execute(g *game, line string) string { return g.con.Run(line) }
 
 // writeState serialises the game's current state (plus an optional response
 // string) to the response writer as JSON. Callers must hold g.mu.
@@ -365,7 +333,7 @@ func (s *Server) writeState(w http.ResponseWriter, g *game, response string) {
 		Look:                app.Look(),
 		Response:            response,
 		Dirty:               app.IsDirty() && s.players == nil,
-		AwaitingHomeConfirm: g.awaitingHomeConfirm,
+		AwaitingHomeConfirm: g.con.AwaitingHomeConfirm(),
 		CanRollQuest:        app.CanRollQuest(),
 		Game:                app.GameMode(),
 		Session:             app.Snapshot(),

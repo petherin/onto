@@ -95,6 +95,20 @@ test: test-js          ## Run all tests (Go + front-end JS)
 test-js:               ## Run the front-end JS unit tests (requires Node.js)
 	cd internal/interface/web && node --test
 
+# The game as a native library for the desktop client (clients/godot):
+# libonto.dylib on macOS, libonto.so on Linux, libonto.dll on Windows, with
+# libonto.h beside it, in bin/. Needs a C compiler (cgo).
+LIBONTO_EXT := $(if $(filter darwin,$(shell go env GOOS)),dylib,$(if $(filter windows,$(shell go env GOOS)),dll,so))
+
+.PHONY: libonto
+libonto:               ## Build the game as a native library for the desktop client (needs a C compiler)
+	CGO_ENABLED=1 go build -buildmode=c-shared -o bin/libonto.$(LIBONTO_EXT) ./cmd/libonto
+
+.PHONY: libonto-test
+libonto-test: libonto  ## Build libonto and play it from a small C program
+	$(CC) -o bin/libonto-smoke cmd/libonto/testdata/smoke.c -Ibin -Lbin -lonto -Wl,-rpath,$(CURDIR)/bin
+	ONTO_UNLOCK_ALL=1 bin/libonto-smoke
+
 .PHONY: lint-js
 lint-js:               ## Lint and type-check the front-end JS (requires Node.js)
 	cd internal/interface/web && npm ci && npm run lint

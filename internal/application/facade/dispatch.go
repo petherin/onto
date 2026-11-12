@@ -170,7 +170,7 @@ func (a *App) dispatch(input string) string {
 	case "journal":
 		return a.JournalText()
 	case "exit":
-		return "Goodbye."
+		return GoodbyeMessage
 	default:
 		if suggestion := a.suggestCommand(cmd); suggestion != "" {
 			return fmt.Sprintf("Unknown command: %s\n\nDid you mean '%s'?\n\n%s", cmd, suggestion, a.Help())
