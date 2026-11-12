@@ -23,6 +23,9 @@ updates:
     directory: /deploy/web
     schedule:
       interval: weekly
+  # The browser tests' Playwright. A bump needs the Browser smoke test's
+  # container image (mcr.microsoft.com/playwright in ci.yml) moved to the same
+  # version in the same PR, or the test finds no browser.
   - package-ecosystem: npm
     directory: /internal/interface/web/e2e
     schedule:
@@ -35,3 +38,14 @@ updates:
     groups:
       lint:
         patterns: ["*"]
+    ignore:
+      # ESLint 10 pulls in a minimatch with a denial-of-service advisory
+      # (GHSA-g3hv-75wg-m249); stay on 9 until it no longer does.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
+      # TypeScript 7 (the native compiler) skips files marked // @ts-check
+      # when checkJs is off, so 'npm run lint' would check nothing; stay on 5.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
