@@ -247,6 +247,12 @@ test("plays moves from the scene view", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+// The 3D world's tests draw with three.js on the CPU (no GPU here): two at
+// once starve each other of time, so these run one after another, in a
+// worker of their own, while the lighter tests run alongside.
+test.describe("the 3D world", () => {
+test.describe.configure({ mode: "default" });
+
 test("draws the 3D world with three.js, through a change of reality", async ({ page }) => {
   // three.js even where WebGL is drawn in software (as on CI), which would
   // otherwise keep plain WebGL: too slow there to walk about, but enough to
@@ -395,6 +401,7 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
 
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
+});
 });
 
 test("sets out on the day's expedition and finds the first artefact by walking to it", async ({ page }) => {

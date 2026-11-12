@@ -13,10 +13,11 @@ export default defineConfig({
   testMatch: "*.spec.mjs",
   forbidOnly: !!process.env.CI,
   // Each test's browser is a traveller of its own, with a game of its own
-  // on the server, so the tests can run side by side. Two at a time suits a
-  // CI runner's four cores: the 3D tests draw on the CPU.
+  // on the server, so the tests can run side by side. But every page opens
+  // on the walkable world, drawn on the CPU here (no GPU): on CI's runner two
+  // at once starve each other, so there they run one at a time.
   fullyParallel: true,
-  workers: process.env.CI ? 2 : undefined,
+  workers: process.env.CI ? 1 : undefined,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {
