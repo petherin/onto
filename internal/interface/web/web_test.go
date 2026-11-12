@@ -90,12 +90,12 @@ func TestExecute_HomeConfirmHandshake(t *testing.T) {
 	s.execute(s.single, "travel station")
 
 	plan := s.execute(s.single, "home")
-	require.True(t, s.single.awaitingHomeConfirm, "home should arm confirmation from a routable location")
+	require.True(t, s.single.con.AwaitingHomeConfirm(), "home should arm confirmation from a routable location")
 	assert.Contains(t, plan, "Route home")
 	assert.True(t, facade.NeedsHomeConfirm(plan))
 
 	s.execute(s.single, "y")
-	assert.False(t, s.single.awaitingHomeConfirm, "confirmation flag clears after y")
+	assert.False(t, s.single.con.AwaitingHomeConfirm(), "confirmation flag clears after y")
 	assert.Equal(t, start, s.single.app.Snapshot().Location)
 }
 
@@ -106,11 +106,11 @@ func TestExecute_HomeCancel(t *testing.T) {
 	s.execute(s.single, "travel station")
 
 	s.execute(s.single, "home")
-	require.True(t, s.single.awaitingHomeConfirm)
+	require.True(t, s.single.con.AwaitingHomeConfirm())
 
 	resp := s.execute(s.single, "n")
 	assert.Equal(t, "Cancelled.", resp)
-	assert.False(t, s.single.awaitingHomeConfirm)
+	assert.False(t, s.single.con.AwaitingHomeConfirm())
 	assert.Equal(t, "station", s.single.app.Snapshot().Location, "cancelling must not move the traveller")
 }
 
@@ -126,7 +126,7 @@ func TestExecute_TerminalHome_NoConfirmPrompt(t *testing.T) {
 
 	resp := s.execute(s.single, "home")
 	assert.Contains(t, resp, facade.MsgAlreadyHome)
-	assert.False(t, s.single.awaitingHomeConfirm)
+	assert.False(t, s.single.con.AwaitingHomeConfirm())
 }
 
 // TestHandlers exercises the JSON API over httptest: state is served, execute

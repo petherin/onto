@@ -37,9 +37,14 @@ type game struct {
 	id   string // the player's ("" for the one shared game)
 	app  *facade.App
 	used time.Time
-	// awaitingHomeConfirm mirrors the CLI two-step 'home' flow: GoHome
-	// shows the plan, and the next 'y' confirms via GoHomeConfirm.
-	awaitingHomeConfirm bool
+	// con plays the game a line at a time, the two steps of going home
+	// among them.
+	con *facade.Console
+}
+
+// newGame is the game of the player id ("" for the one shared game).
+func newGame(id string, app *facade.App) *game {
+	return &game{id: id, app: app, con: facade.NewConsole(app)}
 }
 
 // Tuning for games held in memory, and new players.
@@ -127,7 +132,8 @@ func (s *Server) load(id string) (*game, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &game{id: id, app: app, used: now}
+	g := newGame(id, app)
+	g.used = now
 	s.games[id] = g
 	return g, nil
 }

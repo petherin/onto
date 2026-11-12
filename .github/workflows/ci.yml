@@ -27,6 +27,9 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go test ./...
+      # The game built as the desktop client's native library, and played
+      # from C as the client plays it.
+      - run: make libonto-test
 
   test-js:
     name: Test (JS)
