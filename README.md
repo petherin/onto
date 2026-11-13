@@ -25,6 +25,8 @@ Onto is an experimental CLI for navigating reality as a coordinate system.
 
 There are two ways to play. Both run the same game on the same saved map
 (`data/locations.json`); they just look different. Both need Go installed.
+There is also a desktop client in 3D, made with Godot, which plays the game
+on your own computer: see [clients/godot](clients/godot/README.md).
 
 | Command | What you get |
 |---|---|
@@ -728,7 +730,7 @@ Five layers, each importing only inward:
 | Application facade | `internal/application/facade/` | Delivery-agnostic entry point; dispatches input strings to commands/queries and formats results as strings |
 | Infrastructure | `internal/infrastructure/` | JSON persistence — implements the domain repository interface |
 | Bootstrap | `internal/bootstrap/` | Wires infrastructure to domain at startup; only `cmd/` entry points import this |
-| Interface | `internal/interface/cli/`, `internal/interface/web/` | Thin delivery wrappers — a readline REPL and a browser Reality Map served over a JSON API; all delegate every command to the facade |
+| Interface | `internal/interface/cli/`, `internal/interface/web/`, `internal/interface/native/` | Thin delivery wrappers — a readline REPL, a browser Reality Map served over a JSON API, and the game played in-process for the desktop client (built as a native library by `cmd/libonto`, linked into `clients/godot`); all delegate every command to the facade |
 
 The domain defines the types and interfaces; every other layer depends on it, never the reverse. The interface packages depend only on the application facade, not on each other. See [docs/DDD.md](docs/DDD.md) for how DDD patterns are applied here.
 

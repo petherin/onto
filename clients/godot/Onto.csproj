@@ -1,0 +1,15 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <!-- The desktop client: Godot 4.7 (.NET) drawing the game, which it links
+       in as a native library (libonto, from cmd/libonto: 'make godot'). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Onto</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The binding's tests are a project of their own. -->
+    <Compile Remove="tests/**" />
+  </ItemGroup>
+</Project>

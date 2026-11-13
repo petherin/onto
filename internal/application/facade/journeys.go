@@ -34,6 +34,11 @@ type JourneyOption struct {
 	Kind        JourneyKind
 	Target      string
 	Description string
+	// Command is the line that makes the journey, Mode the way it goes (the
+	// travel mode, or the reality axis moved along) and Cost what it costs.
+	Command string
+	Mode    universe.TravelModeVO
+	Cost    float64
 }
 
 // levelJourney is how one level axis appears in the journey menu: the
@@ -45,18 +50,19 @@ type levelJourney struct {
 	label         string // the axis as named in the forward option
 	command       string // the command the forward option runs
 	backText      string // the return option's description
+	backCommand   string // the command the return option runs
 }
 
 // levelJourneys lists the level axes cheapest-first by forward cost: drift
 // (5), simulate (10), shift (20), hubble (800), universe (5,000),
 // mathematical (50,000).
 var levelJourneys = []levelJourney{
-	{universe.ConsensusAxis, JourneyDrift, JourneyAlign, "consensus divergence", "drift", "Return toward shared consensus (align)"},
-	{universe.SimulationAxis, JourneySimulate, JourneySimulateBack, "simulation", "simulate", fmt.Sprintf("Exit one simulation layer (simulate back, %.0f)", universe.SimulationExitCost)},
-	{universe.QuantumAxis, JourneyShift, JourneyShiftBack, "quantum", "shift", "Return to the previous quantum branch (shift back)"},
-	{universe.HubbleAxis, JourneyHubble, JourneyHubbleBack, "Hubble volume", "hubble", "Return to the previous Hubble volume (hubble back)"},
-	{universe.UniverseAxis, JourneyUniverse, JourneyUniverseBack, "universe", "universe", "Return to the previous bubble universe (universe back)"},
-	{universe.MathematicsAxis, JourneyMathematical, JourneyMathematicalBack, "mathematics", "mathematical", "Return to the previous mathematical structure (mathematical back)"},
+	{universe.ConsensusAxis, JourneyDrift, JourneyAlign, "consensus divergence", "drift", "Return toward shared consensus (align)", "align"},
+	{universe.SimulationAxis, JourneySimulate, JourneySimulateBack, "simulation", "simulate", fmt.Sprintf("Exit one simulation layer (simulate back, %.0f)", universe.SimulationExitCost), "simulate back"},
+	{universe.QuantumAxis, JourneyShift, JourneyShiftBack, "quantum", "shift", "Return to the previous quantum branch (shift back)", "shift back"},
+	{universe.HubbleAxis, JourneyHubble, JourneyHubbleBack, "Hubble volume", "hubble", "Return to the previous Hubble volume (hubble back)", "hubble back"},
+	{universe.UniverseAxis, JourneyUniverse, JourneyUniverseBack, "universe", "universe", "Return to the previous bubble universe (universe back)", "universe back"},
+	{universe.MathematicsAxis, JourneyMathematical, JourneyMathematicalBack, "mathematics", "mathematical", "Return to the previous mathematical structure (mathematical back)", "mathematical back"},
 }
 
 // JourneyOptions builds the ordered list of possible journeys from a set of
@@ -79,6 +85,9 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 				Kind:        JourneyTravel,
 				Target:      edge.To,
 				Description: fmt.Sprintf("%s (%s, %.0f — travel %s)", a.locationName(edge.To), string(edge.Mode), edge.Cost, edge.To),
+				Command:     "travel " + edge.To,
+				Mode:        edge.Mode,
+				Cost:        edge.Cost,
 			})
 		case edge.IsObserverReturn():
 			hasReverseObserver = true
@@ -99,13 +108,17 @@ func (a *App) JourneyOptions(edges []universe.EdgeVO) ([]JourneyOption, bool) {
 		options = append(options, JourneyOption{
 			Kind:        j.forward,
 			Description: fmt.Sprintf("%s (%s, %.0f — %s)", j.axis.NextLevelID(a.session.Location(), coord), j.label, j.axis.ForwardCost, j.command),
+			Command:     j.command,
+			Mode:        j.axis.Mode,
+			Cost:        j.axis.ForwardCost,
 		})
 		if j.axis.Level(coord) > 0 {
-			options = append(options, JourneyOption{Kind: j.back, Description: j.backText})
+			options = append(options, JourneyOption{Kind: j.back, Description: j.backText, Command: j.backCommand, Mode: j.axis.Mode, Cost: j.axis.ReverseCost})
 		}
 	}
 	if hasReverseObserver {
-		options = append(options, JourneyOption{Kind: JourneyObserveBack, Description: "Return to the previous observer perspective (observe back)"})
+		options = append(options, JourneyOption{Kind: JourneyObserveBack, Description: "Return to the previous observer perspective (observe back)",
+			Command: "observe back", Mode: universe.ObserverShift, Cost: universe.ObserverShiftCost})
 	}
 	return options, true
 }

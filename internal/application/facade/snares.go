@@ -66,10 +66,19 @@ func (a *App) liveSnare() *game.Snare {
 	return a.play.snare
 }
 
+// holdingSnare is the snare holding the traveller, if they are still in its
+// reality. Unlike liveSnare it changes nothing, so a snapshot can ask it.
+func (a *App) holdingSnare() *game.Snare {
+	if a.play.snare != nil && realityOf(a.session.Coordinate()) == a.play.snare.Reality {
+		return a.play.snare
+	}
+	return nil
+}
+
 // snareHold refuses what the snare holding you won't let you do ("" when it
-// lets you).
+// lets you). It changes nothing (liveSnare and snareNews let a snare go).
 func (a *App) snareHold(cmd, args string) string {
-	sn := a.liveSnare()
+	sn := a.holdingSnare()
 	if sn == nil || !sn.Holds(cmd, args, a.session.Location()) {
 		return ""
 	}

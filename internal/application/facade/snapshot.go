@@ -121,6 +121,9 @@ type SessionSnapshot struct {
 	// the reality-branch suffixes ("station" for "station-q2-s1"), so a
 	// picture of the scene knows which place to draw.
 	Place string
+	// Ways are the moves on from here, for a view to offer as gates and
+	// rifts (WaySnapshot).
+	Ways []WaySnapshot
 }
 
 // PreviewSnapshot is a reality one rift away: its coordinates (as the
@@ -363,6 +366,7 @@ func (a *App) Snapshot() SessionSnapshot {
 		Peeks:    peeks,
 		Previews: previews,
 		Place:    placeOf(a.session.Location()),
+		Ways:     a.waysSnapshot(),
 	}
 	a.addProgress(&snap)
 	return snap
