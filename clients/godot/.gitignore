@@ -1,0 +1,11 @@
+# Godot's own working files, and the build.
+.godot/
+.import/
+/bin/
+/tests/bin/
+/tests/obj/
+*.dll
+*.so
+*.dylib
+*.h
+export_presets.cfg

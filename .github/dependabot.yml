@@ -1,8 +1,9 @@
 # Keeps dependencies current: Dependabot opens a PR when a new version is
 # released, and CI runs on it like any other PR. Covers the pinned GitHub
 # Actions (full commit SHAs in .github/workflows/), the Go modules, the
-# Docker base images (pinned by digest in deploy/web/Dockerfile), and the
-# browser smoke test's Playwright (internal/interface/web/e2e).
+# Docker base images (pinned by digest in deploy/web/Dockerfile), the
+# browser smoke test's Playwright (internal/interface/web/e2e), and the
+# desktop client's test packages (clients/godot/tests).
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -49,3 +50,13 @@ updates:
       # when checkJs is off, so 'npm run lint' would check nothing; stay on 5.
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+  # The desktop client's binding tests (xunit). The Godot project's own SDK
+  # version (Godot.NET.Sdk in clients/godot/Onto.csproj) is moved by hand,
+  # with the Godot editor it must match.
+  - package-ecosystem: nuget
+    directory: /clients/godot/tests
+    schedule:
+      interval: weekly
+    groups:
+      tests:
+        patterns: ["*"]

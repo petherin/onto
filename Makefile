@@ -109,6 +109,18 @@ libonto-test: libonto  ## Build libonto and play it from a small C program
 	$(CC) -o bin/libonto-smoke cmd/libonto/testdata/smoke.c -Ibin -Lbin -lonto -Wl,-rpath,$(CURDIR)/bin
 	ONTO_UNLOCK_ALL=1 bin/libonto-smoke
 
+# The desktop client (clients/godot, Godot 4.7 .NET) links the game in from
+# its own bin/; open that folder in the Godot editor after this.
+.PHONY: godot
+godot: libonto          ## Build libonto into the desktop client (clients/godot/bin) to open it in Godot
+	mkdir -p clients/godot/bin
+	cp bin/libonto.$(LIBONTO_EXT) clients/godot/bin/
+
+.PHONY: godot-test
+godot-test: libonto     ## Build the desktop client's C# and test its binding to libonto (requires the .NET 8 SDK)
+	cd clients/godot && dotnet build
+	cd clients/godot/tests && ONTO_LIB_DIR=$(CURDIR)/bin dotnet test
+
 .PHONY: lint-js
 lint-js:               ## Lint and type-check the front-end JS (requires Node.js)
 	cd internal/interface/web && npm ci && npm run lint
