@@ -21,6 +21,10 @@ public partial class Hud : CanvasLayer
     Label _where = null!, _said = null!, _notice = null!;
     LineEdit _console = null!;
     double _noticeUntil;
+    // The console has just taken the keyboard while a key may still be held
+    // (walking into a rift that asks which creature): that key's repeats
+    // are not typing ("wwwwdog").
+    bool _ignoreHeld;
 
     public override void _Ready()
     {
@@ -43,6 +47,12 @@ public partial class Hud : CanvasLayer
         bottom.AddChild(saidPanel);
         _console = new LineEdit { PlaceholderText = "type a command (help, look, journal…) — Enter to type, Esc to walk" };
         _console.AddThemeFontSizeOverride("font_size", 16);
+        _console.GuiInput += e =>
+        {
+            if (!_ignoreHeld || e is not InputEventKey key) return;
+            if (key.Echo || !key.Pressed) _console.AcceptEvent();
+            else _ignoreHeld = false; // a fresh key: typing has begun
+        };
         _console.TextSubmitted += line =>
         {
             _console.Clear();
@@ -89,6 +99,7 @@ public partial class Hud : CanvasLayer
     public void Prompt(string text)
     {
         Input.MouseMode = Input.MouseModeEnum.Visible;
+        _ignoreHeld = true;
         _console.Text = text;
         _console.GrabFocus();
         _console.CaretColumn = text.Length;
