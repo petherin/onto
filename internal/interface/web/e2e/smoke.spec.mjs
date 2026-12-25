@@ -47,7 +47,7 @@ test("opens on the street and makes moves from it", async ({ page }) => {
   const view = page.locator("#street-view");
   await expect(view).toBeVisible();
   await expect(view).toHaveAttribute("data-picture", "home");
-  await expect(page.locator("#view-mode .btn-label")).toHaveText("world");
+  await expect(page.locator("#view-mode .btn-label")).toHaveText("walk");
   await expect.poll(() => page.evaluate(() => {
     const c = /** @type {HTMLCanvasElement} */ (document.getElementById("street-picture"));
     const d = c.getContext("2d").getImageData(c.width / 2, c.height / 2, 1, 1).data;
