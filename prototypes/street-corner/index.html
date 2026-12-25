@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onto street corner</title>
+<meta name="claude:search" content="A prototype for Onto, a game about travelling between realities. One illustrated street corner stays put while you cross into other quantum branches, simulations and ways of seeing. Drag to look, keep photos of where you have been.">
+<style>
+:root{--ink:#0d0f1a;--panel:#171a2b;--line:#313654;--text:#eeeaf5;--dim:#9a9bb8;--glow:#ffc46b;color-scheme:dark}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--text);font:15px/1.4 system-ui,sans-serif}
+body{display:flex;flex-direction:column;max-width:600px;margin:0 auto;overflow:hidden}
+button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 6px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--glow)}
+button:disabled{opacity:.35}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;gap:12px}
+#where{font:13px ui-monospace,monospace;color:var(--glow)}
+#sound{padding:4px 10px;font-size:13px}
+#stage{position:relative;flex:1;min-height:0}
+canvas#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#say{position:absolute;left:12px;right:12px;bottom:10px;background:#0d0f1ad9;border:1px solid var(--line);border-radius:12px;padding:9px 12px;pointer-events:none}
+</style>
+<header><span id="where">onto://home/Q0</span><button id="sound">Sound off</button></header>
+<div id="stage"><canvas id="view" aria-label="A street corner"></canvas><div id="say" role="status">Your corner. Drag to look around, then cross over.</div></div>
+<style>
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:10px 12px 6px}
+nav b{display:block;font-size:16px}nav small{color:var(--dim);font-size:12px}
+#trail{display:flex;gap:8px;overflow-x:auto;padding:4px 12px calc(8px + env(safe-area-inset-bottom));height:78px;flex:none}
+#trail button{flex:none;padding:3px 3px 1px;background:#eeeaf5;border:0;border-radius:4px;color:#171a2b;font:10px ui-monospace,monospace}
+#trail button{max-width:53px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#trail canvas{display:block;width:45px;height:56px}
+</style>
+<nav>
+<button id="shift"><b>Shift</b><small>another branch</small></button>
+<button id="sim"><b>Simulate</b><small id="simsub">go into the screen</small></button>
+<button id="obs"><b>Observe</b><small id="obssub">see as a bat</small></button>
+</nav>
+<div id="trail" aria-label="Photos of where you have been"></div>
+<script>
+"use strict";
+const W=900,H=1200,TAU=Math.PI*2;
+const $=id=>document.getElementById(id);
+const view=$("view"),vx=view.getContext("2d");
+const mk=(w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c};
+const rnd=n=>{const s=Math.sin(n*127.1)*43758.5453;return s-Math.floor(s)};
+let state={q:0,sim:0,eye:"human"};
+let look={x:0,y:0},drag=null,anim=null,choice=null,time=0,pingAt=0;
+const calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+
+// Screen, sign, water line and flowers, measured from the Blender camera
+// one screen position per branch: the flooded set stands in front of the boards
+const SCREENS=[{x:373.9,y:813.5,w:80.4,h:107.2},{x:373.9,y:813.5,w:80.4,h:107.2},{x:417.2,y:811.8,w:84.7,h:112.9}];
+let SCR=SCREENS[0];
+const SIGN={x:178.5,y:658.2,w:450.5,h:93.0};
+const WATER=[[-56, 997], [1, 992], [55, 988], [106, 984], [154, 981], [200, 977], [243, 974], [284, 970], [323, 967], [361, 965], [396, 962], [430, 959], [463, 957], [494, 954], [524, 952], [552, 950], [580, 948], [606, 946], [631, 944], [656, 942], [679, 940], [701, 938], [723, 937], [744, 935], [764, 933], [784, 932], [803, 930], [821, 929], [839, 928], [856, 927], [872, 925], [888, 924], [904, 923], [919, 922], [933, 921], [948, 919], [961, 918], [975, 917], [988, 916]];
+const FLOWERS=[[217, 953], [227, 952], [237, 952], [246, 951], [256, 950], [265, 950], [275, 949], [284, 949], [293, 948]];
+const load=n=>{const i=new Image();i.src=n+".jpg";return i};
+const PHOTO=["home","q1","flood"].map(n=>load("p_"+n)),PLATE=["home","q1","flood"].map(n=>load("s_"+n));
+// where the picture sits once you lean: a little zoom so the edges never show
+const lean=p=>({k:1.05,x:-22+p.x*15,y:-30+p.y*18});
+const scrNow=(p,q)=>{const SCR=SCREENS[q];const l=lean(p);return{x:l.x+SCR.x*l.k,y:l.y+SCR.y*l.k,w:SCR.w*l.k,h:SCR.h*l.k}};
+const scrBuf=mk(300,400);
+
+const SAY=[
+ "Home branch. Holroyd's is open, and a red dog lead hangs by the door.",
+ "Nearly home. The door is green, there's a striped awning, and the sign is misspelt.",
+ "In this branch the river came up and stayed. One loaf floats outside, one light is on upstairs, and there are two moons."
+];
+const box=(c,x,y,w,h,f,r)=>{c.fillStyle=f;if(r&&c.roundRect){c.beginPath();c.roundRect(x,y,w,h,r);c.fill()}else c.fillRect(x,y,w,h)};
+const dot=(c,x,y,r,f)=>{c.beginPath();c.arc(x,y,r,0,TAU);c.fillStyle=f;c.fill()};
+function glow(c,x,y,r,col){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,"rgba(0,0,0,0)");c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)}
+
+// A bee's eyes, done once per photo: no red, ultraviolet pushed into the blues
+const beeCache=[];
+function beeView(q){
+ if(beeCache[q])return beeCache[q];
+ const c=mk(W,H),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(PHOTO[q],0,0,W,H);
+ const d=x.getImageData(0,0,W,H),a=d.data;
+ for(let i=0;i<a.length;i+=4){const R=a[i],G=a[i+1],B=a[i+2];
+  a[i]=Math.min(255,G*.55+B*.45);a[i+1]=Math.min(255,G*.7+R*.12);a[i+2]=Math.min(255,B*1.25+(255-R)*.22+R*.2)}
+ x.putImageData(d,0,0);return beeCache[q]=c;
+}
+
+// p is how far you're leaning
+function paint(c,s,t,p){
+ const flood=s.q===2,sim=s.sim>0,uv=s.eye==="bee",img=uv?beeView(s.q):PHOTO[s.q],l=lean(p);
+ const glitch=sim&&Math.sin(t*1.7)>.82;
+ c.save();c.translate(l.x,l.y);c.scale(l.k,l.k);
+ c.drawImage(img,0,0,W,H);
+ if(flood&&!calm){ // the water moves, only below where it meets the houses
+  c.save();c.beginPath();WATER.forEach(([x,y],i)=>i?c.lineTo(x,y+4):c.moveTo(x,y+4));c.lineTo(W+100,H);c.lineTo(-100,H);c.closePath();c.clip();
+  const top=Math.min(...WATER.map(q=>q[1]));
+  for(let y=top;y<H;y+=5){const depth=(y-top)/(H-top);c.drawImage(img,0,y,W,5,Math.sin(t*1.8+y*.11)*(1+depth*4),y,W,5)}
+  c.restore()}
+ if(sim){
+  c.drawImage(PLATE[s.q],SIGN.x,SIGN.y,SIGN.w,SIGN.h);
+  c.strokeStyle="rgba(110,255,220,.22)";c.lineWidth=1.5;c.beginPath();
+  for(let x=0;x<=W;x+=60){c.moveTo(x,0);c.lineTo(x,260)}
+  for(let y=0;y<=260;y+=52){c.moveTo(0,y);c.lineTo(W,y)}c.stroke()}
+ const SCR=SCREENS[s.q];
+ c.drawImage(scrBuf,SCR.x,SCR.y,SCR.w,SCR.h);
+ glow(c,SCR.x+SCR.w/2,SCR.y+SCR.h/2,120,"rgba(120,200,255,.14)");
+ if(uv&&!flood)for(const [x,y0] of FLOWERS){const y=y0+rnd(x)*8;glow(c,x,y,22,"rgba(255,246,120,.75)");dot(c,x,y,3,"#3d0a66")}
+ if(flood&&!calm){c.strokeStyle="rgba(205,215,255,.22)";c.lineWidth=1.2;c.beginPath();
+  for(let i=0;i<170;i++){const x=(rnd(i)*1100+t*60)%1100-80,y=(rnd(i+50)*1200+t*1100)%1200;c.moveTo(x,y);c.lineTo(x-6,y+26)}c.stroke()}
+ if(sim){box(c,0,(t*120)%1260-40,W,26,"rgba(120,255,220,.07)");
+  for(let y=0;y<H;y+=7)box(c,0,y,W,2,"rgba(0,20,30,.14)");
+  if(glitch)for(let i=0;i<7;i++){const y=rnd(i*5+Math.floor(t*9))*H;c.drawImage(img,0,y,W,18,(rnd(i+Math.floor(t*9))-.5)*120,y,W,18)}}
+ if(uv){c.strokeStyle="rgba(30,0,60,.16)";c.lineWidth=2;
+  for(let j=0;j<32;j++)for(let i=0;i<23;i++){c.beginPath();const x=i*42+(j%2)*21,y=j*38;
+   for(let k=0;k<6;k++)c.lineTo(x+24*Math.sin(k*TAU/6),y+24*Math.cos(k*TAU/6));c.closePath();c.stroke()}}
+ c.restore();
+}
+
+// ── Bat: the scene as outlines, lit only where an echo has just passed ──
+const batSrc=mk(450,600),batEdge=mk(450,600),batMask=mk(450,600);
+let batStamp=-1,ping={x:450,y:900};
+function bat(c,s,t){
+ if(t-batStamp>.12||t<batStamp){batStamp=t;
+  const x=batSrc.getContext("2d",{willReadFrequently:true});x.setTransform(.5,0,0,.5,0,0);paint(x,{...s,eye:"human"},t,look);
+  const a=x.getImageData(0,0,450,600).data,ex=batEdge.getContext("2d"),out=ex.createImageData(450,600),o=out.data;
+  for(let y=0;y<599;y++)for(let i=0;i<449;i++){const k=(y*450+i)*4,l=a[k]+a[k+1]*2+a[k+2];
+   const d=Math.abs(l-(a[k+4]+a[k+5]*2+a[k+6]))+Math.abs(l-(a[k+1800]+a[k+1801]*2+a[k+1802]));
+   if(d>48){o[k]=130;o[k+1]=240;o[k+2]=255;o[k+3]=Math.min(255,d*1.6)}}
+  ex.putImageData(out,0,0)}
+ if(t-pingAt>3.2){pingAt=t;tone(4200,.06,.05,"triangle",1800)}
+ const age=t-pingAt,r=age*360,m=batMask.getContext("2d");
+ m.globalCompositeOperation="source-over";m.clearRect(0,0,450,600);m.drawImage(batEdge,0,0);
+ m.globalCompositeOperation="destination-in";
+ const g=m.createRadialGradient(ping.x/2,ping.y/2,Math.max(0,r-420),ping.x/2,ping.y/2,r+20);
+ g.addColorStop(0,"rgba(0,0,0,.35)");g.addColorStop(.9,"#000");g.addColorStop(1,"rgba(0,0,0,.08)");
+ m.fillStyle=g;m.fillRect(0,0,450,600);
+ box(c,0,0,W,H,"#02040b");c.drawImage(batMask,0,0,W,H);
+ c.strokeStyle=`rgba(130,240,255,${Math.max(0,.6-age*.3)})`;c.lineWidth=3;c.beginPath();c.arc(ping.x,ping.y,Math.max(1,r),0,TAU);c.stroke();
+}
+function world(c,s,t){s.eye==="bat"?bat(c,s,t):paint(c,s,t,look)}
+
+// ── Sound, all made on the spot ──
+let ac=null,master,hum,humGain,noiseGain,sound=false,nextNote=0;
+function audio(){
+ if(ac)return;
+ try{ac=new AudioContext()}catch(e){return}
+ master=ac.createGain();master.gain.value=0;master.connect(ac.destination);
+ hum=ac.createOscillator();humGain=ac.createGain();hum.connect(humGain).connect(master);hum.start();
+ const buf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+ const n=ac.createBufferSource();n.buffer=buf;n.loop=true;const f=ac.createBiquadFilter();f.frequency.value=900;noiseGain=ac.createGain();n.connect(f).connect(noiseGain).connect(master);n.start();
+}
+function tone(f,dur,vol,type="sine",to){if(!ac||!sound)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,n);if(to)o.frequency.exponentialRampToValueAtTime(to,n+dur);g.gain.setValueAtTime(vol,n);g.gain.exponentialRampToValueAtTime(.001,n+dur);o.connect(g).connect(master);o.start(n);o.stop(n+dur)}
+function mood(){if(!ac)return;const s=state,n=ac.currentTime;
+ master.gain.setTargetAtTime(sound?.7:0,n,.1);
+ hum.type=s.sim?"square":s.eye==="bee"?"sawtooth":"sine";
+ hum.frequency.setTargetAtTime(s.eye==="bee"?180:s.sim?60*s.sim:[110,123,73][s.q],n,.3);
+ humGain.gain.setTargetAtTime(s.eye==="bat"?0:s.sim||s.eye==="bee"?.04:.09,n,.3);
+ noiseGain.gain.setTargetAtTime(s.eye==="bat"?0:s.q===2?.14:.012,n,.4)}
+function chatter(t){if(!sound||t<nextNote)return;
+ if(state.eye==="bat")return;
+ nextNote=t+1.2+Math.random()*3;
+ if(state.sim)tone(880,.08,.03,"square");
+ else if(state.q===2)tone(300,.5,.04,"sine",90);
+ else{const f=state.q?1900:2600;tone(f,.12,.05,"sine",f*1.3);setTimeout(()=>tone(f*.9,.1,.04,"sine",f*1.2),170)}}
+
+// ── Crossings ──
+const before=mk(W,H),after=mk(W,H);
+function snap(c,s){const x=c.getContext("2d");if(s.eye==="bat"){x.drawImage(batMask,0,0,W,H)}else paint(x,s,time,look)}
+const name=s=>`Q${s.q}${s.sim?" sim:"+s.sim:""}${s.eye!=="human"?" @"+s.eye:""}`;
+function refresh(){
+ $("where").textContent="onto://home/"+name(state).replace(/ /g,"/");
+ $("simsub").textContent=state.sim<2?"go into the screen":"climb back out";
+ $("obssub").textContent={human:"see as a bat",bat:"see as a bee",bee:"be yourself"}[state.eye];
+ mood();
+}
+const seen=new Set();
+function photo(){
+ const s={...state},key=name(s);if(seen.has(key))return;seen.add(key);
+ const b=document.createElement("button"),c=mk(90,112),x=c.getContext("2d");
+ x.setTransform(.1,0,0,.1,0,-4);
+ if(s.eye==="bat"){box(x,0,0,W,H+80,"#02040b");x.drawImage(batEdge,0,0,W,H)}else paint(x,s,time,{x:0,y:0});
+ b.append(c,document.createTextNode(key));b.setAttribute("aria-label","Go back to "+key);
+ b.onclick=()=>{if(anim||choice)return;state={...s};batStamp=-1;pingAt=time;refresh();say("Back at "+key+".")};
+ $("trail").append(b);b.scrollIntoView({inline:"end",block:"nearest"});
+}
+const say=m=>$("say").textContent=m;
+function busy(v){for(const id of["shift","sim","obs"])$(id).disabled=v}
+function arrive(msg){anim=null;busy(false);refresh();say(msg);setTimeout(photo,state.eye==="bat"?900:0)}
+
+$("shift").onclick=()=>{
+ audio();
+ const next={...state,q:(state.q+1)%3};
+ choice={next,at:performance.now()};busy(true);
+ say("The corner has split. Tap the left side to stay, or the right side to cross.");
+ tone(220,.9,.12,"sawtooth",440);tone(223,.9,.12,"sawtooth",330);
+};
+function choose(right){
+ const next=choice.next;choice=null;
+ if(right){state=next;batStamp=-1;pingAt=time;tone(520,.6,.15,"sine",130);
+  arrive(state.sim?"A branch inside the simulation. The sign still doesn't render.":SAY[state.q])}
+ else{arrive("You stayed. Somewhere, another you didn't.")}
+}
+$("sim").onclick=()=>{
+ audio();busy(true);
+ const out=state.sim>=2,next={...state,sim:out?0:state.sim+1,eye:"human"};
+ state.eye="human";
+ snap(before,state);snap(after,next);
+ anim={at:performance.now(),dur:calm?10:2200,out,next};
+ say(out?"Surfacing…":"Into the screen…");
+ tone(out?90:900,2,.14,"sawtooth",out?900:55);
+};
+$("obs").onclick=()=>{
+ audio();
+ state.eye={human:"bat",bat:"bee",bee:"human"}[state.eye];
+ batStamp=-1;pingAt=time;ping={x:450,y:900};refresh();
+ say({bat:"You're a bat. There is only what echoes back. Tap anywhere to call.",bee:state.q===2?"You're a bee. The water took the flowers, and there's nothing to visit.":"You're a bee. Look at the planter left of the window.",human:"Your own eyes again."}[state.eye]);
+ if(state.eye==="bat")tone(4200,.09,.12,"triangle",1800);
+ setTimeout(photo,900);
+};
+$("sound").onclick=()=>{audio();sound=!sound;ac&&ac.resume();$("sound").textContent=sound?"Sound on":"Sound off";mood()};
+
+let fit={s:1,x:0,y:0};
+view.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,lx:look.x,ly:look.y,moved:false};view.setPointerCapture(e.pointerId)};
+view.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>8)drag.moved=true;
+ look.x=Math.max(-1.4,Math.min(1.4,drag.lx+dx/120));look.y=Math.max(-1,Math.min(1,drag.ly+dy/160))};
+view.onpointerup=e=>{const d=drag;drag=null;if(!d||d.moved)return;
+ const r=view.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+ if(choice){choose(px>r.width/2);return}
+ if(state.eye==="bat"){ping={x:(px-fit.x)/fit.s,y:(py-fit.y)/fit.s};pingAt=time;tone(4200,.09,.12,"triangle",1800)}};
+view.onpointercancel=()=>drag=null;
+
+const scrSrc=()=>({q:state.q,sim:state.sim+1,eye:"human"});
+let frameNo=0;
+function frame(now){
+ time=now/1000;frameNo++;
+ const dpr=Math.min(devicePixelRatio||1,2),cw=view.clientWidth,ch=view.clientHeight;
+ if(view.width!==Math.round(cw*dpr)||view.height!==Math.round(ch*dpr)){view.width=Math.round(cw*dpr);view.height=Math.round(ch*dpr)}
+ const s=Math.max(cw/(W-100),ch/(H-40));
+ // keep the street and the shop in frame on short screens
+ fit={s,x:(cw-W*s)/2,y:Math.min(0,Math.max(ch-H*s,ch*.6-760*s))};
+ if(frameNo%6===1){const x=scrBuf.getContext("2d");x.setTransform(1/3,0,0,1/3,0,0);paint(x,scrSrc(),time,{x:0,y:0})}
+ vx.setTransform(dpr,0,0,dpr,0,0);box(vx,0,0,cw,ch,"#05060c");
+ vx.translate(fit.x,fit.y);vx.scale(s,s);
+ if(anim){
+  let k=Math.min(1,(now-anim.at)/anim.dur);const e=k*k*(3-2*k);
+  // zoom between the whole scene and the screen; the far side is drawn inside it
+  const outer=anim.out?after:before,inner=anim.out?before:after,z=anim.out?1-e:e;
+  const R=scrNow(look,(anim.out?anim.next:state).q),sx=R.x,sy=R.y,S=W/R.w,f=(Math.pow(S,z)-1)/(S-1);
+  const tx=-sx*S*f,ty=-sy*S*f,sc=1+(S-1)*f;
+  vx.save();vx.translate(tx,ty);vx.scale(sc,sc);vx.drawImage(outer,0,0);vx.drawImage(inner,sx,sy,R.w,R.h);vx.restore();
+  if(k>=1){const n=anim.next,out=anim.out;state=n;batStamp=-1;
+   arrive(out?"Base reality. Probably.":state.sim===1?(state.q===2?"A simulation of the flood. The sky has seams and the sign hasn't loaded.":"A simulation. The sky has seams and the sign hasn't loaded."):"Two layers down. There's another screen in the window. Press Simulate to climb out.")}
+ }else if(choice){
+  const k=calm?1:Math.min(1,(now-choice.at)/700),off=k*46;
+  snap(before,state);snap(after,choice.next);
+  box(vx,0,0,W,H,"#05060c");
+  vx.save();vx.globalCompositeOperation="screen";vx.globalAlpha=.55;vx.drawImage(before,-off,0);vx.drawImage(after,off,0);vx.restore();
+  // each half leans clearly to its own world
+  vx.save();vx.globalAlpha=.75*k;
+  vx.beginPath();vx.rect(0,0,W/2,H);vx.clip();vx.drawImage(before,0,0);vx.restore();
+  vx.save();vx.globalAlpha=.75*k;vx.beginPath();vx.rect(W/2,0,W/2,H);vx.clip();vx.drawImage(after,0,0);vx.restore();
+  box(vx,W/2-2,0,4,H,"rgba(255,255,255,.8)");
+  vx.font="bold 40px system-ui";vx.textAlign="center";vx.textBaseline="middle";
+  const ly=(70-fit.y)/s;
+  for(const [x,l] of[[W*.3,"stay"],[W*.7,"cross"]]){box(vx,x-80,ly-34,160,68,"rgba(13,15,26,.85)",34);vx.fillStyle="#fff";vx.fillText(l,x,ly)}
+ }else world(vx,state,time);
+ chatter(time);
+ requestAnimationFrame(frame);
+}
+refresh();
+Promise.all([...PHOTO,...PLATE].map(i=>i.decode())).then(()=>requestAnimationFrame(t=>{time=t/1000;const x=scrBuf.getContext("2d");x.setTransform(1/3,0,0,1/3,0,0);paint(x,scrSrc(),time,{x:0,y:0});frame(t);photo()})).catch(()=>say("The pictures didn't load. Reload to try again."));
+</script>
+</body>
+</html>
