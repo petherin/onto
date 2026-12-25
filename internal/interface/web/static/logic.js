@@ -1395,3 +1395,13 @@ export const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quo
 export function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 }
+
+// placeName drops the reality shells from a place's name ("Station (Q2)
+// (sim:1)" → "Station"), for views whose notes already say which reality you
+// are in. Parenthesised text that is not a shell is part of the name.
+const SHELL = /^(?:[QHUM]\d+|consensus \d+|sim:\d+|observer .+|\d{4}-\d\d-\d\dT[\d:]+Z)$/;
+export function placeName(name) {
+  let s = String(name || "");
+  for (let m; (m = / \(([^()]*)\)$/.exec(s)) && SHELL.test(m[1]);) s = s.slice(0, m.index);
+  return s;
+}

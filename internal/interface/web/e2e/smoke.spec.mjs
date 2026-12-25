@@ -16,8 +16,13 @@ function watchErrors(page) {
   return errors;
 }
 
-// showScene switches from the walkable world (the default view) to the
-// scene; showMap goes on from there to the map.
+// openOnWalk remembers the walk as the chosen view, for the tests that play
+// from it (the street is the default).
+const openOnWalk = (page) => page.addInitScript(() => {
+  if (!localStorage.getItem("onto.view.v3")) localStorage.setItem("onto.view.v3", "world");
+});
+
+// showScene switches from the walkable world to the scene; showMap goes on from there to the map.
 async function showScene(page) {
   await expect(page.locator("#world-view")).toBeVisible();
   await page.locator("#view-mode").click();
@@ -36,8 +41,51 @@ async function showMap(page) {
 // itself go through page.request, which shares the page's cookies, so they
 // play the same traveller as the page.)
 
+test("opens on the street and makes moves from it", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/");
+  const view = page.locator("#street-view");
+  await expect(view).toBeVisible();
+  await expect(view).toHaveAttribute("data-picture", "home");
+  await expect(page.locator("#view-mode .btn-label")).toHaveText("world");
+  await expect.poll(() => page.evaluate(() => {
+    const c = /** @type {HTMLCanvasElement} */ (document.getElementById("street-picture"));
+    const d = c.getContext("2d").getImageData(c.width / 2, c.height / 2, 1, 1).data;
+    return d[0] + d[1] + d[2];
+  })).toBeGreaterThan(40);
+
+  // A shift splits the picture first: staying costs nothing, crossing shifts.
+  const quantum = page.locator("#axes .badge", { hasText: "quantum" });
+  const shift = page.locator('.street-move[data-mode="quantum"]');
+  await shift.click();
+  await page.locator('[data-choice="stay"]').click();
+  await expect(page.locator("#cost-value")).toHaveText("0");
+  await shift.click();
+  await page.locator('[data-choice="cross"]').click();
+  await expect(quantum).toHaveText("quantum Q1");
+  await expect(view).toHaveAttribute("data-picture", "q1");
+  await expect(page.locator("#street-notes li").first()).toContainText("quantum Q1");
+
+  // Into a simulation through the set, and a bat's eyes on it.
+  await page.locator('.street-move[data-mode="simulation"]').click();
+  await expect(page.locator("#axes .badge", { hasText: "sim" })).toHaveText("sim 1");
+  await page.waitForTimeout(2500);
+  await page.locator('.street-move[data-mode="observer"]').click();
+  await page.locator("#street-ask [data-observer]", { hasText: /^Bat$/ }).click();
+  await expect(page.locator("#axes .badge", { hasText: "observer" })).toHaveText("observer bat");
+  await page.waitForTimeout(1200);
+
+  // Away from home there is no picture, and the walk is offered instead.
+  await page.locator('#street-doors [data-command^="travel "]').first().click();
+  await expect(page.locator("#street-away")).toBeVisible();
+  await page.locator("#street-away button").click();
+  await expect(page.locator("#world-view")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("loads and plays a move from the command line", async ({ page }) => {
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
 
   // The HUD, legends and help are filled in by the modules once state arrives.
@@ -67,6 +115,7 @@ test("loads and plays a move from the command line", async ({ page }) => {
 
 test("plays a move by picking a ghost on the map", async ({ page }) => {
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
   await showMap(page);
@@ -118,12 +167,13 @@ test("plays a move by picking a ghost on the map", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("opens on the walkable world and switches through the views", async ({ page }) => {
+test("switches through the views from the walk", async ({ page }) => {
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
 
-  // The walkable world is the default; the view button offers the scene next.
+  // From the walk, the view button offers the scene next.
   await expect(page.locator("#world-view")).toBeVisible();
   await expect(page.locator("#view-mode")).toBeVisible();
   await expect(page.locator("#view-mode .btn-label")).toHaveText("scene");
@@ -138,6 +188,8 @@ test("opens on the walkable world and switches through the views", async ({ page
   await expect(page.locator("#world-view")).toBeHidden();
   await page.locator("#map").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("KeyV");
+  await expect(page.locator("#street-view")).toBeVisible();
+  await page.keyboard.press("KeyV");
   await expect(page.locator("#world-view")).toBeVisible();
 
   // There is no address switch: ?scene is just ignored.
@@ -148,6 +200,7 @@ test("opens on the walkable world and switches through the views", async ({ page
 
 test("the game button turns the energy limit off and on", async ({ page }) => {
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   const game = page.locator("#game-btn");
   const energy = page.locator("#budget");
@@ -177,6 +230,7 @@ test("the game button turns the energy limit off and on", async ({ page }) => {
 
 test("plays moves from the scene view", async ({ page }) => {
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   await showScene(page);
 
@@ -239,7 +293,8 @@ test("plays moves from the scene view", async ({ page }) => {
   await expect(page.locator("#map")).toBeVisible();
   await page.locator("#map").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("KeyV");
-  await expect(page.locator("#world-view")).toBeVisible();
+  await expect(page.locator("#street-view")).toBeVisible();
+  await page.keyboard.press("KeyV");
   await page.keyboard.press("KeyV");
   await expect(page.locator("#scene")).toBeVisible();
 
@@ -259,6 +314,7 @@ test("draws the 3D world with three.js, through a change of reality", async ({ p
   // see it take over and draw.
   test.setTimeout(90000);
   const errors = watchErrors(page);
+  await openOnWalk(page);
   // In the rain, so the wet ground and puddles are drawn too.
   await page.goto("/?renderer=three&weather=rain");
   const view = page.locator("#world-view");
@@ -298,6 +354,7 @@ test("a rift ahead shows the reality it leads to", async ({ page }) => {
   // in software (slow there, so the waits are long).
   test.setTimeout(120000);
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/?renderer=three&quality=1");
   const view = page.locator("#world-view");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
@@ -312,6 +369,7 @@ test("a rift ahead shows the reality it leads to", async ({ page }) => {
 test("walking through a rift near its rim takes it", async ({ page }) => {
   test.setTimeout(60000);
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   const view = page.locator("#world-view");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
@@ -331,6 +389,7 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
   // The walks take real time: some twenty metres to the rift, more to the gate.
   test.setTimeout(90000);
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   await expect(page.locator("#axes .badge")).toHaveCount(7);
   const view = page.locator("#world-view");
@@ -407,6 +466,7 @@ test("walks through a rift and a gate in the 3D world", async ({ page }) => {
 test("sets out on the day's expedition and finds the first artefact by walking to it", async ({ page }) => {
   test.setTimeout(90000);
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   const view = page.locator("#world-view");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
@@ -451,6 +511,7 @@ test("sets out on the day's expedition and finds the first artefact by walking t
 test("photographs the oddities of another reality for the field journal", async ({ page }) => {
   test.setTimeout(60000);
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
   await expect(page.locator("#world-camera")).toBeVisible();
@@ -468,6 +529,7 @@ test("photographs the oddities of another reality for the field journal", async 
 test("a reality coming apart counts down, and getting out in time is a relief", async ({ page }) => {
   test.setTimeout(60000);
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
   // Q2, two drifts from consensus, is unstable (universe.IsUnstable).
@@ -497,6 +559,7 @@ test("a reality coming apart counts down, and getting out in time is a relief", 
 test("another you, in a far reality, helps when you walk up to them", async ({ page }) => {
   test.setTimeout(60000);
   const errors = watchErrors(page);
+  await openOnWalk(page);
   await page.goto("/");
   await expect(page.locator("#world-title")).toHaveText("Leeds/Home");
   // Q1, one drift from consensus, holds another you with a gift (universe.OtherSelfOf).

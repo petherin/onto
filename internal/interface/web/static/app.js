@@ -17,8 +17,10 @@
 //
 //   The views (each a folder: its modules, its stylesheet, and its block in
 //   index.html), registered in the order they are imported:
+//     street/     one rendered street corner by home, which reality changes
+//                 round (the default view)
 //     world/      the place you are in, in 3D: walk about it, and through
-//                 its gates and rifts (the default view)
+//                 its gates and rifts
 //     scene/      the place you are in, pictured, with its doors and rifts
 //     map/        the 3D map of every reality explored
 //
@@ -31,6 +33,7 @@ import "./audio.js";
 import { refresh } from "./api.js";
 import { startViews } from "./views.js";
 
+import "./street/street.js";
 import "./world/world.js";
 import "./scene/scene.js";
 import "./map/map.js";
