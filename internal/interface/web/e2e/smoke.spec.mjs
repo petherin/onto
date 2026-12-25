@@ -66,6 +66,7 @@ test("opens on the street and makes moves from it", async ({ page }) => {
   await expect(view).toHaveAttribute("data-picture", "q1");
   await expect(page.locator("#street-notes li").first()).toContainText("quantum Q1");
 
+  await page.waitForTimeout(1500); // moves wait for the crossing to finish
   // Into a simulation through the set, and a bat's eyes on it.
   await page.locator('.street-move[data-mode="simulation"]').click();
   await expect(page.locator("#axes .badge", { hasText: "sim" })).toHaveText("sim 1");
