@@ -32,6 +32,8 @@ const notesEl = $("street-notes");
 const splitEl = $("street-split");
 const askEl = $("street-ask");
 const movesEl = $("street-moves");
+const homeEl = $("street-home");
+const addressEl = $("street-address");
 
 const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -355,6 +357,7 @@ let scene = { Notes: [], Changes: {} };
 let said = "";    // the line under the notes: a find, or what a lock needs
 let asked = 0;    // the latest scene asked for, so a slow reply can't undo it
 let busy = false; // a scene is on its way
+let returning = false; // rewinding home by itself
 
 const PAINTED = Object.keys(PLACES).length;
 
@@ -380,6 +383,8 @@ function renderPage() {
   lines.push(`<li class="street-found">found ${play.found.filter((v) => v in PLACES).length} of ${PAINTED} across all realities</li>`);
   notesEl.innerHTML = lines.join("");
   canvas.setAttribute("aria-label", "A street corner by home");
+  const address = String(scene.Address || "onto://").replace(/^onto:\/\//, "");
+  addressEl.innerHTML = `onto<span>://</span><b>${escapeHtml(address)}</b>`;
 
   const open = game.unlocked(play);
   const moves = TRANSITIONS_BY_COST.map((t) => {
@@ -389,10 +394,12 @@ function renderPage() {
       `<b>${sealed ? "🔒" : t.icon} ${escapeHtml(t.label)}</b>` +
       `${next ? `<small>${game.toNext(play)} more to find</small>` : ""}</button>`;
   });
-  const backs = TRANSITIONS_BY_COST.filter((t) => game.active(play, t.mode)).map((t) =>
-    `<button type="button" class="street-move back" data-back="${t.mode}"><b>↩ ${escapeHtml(t.label)}</b></button>`);
-  if (backs.length) backs.unshift('<button type="button" class="street-move back" data-home><b>🏠 home</b></button>');
-  movesEl.innerHTML = moves.join("") + backs.join("");
+  movesEl.innerHTML = moves.join("");
+  // Ways home, in a row of their own so they are never scrolled out of sight.
+  homeEl.hidden = !returning && !game.away(play);
+  homeEl.innerHTML = returning
+    ? '<button type="button" data-stop><b>✋ stop here</b></button>'
+    : '<button type="button" data-rewind><b>↩ rewind</b></button><button type="button" data-home><b>🏠 return home</b></button>';
 }
 
 function keep() {
@@ -434,6 +441,28 @@ async function enter(next, animate = true) {
   draw();
 }
 
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// goHome rewinds by itself until the street is home, a few long strides at
+// most, unless stopped.
+async function goHome() {
+  returning = true;
+  renderPage();
+  const stride = Math.max(1, Math.ceil(play.trail.length / 6));
+  while (returning && isActive("street") && game.away(play)) {
+    let next = play;
+    for (let i = 0; i < stride && game.away(next); i++) next = game.rewind(next);
+    const before = play;
+    await enter(next);
+    if (play === before) break; // no reply
+    do await pause(150); while (cross && isActive("street"));
+    await pause(350);
+  }
+  returning = false;
+  if (!game.away(play)) { play = game.home(play); keep(); }
+  renderPage();
+}
+
 // askValue offers the observers, or a date, for the moves that need one.
 function askValue(mode) {
   const observer = mode === "observer";
@@ -446,7 +475,7 @@ function askValue(mode) {
   const form = /** @type {HTMLFormElement} */ (askEl.querySelector("form"));
   const input = /** @type {HTMLInputElement} */ (form.querySelector("input"));
   if (typingFirst()) input.focus();
-  const observe = (name) => enter({ ...play, observer: /^human$/i.test(name) ? "" : name });
+  const observe = (name) => enter(game.move(play, { observer: /^human$/i.test(name) ? "" : name }));
   askEl.querySelectorAll("[data-observer]").forEach((b) => {
     /** @type {HTMLElement} */ (b).onclick = () => observe(/** @type {HTMLElement} */ (b).dataset.observer || "");
   });
@@ -456,19 +485,17 @@ function askValue(mode) {
     if (!v) return;
     if (observer) { observe(v); return; }
     const d = new Date(v);
-    if (!isNaN(d.getTime())) enter({ ...play, time: d.toISOString().replace(/\.\d{3}Z$/, "Z") });
+    if (!isNaN(d.getTime())) enter(game.move(play, { time: d.toISOString().replace(/\.\d{3}Z$/, "Z") }));
   });
   form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); askEl.innerHTML = ""; } });
 }
 
 movesEl.addEventListener("click", (e) => {
   const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
-  if (!btn || cross || busy) return;
+  if (!btn || cross || busy || returning) return;
   setSplit(false);
   askEl.innerHTML = "";
-  const { mode, back } = btn.dataset;
-  if (btn.hasAttribute("data-home")) { enter(game.home(play)); return; }
-  if (back) { enter(game.back(play, back)); return; }
+  const { mode } = btn.dataset;
   if (!mode) return;
   if (!game.unlocked(play).includes(mode)) {
     const next = game.LADDER[game.unlocked(play).length - game.OPEN.length];
@@ -482,6 +509,17 @@ movesEl.addEventListener("click", (e) => {
   // A shift shows the other branch first.
   if (mode === "quantum") { setSplit(true); return; }
   enter(game.forward(play, mode));
+});
+homeEl.addEventListener("click", (e) => {
+  const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
+  if (!btn) return;
+  // Stopping works mid-crossing; the rest waits for it to finish.
+  if (btn.hasAttribute("data-stop")) { returning = false; return; }
+  if (cross || busy || returning) return;
+  setSplit(false);
+  askEl.innerHTML = "";
+  if (btn.hasAttribute("data-rewind")) enter(game.rewind(play));
+  else if (btn.hasAttribute("data-home")) goHome();
 });
 splitEl.addEventListener("click", (e) => {
   const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
@@ -525,6 +563,7 @@ registerView({
     cancelAnimationFrame(frame);
     frame = 0;
     cross = null;
+    returning = false;
     setSplit(false);
   },
 });

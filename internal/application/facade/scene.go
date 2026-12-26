@@ -13,15 +13,16 @@ const sceneMaxLevel = 999
 // SceneVO is how a reality reads, without any game being played in it: its
 // scene notes, and each change they describe by its visual name.
 type SceneVO struct {
+	Address string // the short onto address of the reality
 	Notes   []universe.RealityNoteVO
 	Changes map[string]string
 }
 
-// SceneAt describes the reality reached from base by the given levels (by
-// travel mode), observer and time. It reads and changes no session, so a view
+// SceneAt describes the reality reached from base (a place in base reality) by
+// the given levels (by travel mode), observer and time. It reads and changes no session, so a view
 // with a game of its own can use it.
-func SceneAt(levels map[universe.TravelModeVO]int, observer string, at time.Time) SceneVO {
-	c := universe.DefaultCoordinateVO()
+func SceneAt(base universe.CoordinateVO, levels map[universe.TravelModeVO]int, observer string, at time.Time) SceneVO {
+	c := base
 	for mode, level := range levels {
 		if a, ok := universe.AxisFor(mode); ok && a.IsLevel() {
 			c = a.WithLevel(c, min(max(level, 0), sceneMaxLevel))
@@ -30,9 +31,11 @@ func SceneAt(levels map[universe.TravelModeVO]int, observer string, at time.Time
 	if o := universe.CanonicalObserver(observer); o != "" {
 		c.Observer = o
 	}
-	c.Time = at
+	if !at.IsZero() {
+		c.Time = at
+	}
 
-	scene := SceneVO{Notes: universe.SceneNotes(c), Changes: map[string]string{}}
+	scene := SceneVO{Address: c.ShortOntoAddress(), Notes: universe.SceneNotes(c), Changes: map[string]string{}}
 	texts := map[string]string{}
 	for _, o := range universe.Oddities() {
 		texts[o.Visual] = o.Text

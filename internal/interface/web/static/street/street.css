@@ -11,6 +11,10 @@
 .street-view button { flex: none; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
 .street-view button small { display: block; color: #9a9bb8; font-size: 11px; }
 .street-split button { min-width: 96px; font-weight: 600; }
+.street-address { flex: none; padding: 4px 10px; font-size: 12px; font-weight: 700; color: var(--accent); overflow-wrap: anywhere; }
+.street-address span { color: #9a9bb8; }
+.street-address b { color: #eeeaf5; font-weight: 600; }
+.street-moves[hidden] { display: none; }
 .street-moves { display: flex; gap: 8px; overflow-x: auto; padding: 6px 8px; flex: none; }
 .street-moves button { flex: none; }
 .street-move.sealed { opacity: 0.55; }

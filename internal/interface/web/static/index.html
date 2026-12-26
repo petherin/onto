@@ -68,6 +68,7 @@
 
       <!-- Street view (street/): one painted corner that reality changes. -->
       <div id="street-view" class="street-view">
+        <div id="street-address" class="street-address" title="Current onto address">onto<span>://</span></div>
         <div class="street-stage">
           <canvas id="street-picture" role="img" aria-label="A street corner by home"></canvas>
           <ul id="street-notes" class="street-notes" aria-live="polite"></ul>
@@ -77,6 +78,7 @@
           </div>
         </div>
         <div id="street-ask" class="street-ask"></div>
+        <div id="street-home" class="street-moves" aria-label="Ways home" hidden></div>
         <div id="street-moves" class="street-moves" aria-label="Reality moves"></div>
       </div>
 
@@ -188,7 +190,8 @@
         <ul class="help-steps">
           <li><b>The street</b> (where you start): the corner by home stays put while reality
             changes round it. It is a game of its own: drift with consensus, tap what has
-            changed, and every three finds unlock another move. It is kept in this browser.
+            changed, and every three finds unlock another move. <b>Rewind</b> undoes the last
+            change and <b>return home</b> rewinds all the way by itself. It is kept in this browser.
             The rest of this list is about the walk.</li>
           <li><b>Walk about:</b> <b>W A S D</b> or the arrow keys (shift to hurry), drag to
             look, click the ground to walk there; on a phone, drag to look and use the pad.</li>
