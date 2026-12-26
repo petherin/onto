@@ -95,6 +95,14 @@ test("opens on the street, a game of spotting what changed", async ({ page }) =>
   await expect(page.locator("#street-home")).toBeHidden({ timeout: 10000 });
   await expect(address).not.toContainText("cons:");
 
+  // Another observer's eyes change the picture itself.
+  await page.locator('.street-move[data-mode="observer"]').click();
+  await page.locator('[data-observer="bat"]').click();
+  await expect(page.locator("#street-view")).toHaveAttribute("data-seeing", "echo");
+  await page.waitForTimeout(1000);
+  await page.locator("[data-home]").click();
+  await expect(page.locator("#street-home")).toBeHidden({ timeout: 10000 });
+
   // Leaving for the walk asks first, and saying no stays put.
   page.once("dialog", (d) => d.dismiss());
   await page.locator("#view-mode").click();
