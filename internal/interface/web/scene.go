@@ -29,5 +29,5 @@ func (s *Server) handleScene(w http.ResponseWriter, r *http.Request) {
 	}
 	// A time that doesn't parse is no time.
 	at, _ := time.Parse(time.RFC3339, q.Get("time"))
-	writeJSON(w, facade.SceneAt(levels, observer, at))
+	writeJSON(w, facade.SceneAt(s.home, levels, observer, at))
 }

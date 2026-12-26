@@ -85,6 +85,28 @@ test("opens on the street, a game of spotting what changed", async ({ page }) =>
   await expect(page.locator(".street-found")).not.toContainText("found 0");
   await expect(page.locator('.street-move[data-mode="simulation"]')).not.toHaveClass(/sealed/);
 
+  // Its address is shown, one change can be rewound, and it can go home itself.
+  const address = page.locator("#street-address b");
+  await expect(address).toContainText("cons:3");
+  await page.locator("[data-rewind]").click();
+  await expect(address).toContainText("cons:2");
+  await page.waitForTimeout(1000);
+  await page.locator("[data-home]").click();
+  await expect(page.locator("#street-home")).toBeHidden({ timeout: 10000 });
+  await expect(address).not.toContainText("cons:");
+
+  // Leaving for the walk asks first, and saying no stays put.
+  page.once("dialog", (d) => d.dismiss());
+  await page.locator("#view-mode").click();
+  await expect(page.locator("#street-view")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.locator("#view-mode").click();
+  await expect(page.locator("#world-view")).toBeVisible();
+  await page.locator("#view-mode").click(); // to the scene
+  await page.locator("#view-mode").click(); // to the map
+  await page.locator("#view-mode").click(); // and back to the street
+  await expect(page.locator("#street-view")).toBeVisible();
+
   // The finds are kept, and there is nowhere to walk.
   const found = await page.locator(".street-found").textContent();
   await page.reload();
@@ -199,6 +221,7 @@ test("switches through the views from the walk", async ({ page }) => {
   await page.locator("#map").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("KeyV");
   await expect(page.locator("#street-view")).toBeVisible();
+  page.once("dialog", (d) => d.accept()); // leaving the street asks first
   await page.keyboard.press("KeyV");
   await expect(page.locator("#world-view")).toBeVisible();
 

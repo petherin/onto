@@ -11,9 +11,25 @@
 .street-view button { flex: none; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
 .street-view button small { display: block; color: #9a9bb8; font-size: 11px; }
 .street-split button { min-width: 96px; font-weight: 600; }
-.street-moves { display: flex; gap: 8px; overflow-x: auto; padding: 6px 8px; flex: none; }
-.street-moves button { flex: none; }
+.street-address { flex: none; padding: 4px 10px; font-size: 12px; font-weight: 700; color: var(--accent); overflow-wrap: anywhere; }
+.street-address span { color: #9a9bb8; }
+.street-address b { color: #eeeaf5; font-weight: 600; }
+/* The ways home: equal buttons across one row. The moves: an even grid, all in
+   sight, four across on a phone and in one row where there is room. */
+.street-home { display: flex; gap: 6px; padding: 8px 8px 0; flex: none; }
+.street-home[hidden] { display: none; }
+.street-home { justify-content: center; }
+.street-view .street-home button { flex: 1; max-width: 220px; min-height: 40px; padding: 6px 4px; font-size: 14px; white-space: nowrap; }
+.street-moves { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px; flex: none; }
+.street-view .street-moves button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 58px; padding: 6px 2px; line-height: 1.2; text-align: center; }
+.street-moves i { font-style: normal; font-size: 16px; }
+.street-moves b { font-size: 11px; max-width: 100%; overflow-wrap: anywhere; }
+.street-view .street-moves small { font-size: 10px; }
 .street-move.sealed { opacity: 0.55; }
+@media (max-width: 359px) { .street-moves { gap: 4px; padding: 6px 4px; } .street-moves b { font-size: 9.5px; } }
+@media (min-width: 900px) { .street-moves { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+/* The street leaves little in the header, so it takes one row. */
+body[data-active-view="street"] #hud { flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; }
 .street-ask { flex: none; padding: 0 8px; max-height: 30%; overflow-y: auto; }
 .street-ask form { display: flex; gap: 8px; margin: 6px 0; }
 .street-ask input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 10px; }

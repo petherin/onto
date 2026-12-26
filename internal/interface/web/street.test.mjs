@@ -43,14 +43,23 @@ test("every three finds unlock the next move", () => {
   assert.equal(game.toNext({ ...s, found: Array.from({ length: 18 }, (_, i) => String(i)) }), 0);
 });
 
-test("moving, going back and going home keep the finds", () => {
+test("moving, rewinding and going home keep the finds", () => {
   let s = { ...game.fresh(), found: ["plaque"] };
   s = game.forward(game.forward(s, "consensus"), "consensus");
-  assert.equal(s.consensus, 2);
-  assert.equal(game.query({ ...s, observer: "bee" }), "consensus=2&observer=bee");
-  assert.equal(game.back(s, "consensus").consensus, 1);
-  assert.equal(game.back({ ...s, observer: "bee" }, "observer").observer, "");
+  s = game.move(s, { observer: "bee" });
+  assert.equal(game.query(s), "consensus=2&observer=bee");
+  s = game.rewind(s);
+  assert.equal(game.query(s), "consensus=2");
+  assert.equal(game.rewind(s).consensus, 1);
+  assert.equal(game.away(game.rewind(game.rewind(s))), false);
   assert.deepEqual(game.home(s), { ...game.fresh(), found: ["plaque"] });
+});
+
+test("rewinding works on a game saved without a trail", () => {
+  let s = game.restore(JSON.stringify({ consensus: 1, observer: "bee" }));
+  s = game.rewind(game.rewind(s));
+  assert.equal(game.away(s), false);
+  assert.deepEqual(game.rewind(s), s);
 });
 
 test("restore takes only what it understands", () => {

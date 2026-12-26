@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/petherin/onto/internal/application/facade"
+	"github.com/petherin/onto/internal/domain/universe"
 )
 
 //go:embed static/*
@@ -35,6 +36,9 @@ var staticFS embed.FS
 // game of their own for each player, kept between visits (NewPlayersServer;
 // players.go).
 type Server struct {
+	// home is where the games start: it never changes.
+	home universe.CoordinateVO
+
 	// single is the one shared game, when there is one.
 	single *game
 
@@ -75,6 +79,7 @@ type stateDTO struct {
 // Handler.
 func NewServer(app *facade.App) *Server {
 	return &Server{
+		home:         app.HomeCoordinate(),
 		single:       newGame("", app),
 		auth:         newAuthLimiter(),
 		commands:     newRateLimiter(cmdRatePerSec, cmdBurst),

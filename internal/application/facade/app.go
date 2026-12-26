@@ -72,6 +72,7 @@ type App struct {
 	pathfinder        navigation.PathfinderService
 	locationGenerator universe.LocationGeneratorService
 	homeID            string
+	homeCoord         universe.CoordinateVO // set once by New
 	dirty             bool
 
 	// rules are how games are played here, set by the options and kept by
@@ -194,9 +195,14 @@ func New(
 	for _, opt := range opts {
 		opt(a)
 	}
+	a.homeCoord = loc.Coordinate
 	a.session = a.newSession(startID, loc.Coordinate)
 	return a, nil
 }
+
+// HomeCoordinate is where home is, for views that describe realities of their
+// own. It never changes after New.
+func (a *App) HomeCoordinate() universe.CoordinateVO { return a.homeCoord }
 
 // Reset rebuilds the reset map — the built-in base map when WithResetMap was
 // given (as the cmd/ entry points do), otherwise the universe as loaded at

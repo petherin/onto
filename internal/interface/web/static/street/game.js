@@ -11,10 +11,26 @@ export const OPEN = ["observer", "consensus"];
 export const LADDER = ["simulation", "quantum", "time", "hubble", "universe", "math"];
 
 const LEVELS = ["consensus", "simulation", "quantum", "hubble", "universe", "math"];
+// What makes a reality: a level for each axis, the observer and the time.
+const REALITY = [...LEVELS, "observer", "time"];
+const TRAIL = 200; // how many changes can be rewound one by one
+
+/** @returns {Record<string, any>} */
+function blank() {
+  return { ...Object.fromEntries(LEVELS.map((m) => [m, 0])), observer: "", time: "" };
+}
+
+// reality reads the reality out of v, taking only what it understands.
+function reality(v) {
+  const r = blank();
+  for (const m of LEVELS) if (Number.isInteger(v?.[m]) && v[m] > 0) r[m] = v[m];
+  for (const k of ["observer", "time"]) if (typeof v?.[k] === "string") r[k] = v[k];
+  return r;
+}
 
 /** @returns {Record<string, any>} */
 export function fresh() {
-  return { ...Object.fromEntries(LEVELS.map((m) => [m, 0])), observer: "", time: "", found: [] };
+  return { ...blank(), found: [], trail: [] };
 }
 
 // restore reads a saved game, taking only what it understands.
@@ -22,8 +38,8 @@ export function restore(text) {
   const s = fresh();
   try {
     const v = JSON.parse(text) || {};
-    for (const m of LEVELS) if (Number.isInteger(v[m]) && v[m] > 0) s[m] = v[m];
-    for (const k of ["observer", "time"]) if (typeof v[k] === "string") s[k] = v[k];
+    Object.assign(s, reality(v));
+    if (Array.isArray(v.trail)) s.trail = v.trail.slice(-TRAIL).map(reality);
     if (Array.isArray(v.found)) s.found = [...new Set(v.found.filter((f) => typeof f === "string"))];
   } catch { /* nothing saved, or not ours */ }
   return s;
@@ -38,10 +54,20 @@ export function toNext(s) {
   return Math.floor(s.found.length / PER_UNLOCK) >= LADDER.length ? 0 : PER_UNLOCK - (s.found.length % PER_UNLOCK);
 }
 
-export const forward = (s, mode) => ({ ...s, [mode]: s[mode] + 1 });
-export const back = (s, mode) => ({ ...s, [mode]: mode === "observer" || mode === "time" ? "" : Math.max(0, s[mode] - 1) });
+// move changes the reality, remembering the one left so it can be rewound to.
+export const move = (s, changes) => ({ ...s, ...changes, trail: [...s.trail, reality(s)].slice(-TRAIL) });
+export const forward = (s, mode) => move(s, { [mode]: s[mode] + 1 });
 export const home = (s) => ({ ...fresh(), found: s.found });
-export const active = (s, mode) => Boolean(s[mode]);
+export const away = (s) => REALITY.some((k) => Boolean(s[k]));
+
+// rewind undoes the last change. With none remembered (a game saved before
+// they were), it steps back along whichever axis is still away from home.
+export function rewind(s) {
+  if (s.trail.length) return { ...s, ...s.trail[s.trail.length - 1], trail: s.trail.slice(0, -1) };
+  const mode = REALITY.find((k) => s[k]);
+  if (!mode) return s;
+  return { ...s, [mode]: mode === "observer" || mode === "time" ? "" : s[mode] - 1 };
+}
 
 // query is the reality as /api/scene takes it.
 export function query(s) {
