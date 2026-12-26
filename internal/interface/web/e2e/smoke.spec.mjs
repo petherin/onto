@@ -221,6 +221,7 @@ test("switches through the views from the walk", async ({ page }) => {
   await page.locator("#map").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("KeyV");
   await expect(page.locator("#street-view")).toBeVisible();
+  page.once("dialog", (d) => d.accept()); // leaving the street asks first
   await page.keyboard.press("KeyV");
   await expect(page.locator("#world-view")).toBeVisible();
 
