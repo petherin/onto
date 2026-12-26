@@ -391,7 +391,7 @@ function renderPage() {
     const sealed = !open.includes(t.mode);
     const next = sealed && t.mode === game.LADDER[open.length - game.OPEN.length];
     return `<button type="button" class="street-move${sealed ? " sealed" : ""}" data-mode="${t.mode}" title="${escapeHtml(t.what)}">` +
-      `<b>${sealed ? "🔒" : t.icon} ${escapeHtml(t.label)}</b>` +
+      `<i aria-hidden="true">${sealed ? "🔒" : t.icon}</i><b>${escapeHtml(t.label)}</b>` +
       `${next ? `<small>${game.toNext(play)} more to find</small>` : ""}</button>`;
   });
   movesEl.innerHTML = moves.join("");
