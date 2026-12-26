@@ -50,9 +50,11 @@ test("moving, rewinding and going home keep the finds", () => {
   let s = { ...game.fresh(), found: ["plaque"] };
   s = game.forward(game.forward(s, "consensus"), "consensus");
   s = game.move(s, { observer: "bee" });
-  assert.equal(game.query(s), "consensus=2&observer=bee");
+  const journey = `&journey=${s.journey}`;
+  assert.ok(s.journey > 0);
+  assert.equal(game.query(s), "consensus=2&observer=bee" + journey);
   s = game.rewind(s);
-  assert.equal(game.query(s), "consensus=2");
+  assert.equal(game.query(s), "consensus=2" + journey);
   assert.equal(game.rewind(s).consensus, 1);
   assert.equal(game.away(game.rewind(game.rewind(s))), false);
   assert.deepEqual(game.home(s), { ...game.fresh(), found: ["plaque"] });
@@ -122,4 +124,19 @@ test("every observer the server can name looks different in the street", () => {
   const visuals = [...table.matchAll(/, "([a-z-]+)"\},/g)].map((m) => m[1]);
   assert.ok(visuals.length > 10);
   for (const v of visuals) assert.ok(v === "echo" || v in SEEING || v in SENSES, v);
+});
+
+test("each journey from home shuffles what happens, and holds it", () => {
+  const journeys = new Set();
+  for (let i = 0; i < 20; i++) journeys.add(game.forward(game.fresh(), "consensus").journey);
+  assert.ok(journeys.size > 1);
+
+  const at = (journey) => drifted(4, [], journey).map((d) => String(d.from)).join(" ");
+  assert.equal(at(7), at(7));
+  assert.ok(new Set([1, 2, 3, 4, 5, 6].map(at)).size > 1);
+  for (let level = 1; level < 8; level++) {
+    assert.ok(drifted(level + 1, [], 7).length >= drifted(level, [], 7).length);
+  }
+  const gone = (journey) => decayed(4, 900, 1200, [], 240, journey).map(String).join(" ");
+  assert.notEqual(gone(1), gone(2));
 });

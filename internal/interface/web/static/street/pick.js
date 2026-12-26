@@ -54,14 +54,14 @@ export function breakdown(sim) {
 // w×h picture. The same tiles stay gone deeper down, and the sky (the top
 // skyline pixels) goes early. keep holds [x, y, w, h] areas left whole, so
 // that what is there to be found can still be seen.
-export function decayed(sim, w, h, keep = [], skyline = 240) {
+export function decayed(sim, w, h, keep = [], skyline = 240, journey = 0) {
   const share = DECAY[Math.min(sim, DECAY.length - 1)] || 0;
   const out = [];
   if (!share) return out;
   const t = DECAY_TILE;
   for (let y = 0; y < h; y += t) {
     for (let x = 0; x < w; x += t) {
-      let n = Math.imul(x / t + 1, 374761393) + Math.imul(y / t + 1, 668265263);
+      let n = Math.imul(x / t + 1, 374761393) + Math.imul(y / t + 1, 668265263) ^ Math.imul(journey, 2246822519);
       n = Math.imul(n ^ (n >>> 13), 1274126177);
       const roll = ((n ^ (n >>> 16)) >>> 0) / 4294967296;
       if (roll >= share && !(sim >= 4 && y < skyline)) continue;
@@ -98,11 +98,27 @@ const DRIFT = [
 ];
 const SLID = [
   [7, "There is another street overhead, and nobody minds."],
-  [5, "The houses are no longer the right way round."],
+  [5, "Whole parts of the street are the wrong way round."],
   [2, "The street itself is sliding out of true."],
 ];
 
-export const drifted = (level, visuals = []) => DRIFT.filter((d) => level >= d.level && !visuals.includes(d.unless));
+// Each journey shuffles when each piece arrives. The street in the sky always
+// comes at the same depth, as the notes speak of it there.
+function order(journey) {
+  if (!journey) return DRIFT;
+  const loose = DRIFT.filter((d) => !d.alpha);
+  const levels = loose.map((d) => d.level);
+  let n = journey >>> 0;
+  for (let i = loose.length - 1; i > 0; i--) {
+    n = (Math.imul(n, 1664525) + 1013904223) >>> 0;
+    const j = (n >>> 8) % (i + 1);
+    [loose[i], loose[j]] = [loose[j], loose[i]];
+  }
+  return [...loose.map((d, i) => ({ ...d, level: levels[i] })), ...DRIFT.filter((d) => d.alpha)];
+}
+
+export const drifted = (level, visuals = [], journey = 0) =>
+  order(journey).filter((d) => level >= d.level && !visuals.includes(d.unless));
 
 export function drift(level) {
   const line = SLID.find(([from]) => level >= from);

@@ -30,7 +30,7 @@ function reality(v) {
 
 /** @returns {Record<string, any>} */
 export function fresh() {
-  return { ...blank(), found: [], trail: [] };
+  return { ...blank(), found: [], trail: [], journey: 0 };
 }
 
 // restore reads a saved game, taking only what it understands.
@@ -39,6 +39,7 @@ export function restore(text) {
   try {
     const v = JSON.parse(text) || {};
     Object.assign(s, reality(v));
+    if (Number.isInteger(v.journey) && v.journey > 0) s.journey = v.journey;
     if (Array.isArray(v.trail)) s.trail = v.trail.slice(-TRAIL).map(reality);
     if (Array.isArray(v.found)) s.found = [...new Set(v.found.filter((f) => typeof f === "string"))];
   } catch { /* nothing saved, or not ours */ }
@@ -55,7 +56,14 @@ export function toNext(s) {
 }
 
 // move changes the reality, remembering the one left so it can be rewound to.
-export const move = (s, changes) => ({ ...s, ...changes, trail: [...s.trail, reality(s)].slice(-TRAIL) });
+// Setting out from home starts a new journey, which picks its own changes;
+// every reality on it looks the same if rewound to.
+export const move = (s, changes) => ({
+  ...s,
+  ...changes,
+  journey: away(s) ? s.journey : 1 + Math.floor(Math.random() * 1e9),
+  trail: [...s.trail, reality(s)].slice(-TRAIL),
+});
 export const forward = (s, mode) => move(s, { [mode]: s[mode] + 1 });
 export const home = (s) => ({ ...fresh(), found: s.found });
 export const away = (s) => REALITY.some((k) => Boolean(s[k]));
@@ -73,6 +81,7 @@ export function rewind(s) {
 export function query(s) {
   const q = new URLSearchParams();
   for (const k of [...LEVELS, "observer", "time"]) if (s[k]) q.set(k, String(s[k]));
+  if (s.journey) q.set("journey", String(s.journey));
   return q.toString();
 }
 

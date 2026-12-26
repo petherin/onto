@@ -14,7 +14,7 @@ func Telltales(coord CoordinateVO, maxLevel int) []string {
 		if a.Shell(coord) == "" || a.lens == nil {
 			continue
 		}
-		text, visuals := a.lens(coord)
+		text, visuals := a.lens(coord, "")
 		if !a.IsLevel() {
 			out = append(out, text)
 			continue

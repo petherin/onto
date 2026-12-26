@@ -19,9 +19,10 @@ type SceneVO struct {
 }
 
 // SceneAt describes the reality reached from base (a place in base reality) by
-// the given levels (by travel mode), observer and time. It reads and changes no session, so a view
+// the given levels (by travel mode), observer and time, on the
+// given journey (see universe.SceneNotesOn). It reads and changes no session, so a view
 // with a game of its own can use it.
-func SceneAt(base universe.CoordinateVO, levels map[universe.TravelModeVO]int, observer string, at time.Time) SceneVO {
+func SceneAt(base universe.CoordinateVO, levels map[universe.TravelModeVO]int, observer string, at time.Time, journey string) SceneVO {
 	c := base
 	for mode, level := range levels {
 		if a, ok := universe.AxisFor(mode); ok && a.IsLevel() {
@@ -35,7 +36,7 @@ func SceneAt(base universe.CoordinateVO, levels map[universe.TravelModeVO]int, o
 		c.Time = at
 	}
 
-	scene := SceneVO{Address: c.ShortOntoAddress(), Notes: universe.SceneNotes(c), Changes: map[string]string{}}
+	scene := SceneVO{Address: c.ShortOntoAddress(), Notes: universe.SceneNotesOn(c, journey), Changes: map[string]string{}}
 	texts := map[string]string{}
 	for _, o := range universe.Oddities() {
 		texts[o.Visual] = o.Text

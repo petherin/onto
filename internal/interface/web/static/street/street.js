@@ -65,12 +65,13 @@ const ready = (img) => img.complete && img.naturalWidth > 0;
 const PLACES = { ...OVERLAYS, ...DRAWN };
 
 // shot is everything about the reality the picture depends on.
-function shot(sess, notes) {
+function shot(sess, notes, journey) {
   const L = lookFor({ ...sess, Scene: notes });
   const visuals = notes.flatMap((n) => n.Visuals || []);
   return {
     key: pictureFor(visuals),
     visuals,
+    journey,
     sim: (sess && sess.Simulation) || 0,
     consensus: (sess && sess.Consensus) || 0,
     seeing: L.observer && (L.observer in SEEING || L.observer in SENSES) ? L.observer : null,
@@ -88,8 +89,8 @@ function stamp(g, visual) {
 
 // The further consensus drifts, the less the street agrees with itself. The
 // pieces come from the untouched picture, and cut-outs are stamped on after.
-function slide(g, img, level, visuals) {
-  for (const { from: [x, y, w, h], to: [tx, ty, tw, th], flip, alpha } of drifted(level, visuals)) {
+function slide(g, img, level, visuals, journey) {
+  for (const { from: [x, y, w, h], to: [tx, ty, tw, th], flip, alpha } of drifted(level, visuals, journey)) {
     g.save();
     g.globalAlpha = alpha || 1;
     g.translate(tx + (flip === "x" ? tw : 0), ty + (flip === "y" ? th : 0));
@@ -107,7 +108,7 @@ const flickers = (v, visual) => visual === "unobserved" && !calm && !v.seeing;
 // and the observer's way of seeing it.
 const stills = new Map();
 function still(v) {
-  const id = [v.key, v.sim > 0, v.consensus, v.seeing, v.other.join(), v.visuals.join()].join("|");
+  const id = [v.key, v.journey, v.sim > 0, v.consensus, v.seeing, v.other.join(), v.visuals.join()].join("|");
   let c = stills.get(id);
   if (c) return c;
   const img = image(`p_${v.key}`);
@@ -117,7 +118,7 @@ function still(v) {
   g.fillRect(0, 0, W, H);
   if (!ready(img)) return c;
   g.drawImage(img, 0, 0, W, H);
-  slide(g, img, v.consensus, v.visuals);
+  slide(g, img, v.consensus, v.visuals, v.journey);
   let whole = true;
   for (const visual of v.spots) if (visual in OVERLAYS && !flickers(v, visual)) whole = stamp(g, visual) && whole;
   if (v.other.length) {
@@ -236,7 +237,7 @@ function wire(src) {
 function decay(g, v, src, t) {
   // What can be spotted stays drawn, apart from the grid, which is the sky.
   const keep = v.spots.filter((s) => s !== "sky-grid").map((s) => PLACES[s].hit);
-  const tiles = decayed(v.sim, W, H, keep);
+  const tiles = decayed(v.sim, W, H, keep, undefined, v.journey);
   if (!tiles.length) return;
   const lines = wire(src), n = DECAY_TILE;
   tiles.forEach(([x, y], i) => {
@@ -470,7 +471,7 @@ async function enter(next, animate = true) {
   scene = reply;
   said = "";
   keep();
-  const to = shot(game.asSession(play), scene.Notes || []);
+  const to = shot(game.asSession(play), scene.Notes || [], play.journey);
   if (animate && now && isActive("street") && !calm) {
     const dive = Math.sign(to.sim - now.sim);
     cross = { from: now, at: performance.now(), ms: dive ? 2200 : 800, dive };

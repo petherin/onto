@@ -33,12 +33,19 @@ type lensLine struct {
 // branch of the same place differs. Deeper levels stack more changes, so a
 // reality reads stranger the further out it is. Base reality has no notes.
 func SceneNotes(coord CoordinateVO) []RealityNoteVO {
+	return SceneNotesOn(coord, "")
+}
+
+// SceneNotesOn is SceneNotes on one journey: the same reality picks different
+// changes on a different journey, and the same ones all through one. It is for
+// views that keep realities of their own. No journey is SceneNotes.
+func SceneNotesOn(coord CoordinateVO, journey string) []RealityNoteVO {
 	var notes []RealityNoteVO
 	for _, a := range shellAxes {
 		if a.Shell(coord) == "" || a.lens == nil {
 			continue
 		}
-		text, visuals := a.lens(coord)
+		text, visuals := a.lens(coord, journey)
 		notes = append(notes, RealityNoteVO{Mode: a.Mode, Label: a.lensLabel(coord), Text: text, Visuals: visuals})
 	}
 	return notes
@@ -52,7 +59,7 @@ func (a *AxisSpec) Peek(coord CoordinateVO) string {
 		return a.peekPrompt
 	}
 	next := a.WithLevel(coord, a.Level(coord)+1)
-	text, _ := a.lens(next)
+	text, _ := a.lens(next, "")
 	if i := strings.Index(text, ". "); i >= 0 {
 		text = text[:i+1]
 	}
@@ -118,6 +125,15 @@ func join(lines []lensLine) (string, []string) {
 		texts[i], visuals[i] = l.text, l.visual
 	}
 	return strings.Join(texts, " "), visuals
+}
+
+// keys are what a choice of changes is made from: the axis value and, when
+// there is one, the journey.
+func keys(value, journey string) []string {
+	if journey == "" {
+		return []string{value}
+	}
+	return []string{value, journey}
 }
 
 // placeOf is the physical place a coordinate is at, for the text.
@@ -267,33 +283,33 @@ func Visuals() []string {
 // in every place in it, so walking from one place to the next in the same
 // reality finds the same changes. Only the wording names the place.
 func init() {
-	QuantumAxis.lens = func(c CoordinateVO) (string, []string) {
-		return stacked(quantumDetails, QuantumAxis.Level(c), 3, c.Quantum)
+	QuantumAxis.lens = func(c CoordinateVO, journey string) (string, []string) {
+		return stacked(quantumDetails, QuantumAxis.Level(c), 3, keys(c.Quantum, journey)...)
 	}
-	HubbleAxis.lens = func(c CoordinateVO) (string, []string) {
-		l := pick(hubbleHistories, 1, c.HubbleVolume)[0]
+	HubbleAxis.lens = func(c CoordinateVO, journey string) (string, []string) {
+		l := pick(hubbleHistories, 1, keys(c.HubbleVolume, journey)...)[0]
 		return fmt.Sprintf(l.text, placeOf(c)), []string{l.visual}
 	}
-	UniverseAxis.lens = func(c CoordinateVO) (string, []string) {
-		return stacked(universePhysics, UniverseAxis.Level(c), 3, c.Universe)
+	UniverseAxis.lens = func(c CoordinateVO, journey string) (string, []string) {
+		return stacked(universePhysics, UniverseAxis.Level(c), 3, keys(c.Universe, journey)...)
 	}
-	MathematicsAxis.lens = func(c CoordinateVO) (string, []string) {
-		return stacked(mathBreaks, MathematicsAxis.Level(c), 3, c.Mathematics)
+	MathematicsAxis.lens = func(c CoordinateVO, journey string) (string, []string) {
+		return stacked(mathBreaks, MathematicsAxis.Level(c), 3, keys(c.Mathematics, journey)...)
 	}
-	SimulationAxis.lens = func(c CoordinateVO) (string, []string) {
-		return stacked(simulationGlitches, c.Simulation, 4, SimulationAxis.Value(c))
+	SimulationAxis.lens = func(c CoordinateVO, journey string) (string, []string) {
+		return stacked(simulationGlitches, c.Simulation, 4, keys(SimulationAxis.Value(c), journey)...)
 	}
-	ConsensusAxis.lens = func(c CoordinateVO) (string, []string) {
-		text, visuals := stacked(consensusDrifts, c.Consensus, 3, ConsensusAxis.Value(c))
+	ConsensusAxis.lens = func(c CoordinateVO, journey string) (string, []string) {
+		text, visuals := stacked(consensusDrifts, c.Consensus, 3, keys(ConsensusAxis.Value(c), journey)...)
 		return strings.ReplaceAll(text, "%s", placeOf(c)), visuals
 	}
-	ObserverAxis.lens = func(c CoordinateVO) (string, []string) {
+	ObserverAxis.lens = func(c CoordinateVO, journey string) (string, []string) {
 		if l, ok := observerSenses[strings.ToLower(c.Observer)]; ok {
 			return l.text, []string{l.visual}
 		}
 		return fmt.Sprintf(observerFallback, placeOf(c), c.Observer), []string{observerFallbackVisual}
 	}
-	TimeAxis.lens = func(c CoordinateVO) (string, []string) {
+	TimeAxis.lens = func(c CoordinateVO, journey string) (string, []string) {
 		era := eraOf(c.Time)
 		return fmt.Sprintf("It is %d. %s", c.Time.UTC().Year(), era.text), []string{era.visual}
 	}
