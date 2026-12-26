@@ -94,6 +94,7 @@ func (s *Server) Handler() http.Handler {
 	// matches the path — hence the dedicated sub-mux mounted at "/api/".
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/state", s.handleState)
+	api.HandleFunc("GET /api/scene", s.handleScene)
 	api.HandleFunc("POST /api/execute", s.handleExecute)
 	api.HandleFunc("POST /api/save", s.handleSave)
 	api.HandleFunc("POST /api/reset", s.handleReset)

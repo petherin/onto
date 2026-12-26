@@ -51,14 +51,15 @@ to the same game code the terminal version uses (via a small JSON API,
 `/api/state` and `/api/execute`).
 
 **Street** (the default) — one street corner by home, path-traced ahead of
-time, which stays put while reality changes round it. A quantum shift splits
-the picture so you can stay or cross, a simulation is entered through the set
-in the shop window, and other observers see it their own way (a bat by
-echoes). It is a static view: its buttons make reality moves only (walking,
-quests, artefacts, searching and photographing are not part of it). So far only that corner is
-painted, in three versions (home, another quantum branch, a distant Hubble
-volume); universe, structure and time show as a colour cast, and the scene
-notes on screen say what really differs. To re-render the art, see
+time, which stays put while reality changes round it. It is a game of its own,
+apart from the walk and the other views: no energy, quest, artefacts or walking.
+You start with observer and consensus. Drift, then tap what has changed; every
+three finds unlock the next move. So far the seven consensus changes can be
+found, which unlocks simulation and quantum. A quantum shift splits the picture
+so you can stay or cross, a simulation is entered through the set in the shop
+window, and other observers see it their own way (a bat by echoes). The street's
+reality and finds are kept in the browser; the server only describes a reality
+(`/api/scene`). To re-render the art, see
 [tools/street-art](tools/street-art/README.md).
 
 **Scene** — the place you are in: a picture of it as the current

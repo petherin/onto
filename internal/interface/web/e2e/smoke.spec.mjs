@@ -41,45 +41,52 @@ async function showMap(page) {
 // itself go through page.request, which shares the page's cookies, so they
 // play the same traveller as the page.)
 
-test("opens on the street and makes moves from it", async ({ page }) => {
+test("opens on the street, a game of spotting what changed", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   const view = page.locator("#street-view");
   await expect(view).toBeVisible();
   await expect(view).toHaveAttribute("data-picture", "home");
   await expect(page.locator("#view-mode .btn-label")).toHaveText("walk");
+  // The walk's readouts and command box are put away.
+  for (const id of ["#axes", "#cost", "#objective", "#daily-btn", "#console"]) await expect(page.locator(id)).toBeHidden();
   await expect.poll(() => page.evaluate(() => {
     const c = /** @type {HTMLCanvasElement} */ (document.getElementById("street-picture"));
     const d = c.getContext("2d").getImageData(c.width / 2, c.height / 2, 1, 1).data;
     return d[0] + d[1] + d[2];
   })).toBeGreaterThan(40);
 
-  // A shift splits the picture first: staying costs nothing, crossing shifts.
-  const quantum = page.locator("#axes .badge", { hasText: "quantum" });
-  const shift = page.locator('.street-move[data-mode="quantum"]');
-  await shift.click();
-  await page.locator('[data-choice="stay"]').click();
-  await expect(page.locator("#cost-value")).toHaveText("0");
-  await shift.click();
-  await page.locator('[data-choice="cross"]').click();
-  await expect(quantum).toHaveText("quantum Q1");
-  await expect(view).toHaveAttribute("data-picture", "q1");
-  await expect(page.locator("#street-notes li").first()).toContainText("quantum Q1");
-
-  await page.waitForTimeout(1500); // moves wait for the crossing to finish
-  // Into a simulation through the set, and a bat's eyes on it.
+  // Sealed until enough has been found.
   await page.locator('.street-move[data-mode="simulation"]').click();
-  await expect(page.locator("#axes .badge", { hasText: "sim" })).toHaveText("sim 1");
-  await page.waitForTimeout(2500);
-  await page.locator('.street-move[data-mode="observer"]').click();
-  await page.locator("#street-ask [data-observer]", { hasText: /^Bat$/ }).click();
-  await expect(page.locator("#axes .badge", { hasText: "observer" })).toHaveText("observer bat");
-  await page.waitForTimeout(1200);
+  await expect(page.locator(".street-said")).toContainText("Find 3 more");
 
-  await expect(page.locator("#objective")).toBeHidden();
-  await expect(page.locator("#daily-btn")).toBeHidden();
+  // Drift, and tap each change where it is in the picture.
+  const drift = page.locator('.street-move[data-mode="consensus"]');
+  for (let level = 1; level <= 3; level++) {
+    await drift.click();
+    await expect(page.locator("#street-notes li").first()).toContainText(`consensus ${level}`);
+    await page.waitForTimeout(1000); // the crossing
+    const points = await page.evaluate(async () => {
+      const path = "/street/overlays.js";
+      const { OVERLAYS } = await import(path);
+      const c = /** @type {HTMLCanvasElement} */ (document.getElementById("street-picture"));
+      const box = c.getBoundingClientRect(), cw = box.width, ch = box.height;
+      const s = Math.min(cw / 900, ch / 1200);
+      const spots = (document.getElementById("street-view").dataset.spots || "").split(" ").filter(Boolean);
+      return spots.map((v) => {
+        const [x, y, w, h] = OVERLAYS[v].hit;
+        return { x: box.left + (cw - 900 * s) / 2 + (x + w / 2) * s, y: box.top + ch - 1200 * s + (y + h / 2) * s };
+      });
+    });
+    for (const p of points) await page.mouse.click(p.x, p.y);
+  }
+  await expect(page.locator(".street-found")).not.toContainText("found 0");
+  await expect(page.locator('.street-move[data-mode="simulation"]')).not.toHaveClass(/sealed/);
 
-  // It is a static view: reality moves only, nowhere to walk.
+  // The finds are kept, and there is nowhere to walk.
+  const found = await page.locator(".street-found").textContent();
+  await page.reload();
+  await expect(page.locator(".street-found")).toHaveText(found || "");
   await expect(page.locator('#street-view [data-command^="travel "]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });

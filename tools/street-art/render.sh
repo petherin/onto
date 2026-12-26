@@ -13,3 +13,5 @@ for v in home q1 flood; do
 for p, n in (('p', '$v'), ('s', '${v}_sign')):
     Image.open(f'out/{n}.png').convert('RGB').save(f'$dest/{p}_$v.jpg', quality=87)"
 done
+python3 scene.py overlays 900 1200 56 out/overlays
+python3 cutout.py out/overlays "$dest"

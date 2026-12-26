@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { pictureFor, unpainted } from "./static/street/pick.js";
 import { KEYS, SCREENS } from "./static/street/layout.js";
+import * as game from "./static/street/game.js";
+import { OVERLAYS } from "./static/street/overlays.js";
 
 const home = { HubbleVolume: "Local", Quantum: "Q0", Universe: "Origin", Mathematics: "Classical", Time: "0001-01-01T00:00:00Z" };
 
@@ -22,4 +24,50 @@ test("every picture has its files and a screen", () => {
     assert.ok(SCREENS[k], k);
     for (const f of [`p_${k}.jpg`, `s_${k}.jpg`]) assert.ok(existsSync(new URL(`static/street/${f}`, import.meta.url)), f);
   }
+});
+
+const at = (s) => game.unlocked(s);
+
+test("the street starts with observer and consensus", () => {
+  assert.deepEqual(at(game.fresh()), ["observer", "consensus"]);
+  assert.equal(game.toNext(game.fresh()), 3);
+});
+
+test("every three finds unlock the next move", () => {
+  const s = { ...game.fresh(), found: ["a", "b", "c"] };
+  assert.deepEqual(at(s), ["observer", "consensus", "simulation"]);
+  assert.equal(game.toNext(s), 3);
+  assert.ok(at({ ...s, found: [..."abcdef"] }).includes("quantum"));
+  assert.equal(game.toNext({ ...s, found: Array.from({ length: 18 }, (_, i) => String(i)) }), 0);
+});
+
+test("moving, going back and going home keep the finds", () => {
+  let s = { ...game.fresh(), found: ["plaque"] };
+  s = game.forward(game.forward(s, "consensus"), "consensus");
+  assert.equal(s.consensus, 2);
+  assert.equal(game.query({ ...s, observer: "bee" }), "consensus=2&observer=bee");
+  assert.equal(game.back(s, "consensus").consensus, 1);
+  assert.equal(game.back({ ...s, observer: "bee" }, "observer").observer, "");
+  assert.deepEqual(game.home(s), { ...game.fresh(), found: ["plaque"] });
+});
+
+test("restore takes only what it understands", () => {
+  assert.deepEqual(game.restore(null), game.fresh());
+  assert.deepEqual(game.restore("{oops"), game.fresh());
+  const s = game.restore(JSON.stringify({ consensus: 2, quantum: -1, found: ["plaque", "plaque", 4], extra: 1 }));
+  assert.equal(s.consensus, 2);
+  assert.equal(s.quantum, 0);
+  assert.deepEqual(s.found, ["plaque"]);
+});
+
+test("a tap finds the smallest change under it", () => {
+  const places = { big: { hit: [0, 0, 400, 400] }, small: { hit: [100, 100, 20, 20] } };
+  assert.equal(game.hitAt(places, ["big", "small"], 110, 110), "small");
+  assert.equal(game.hitAt(places, ["big", "small"], 300, 300), "big");
+  assert.equal(game.hitAt(places, ["small"], 300, 300), null);
+});
+
+test("every overlay has its cut-out", () => {
+  assert.equal(Object.keys(OVERLAYS).length, 7);
+  for (const v of Object.keys(OVERLAYS)) assert.ok(existsSync(new URL(`static/street/o_${v}.webp`, import.meta.url)), v);
 });

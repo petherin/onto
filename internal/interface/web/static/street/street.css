@@ -5,7 +5,7 @@
 .street-view[hidden] { display: none; }
 .street-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .street-stage canvas { display: block; width: 100%; height: 100%; }
-.street-notes { position: absolute; top: 8px; left: 8px; max-width: min(360px, 80%); max-height: 45%; overflow-y: auto; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.street-notes { position: absolute; top: 8px; left: 8px; max-width: min(360px, 80%); max-height: 45%; overflow-y: auto; margin: 0; padding: 0; list-style: none; font-size: 13px; pointer-events: none; }
 .street-notes li { background: rgba(13, 15, 26, 0.85); border-radius: 8px; padding: 4px 8px; margin-bottom: 4px; }
 .street-split { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 24px; }
 .street-view button { flex: none; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
@@ -18,6 +18,12 @@
 .street-ask form { display: flex; gap: 8px; margin: 6px 0; }
 .street-ask input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 10px; }
 
-/* The static view carries no quest: artefacts and expeditions belong to the walk.
-   !important because the HUD sets these elements' display itself. */
-body[data-active-view="street"] :is(#objective, #daily-btn, #quest-btn) { display: none !important; }
+/* The street is a game of its own, so the walk's readouts, its buttons and the
+   command box are put away. !important because the HUD sets some of these
+   elements' display itself. */
+body[data-active-view="street"] :is(#brand, #axes, #cost, #budget, #collapse-chip, #credit, #debt, #objective,
+  #toolbar > :not(#view-mode), #console) { display: none !important; }
+.street-hunt { color: #ffd98a; }
+.street-said { color: #8ff0c4; }
+.street-notes li.street-found { color: #9a9bb8; font-size: 12px; }
+.street-stage canvas { touch-action: manipulation; }
