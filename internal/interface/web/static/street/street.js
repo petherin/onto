@@ -11,7 +11,7 @@ import { isActive, registerView } from "../views.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { lookFor, rng } from "../look.js";
 import { SEEING, seePixels } from "../seeing.js";
-import { pictureFor, unpainted, weatherFor, WEATHERS } from "./pick.js";
+import { pictureFor, unpainted, weatherFor, WEATHERS, DECAY_TILE, breakdown, decayed } from "./pick.js";
 import { drawWeather } from "./weather.js";
 import { FLOWERS, H, KEYS, SCREENS, W, WATER } from "./layout.js";
 import { OVERLAYS } from "./overlays.js";
@@ -172,6 +172,7 @@ function paint(g, v, t, screen) {
   }
   // A flooded street has its own rain.
   if (!flood) drawWeather(g, weather, calm ? 0 : t);
+  if (v.sim > 1) decay(g, v, src, t);
   if (v.visuals.includes("texture-pop")) unsharpen(g, t);
   if (v.visuals.includes("sky-grid")) {
     g.strokeStyle = "rgba(110,255,220,0.22)";
@@ -203,6 +204,34 @@ function unsharpen(g, t) {
   g.drawImage(coarse, 0, 0, 10, 20, x, y, w, h);
   g.globalAlpha = 1;
   g.imageSmoothingEnabled = true;
+}
+
+// The wireframe of a still, made once: what shows where the picture has
+// stopped being drawn.
+const wires = new WeakMap();
+function wire(src) {
+  let c = wires.get(src);
+  if (c) return c;
+  c = sheet(W, H);
+  const g = context(c);
+  g.drawImage(src, 0, 0);
+  seePixels(g, (r, gr, b, l, edge) => (edge > 14 ? [90, 255, 190] : [3, 12, 14]));
+  wires.set(src, c);
+  return c;
+}
+
+// decay drops tiles of the picture to wireframe, more the deeper the sim.
+function decay(g, v, src, t) {
+  // What can be spotted stays drawn, apart from the grid, which is the sky.
+  const keep = v.spots.filter((s) => s !== "sky-grid").map((s) => PLACES[s].hit);
+  const tiles = decayed(v.sim, W, H, keep);
+  if (!tiles.length) return;
+  const lines = wire(src), n = DECAY_TILE;
+  tiles.forEach(([x, y], i) => {
+    // Now and then a gone tile slips sideways.
+    const slip = !calm && v.sim >= 4 && Math.sin(t * 2.3 + i * 7.1) > 0.96 ? 12 : 0;
+    g.drawImage(lines, x, y, n, n, x + slip, y, n, n);
+  });
 }
 
 // What the set shows: the next layer down.
@@ -375,6 +404,8 @@ function renderPage() {
       : n.Text;
     lines.push(`<li>${label}${escapeHtml(text)}</li>`);
   }
+  const gone = breakdown(play.simulation);
+  if (gone) lines.push(`<li class="street-found">${gone}</li>`);
   if (here < spots.length) lines.push(`<li class="street-hunt">Tap what's different: ${here} of ${spots.length} found here.</li>`);
   else if (spots.length) lines.push('<li class="street-hunt">All found here. Drift again for more.</li>');
   else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');

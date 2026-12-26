@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { pictureFor, unpainted, weatherFor, WEATHERS } from "./static/street/pick.js";
+import { pictureFor, unpainted, weatherFor, WEATHERS, breakdown, decayed } from "./static/street/pick.js";
 import { KEYS, SCREENS } from "./static/street/layout.js";
 import * as game from "./static/street/game.js";
 import { OVERLAYS } from "./static/street/overlays.js";
@@ -88,4 +88,18 @@ test("the weather holds all day, and snow keeps to winter", () => {
   const year = Array.from({ length: 365 }, (_, i) => new Date(2027, 0, 1 + i));
   assert.deepEqual(new Set(year.map(weatherFor)), new Set(WEATHERS));
   for (const d of year) if (d.getMonth() > 2 && d.getMonth() < 10) assert.notEqual(weatherFor(d), "snow");
+});
+
+test("the simulation stops being drawn the deeper it goes", () => {
+  const gone = (sim, keep) => decayed(sim, 900, 1200, keep).map(String);
+  assert.deepEqual(gone(1), []);
+  for (let sim = 2; sim < 8; sim++) {
+    const deeper = new Set(gone(sim + 1));
+    assert.ok(gone(sim).every((t) => deeper.has(t)), `nothing comes back at ${sim + 1}`);
+    assert.ok(deeper.size > gone(sim).length, `more goes at ${sim + 1}`);
+  }
+  assert.ok(gone(99).length < 300, "never the whole picture");
+  assert.ok(!gone(8, [[0, 0, 900, 1200]]).length, "what is to be found stays");
+  assert.equal(breakdown(1), "");
+  assert.notEqual(breakdown(2), breakdown(8));
 });
