@@ -1,5 +1,5 @@
-# The things that consensus drift can put in the street, one cut-out each, seen
-# from the same camera. Run by scene.py (python3 scene.py overlays W H SPP DIR),
+# The things another reality can put in the street (consensus drift, quantum
+# branches), one cut-out each, seen from the same camera. Run by scene.py (python3 scene.py overlays W H SPP DIR),
 # which has built the scene; OUT is a directory. For each thing it renders its
 # patch of the picture without and with it, for cutout.py to tell apart.
 # The names are the visuals in internal/domain/universe/lens.go.
@@ -70,15 +70,113 @@ def plaque():
     for i,(s,sz) in enumerate((('IN MEMORY OF',.062),('THE GREAT',.085),('SILENCE',.085),('1911',.07))):
         text(s,x,-.065,z+.17-i*.11,sz,paint,.001)
 
+# ---------- quantum branches: the same street, one thing otherwise ----------
+def door_colour():
+    doorm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=lin((28,110,72))
+    for l in list(doorm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].links): doorm.node_tree.links.remove(l)
+
+def sign_misspelt():
+    for o in sc.collection.objects:
+        if o.type=='FONT' and o.data.body=="HOLROYD'S BAKERY": o.data.body="HOLROYD'S BAKREY"
+
+def extra_window():
+    window(.72,1.46,4.05,5.75,-.14,True)
+
+def extra_tree():
+    x,y=4.25,-1.7
+    bark=mat('lr_bark',(86,62,44),.9,bump=.02,bscale=30,var=.3)
+    cyl((x,y,0),(x,y,2.1),.13,bark,12,r1=.08)
+    rg=random.Random(5)
+    for i in range(7):
+        cyl((x,y,1.7+i*.05),(x+rg.uniform(-.6,.6),y+rg.uniform(-.4,.4),2.6+rg.uniform(0,.7)),.035,bark,7,r1=.012)
+    leaves=[mat(f'lr_lf{i}',c,.55,var=.3) for i,c in enumerate(((70,110,44),(104,132,52),(52,88,36)))]
+    for i in range(2600):
+        while True:
+            u=Vector((rg.uniform(-1,1),rg.uniform(-1,1),rg.uniform(-1,1)))
+            if u.length<=1: break
+        card((x+u.x*.82,y+u.y*.65,2.75+u.z*.72),.075,rg.choice(leaves))
+
+def clock_fast():
+    x,z=3.95,3.25
+    cyl((x,.02,z+.5),(x,-.45,z+.5),.025,iron); cyl((x,-.45,z+.5),(x,-.45,z+.36),.02,iron)
+    cyl((x,-.51,z),(x,-.39,z),.4,iron,40); cyl((x,-.525,z),(x,-.51,z),.35,emis((235,225,195),.9),40)
+    for i in range(12):
+        a=i*.5236; blob((x+.29*math.sin(a),-.53,z+.29*math.cos(a)),(.018,.006,.018),dark,0,2)
+    cyl((x,-.535,z),(x+.2*math.sin(.6),-.535,z+.2*math.cos(.6)),.018,dark,6)
+    cyl((x,-.54,z),(x+.3*math.sin(3.7),-.54,z+.3*math.cos(3.7)),.012,dark,6)
+
+def chairs_shifted():
+    top=mat('lr_table',(214,208,196),.35)
+    seat=mat('lr_seat',(34,92,108),.4,var=.1)
+    def chair(x,y,turn):
+        c,s_=math.cos(turn),math.sin(turn)
+        def at(dx,dy,z): return (x+dx*c-dy*s_,y+dx*s_+dy*c,z)
+        for dx in (-.19,.19):
+            for dy in (-.19,.19): cyl(at(dx,dy,0),at(dx,dy,.46),.022,iron,8)
+        cyl(at(0,0,.45),at(0,0,.5),.25,seat,20)
+        for dx in (-.18,.18): cyl(at(dx,.19,.46),at(dx,.24,1.0),.022,iron,8)
+        for zz in (.8,.95): cyl(at(-.2,.23,zz),at(.2,.23,zz),.035,seat,8)
+    x,y=-1.9,-1.9
+    cyl((x,y,0),(x,y,.74),.035,iron); cyl((x,y,.74),(x,y,.78),.38,top,28); cyl((x,y,0),(x,y,.04),.25,iron,20)
+    chair(x-.85,y+.1,1.2); chair(x+.42,y-.12,-2.4)
+
+def music():
+    case=mat('lr_radio',(150,44,36),.3)
+    x,y,z=-2.1,-.2,.7
+    box(x-.3,x+.3,y-.1,y+.08,z,z+.34,case,.04)
+    cyl((x-.13,y-.115,z+.17),(x-.13,y-.1,z+.17),.11,iron,20)
+    box(x+.04,x+.25,y-.112,y-.1,z+.18,z+.26,emis((255,210,130),3),0)
+    cyl((x+.24,y,z+.34),(x+.44,y,z+.72),.008,iron,6)
+    glow=emis((255,214,120),3.5)
+    for dx,dz,sz in ((-.2,.72,.2),(.16,.98,.25),(-.34,1.2,.17)):
+        nx,nz=x+dx,z+dz
+        blob((nx,y-.2,nz),(sz*.3,sz*.14,sz*.22),glow,0,3); cyl((nx+sz*.27,y-.2,nz),(nx+sz*.27,y-.2,nz+sz),.014,glow,6)
+        cyl((nx+sz*.27,y-.2,nz+sz),(nx+sz*.6,y-.2,nz+sz*.68),.018,glow,6)
+
+def strange_dog():
+    x,y=2.05,-1.55
+    fur=mat('lr_fur',(178,124,66),.85,bump=.02,bscale=90,var=.35,vscale=14)
+    black=mat('lr_nose',(16,12,10),.3)
+    blob((x,y+.14,.22),(.24,.3,.22),fur,.08)                                   # haunches
+    o=blob((x,y-.02,.42),(.2,.2,.34),fur,.08); o.rotation_euler.x=.25          # chest
+    for dx in (-.1,.1):
+        cyl((x+dx,y-.14,.4),(x+dx,y-.2,.03),.055,fur,10,r1=.042); blob((x+dx,y-.23,.035),(.06,.085,.045),fur,0,3)
+        blob((x+dx*2,y+.08,.06),(.08,.17,.06),fur,0,3)
+    blob((x,y-.12,.82),(.17,.16,.16),fur,.06)                                  # head
+    blob((x,y-.28,.77),(.085,.11,.075),fur,0,3); blob((x,y-.385,.79),(.038,.028,.03),black,0,3)
+    for dx in (-.065,.065): blob((x+dx,y-.262,.86),(.022,.016,.022),black,0,2)
+    for dx in (-.16,.16):
+        o=blob((x+dx,y-.1,.82),(.05,.075,.14),mat('lr_ear',(120,78,44),.85),0,3); o.rotation_euler.y=-dx*1.8
+    cyl((x,y+.4,.1),(x+.3,y+.5,.3),.05,fur,8,r1=.02)
+    cyl((x,y-.1,.66),(x,y-.1,.69),.135,mat('lr_collar',(150,30,30),.4),20)
+
 R=sc.render; R.use_border=True; R.use_crop_to_border=True
+def green_box():
+    return (*px(1.45,.1,2.22),*px(2.35,.1,.08))
+def door_undo():
+    doorm.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=lin((138,22,24))
+def relabel(was):
+    def undo():
+        for o in sc.collection.objects:
+            if o.type=='FONT' and o.data.body==was: o.data.body="HOLROYD'S BAKERY"
+    return undo
+# name of the change: (where it is, how to undo it)
+ALTERED={renamed:(lambda: box_, relabel("MARCHBANK'S BAKERY")), sign_misspelt:(lambda: box_, relabel("HOLROYD'S BAKREY")), door_colour:(green_box, door_undo)}
+
+bucket.clear()
 boxes={}
-for fn in (fountain,map_wrong,renamed,unobserved,mismatched_exit,always_been,plaque):
+ONLY=[n for n in os.environ.get('ONLY','').split(',') if n]
+for fn in (fountain,map_wrong,renamed,unobserved,mismatched_exit,always_been,plaque,
+           door_colour,sign_misspelt,extra_window,extra_tree,clock_fast,chairs_shifted,music,strange_dog):
+    if ONLY and fn.__name__ not in ONLY: continue
     name=fn.__name__.replace('_','-')
-    if fn is renamed:
-        x0_,y0_,x1_,y1_=box_
+    if fn in ALTERED:
+        x0_,y0_,x1_,y1_=ALTERED[fn][0]()
     else:
         before=set(sc.collection.objects)
-        fn(); bpy.context.view_layer.update()
+        fn()
+        for m_,(v,f) in list(bucket.items()): obj('walls',v,f,m_,.005)
+        bucket.clear(); bpy.context.view_layer.update()
         new=[o for o in sc.collection.objects if o not in before]
         pts=[px(*(o.matrix_world@Vector(c))) for o in new if o.type!='LIGHT' for c in o.bound_box]
         x0_,y0_,x1_,y1_=min(p[0] for p in pts),min(p[1] for p in pts),max(p[0] for p in pts),max(p[1] for p in pts)
@@ -88,10 +186,8 @@ for fn in (fountain,map_wrong,renamed,unobserved,mismatched_exit,always_been,pla
     R.border_min_x=X0/W; R.border_max_x=X1/W; R.border_min_y=1-Y1/H; R.border_max_y=1-Y0/H
     def shoot(tag):
         R.filepath=os.path.join(out,f'{name}_{tag}.png'); bpy.ops.render.render(write_still=True)
-    if fn is renamed:
-        shoot('without'); fn(); shoot('with')
-        for o in sc.collection.objects:
-            if o.type=='FONT' and o.data.body=="MARCHBANK'S BAKERY": o.data.body="HOLROYD'S BAKERY"
+    if fn in ALTERED:
+        shoot('without'); fn(); shoot('with'); ALTERED[fn][1]()
     else:
         shoot('with')
         for o in new: bpy.data.objects.remove(o,do_unlink=True)

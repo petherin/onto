@@ -2,21 +2,18 @@
 // Which picture a session gets, worked out from the state alone (no DOM, so
 // it is unit-tested in Node: ../../street.test.mjs).
 
-// pictureFor names the picture closest to the session's reality: the flooded
-// street for a distant Hubble volume, the green door for another quantum
-// branch, otherwise home. The pictures illustrate; the server's scene notes
-// say what is actually different.
-export function pictureFor(sess) {
-  if (!sess) return "home";
-  if (sess.HubbleVolume && sess.HubbleVolume !== "Local") return "flood";
-  if (sess.Quantum && sess.Quantum !== "Q0") return "q1";
-  return "home";
+// pictureFor names the base picture for the changes the scene notes describe:
+// the flooded street only when they say the place is flooded, otherwise home.
+// Everything else that differs is a cut-out on top, or is only in the notes.
+export function pictureFor(visuals) {
+  return visuals.includes("flooded") ? "flood" : "home";
 }
 
-// unpainted lists the changed axes that no picture or effect shows yet.
-export function unpainted(sess) {
+// unpainted lists the changed axes that nothing in the picture shows.
+export function unpainted(sess, visuals) {
   if (!sess) return [];
   const out = [];
+  if (sess.HubbleVolume && sess.HubbleVolume !== "Local" && !visuals.includes("flooded")) out.push("hubble");
   if (sess.Universe && sess.Universe !== "Origin") out.push("universe");
   if (sess.Mathematics && sess.Mathematics !== "Classical") out.push("mathematics");
   const t = Date.parse(sess.Time);

@@ -56,11 +56,12 @@ const ready = (img) => img.complete && img.naturalWidth > 0;
 function shot(sess, visuals) {
   const L = lookFor(sess);
   return {
-    key: pictureFor(sess),
+    key: pictureFor(visuals),
+    visuals,
     sim: (sess && sess.Simulation) || 0,
     consensus: (sess && sess.Consensus) || 0,
     seeing: L.observer && L.observer in SEEING ? L.observer : null,
-    other: unpainted(sess),
+    other: unpainted(sess, visuals),
     spots: visuals.filter((v) => v in OVERLAYS),
   };
 }
@@ -80,11 +81,12 @@ const flickers = (v, visual) => visual === "unobserved" && !calm && !v.seeing;
 // unloaded sign, and the observer's way of seeing it.
 const stills = new Map();
 function still(v) {
-  const id = [v.key, v.sim > 0, v.seeing, v.other.join(), v.spots.join()].join("|");
+  const id = [v.key, v.sim > 0, v.seeing, v.other.join(), v.visuals.join()].join("|");
   let c = stills.get(id);
   if (c) return c;
   const img = image(`p_${v.key}`);
-  const sign = v.sim > 0 ? image(`s_${v.key}`) : null;
+  // The unloaded sign only when the notes say a sign reads placeholder.
+  const sign = v.visuals.includes("placeholder") ? image(`s_${v.key}`) : null;
   c = sheet(W, H);
   const g = context(c);
   g.fillStyle = "#0d0f1a";
@@ -160,13 +162,15 @@ function paint(g, v, t, screen) {
     }
     g.stroke();
   }
-  if (v.sim > 0) {
+  if (v.visuals.includes("sky-grid")) {
     g.strokeStyle = "rgba(110,255,220,0.22)";
     g.lineWidth = 1.5;
     g.beginPath();
     for (let x = 0; x <= W; x += 60) { g.moveTo(x, 0); g.lineTo(x, 260); }
     for (let y = 0; y <= 260; y += 52) { g.moveTo(0, y); g.lineTo(W, y); }
     g.stroke();
+  }
+  if (v.sim > 0) {
     g.fillStyle = "rgba(0,20,30,0.14)";
     for (let y = 0; y < H; y += 7) g.fillRect(0, y, W, 2);
     if (!calm && Math.sin(t * 1.7) > 0.82) {
@@ -186,9 +190,9 @@ function screenFor(v) {
   if (paintedSet !== id) {
     const g = context(setCanvas);
     g.setTransform(1 / 3, 0, 0, 1 / 3, 0, 0);
-    const next = { key: v.key, sim: v.sim + 1, consensus: 0, seeing: null, other: [], spots: [] };
+    const next = { key: v.key, sim: v.sim + 1, consensus: 0, seeing: null, other: [], spots: [], visuals: [] };
     paint(g, next, 0, null);
-    if (ready(image(`p_${v.key}`)) && ready(image(`s_${v.key}`))) paintedSet = id;
+    if (ready(image(`p_${v.key}`))) paintedSet = id;
   }
   return setCanvas;
 }
@@ -293,7 +297,8 @@ function draw(ms = performance.now()) {
     if (k >= 1) cross = null;
   } else if (split) {
     // The next branch, leaning out of this one: left stays, right crosses.
-    compose(other, { ...now, key: "q1" }, t);
+    // It only doubles this one: what differs there is for crossing to find.
+    compose(other, now, t);
     ctx.save();
     ctx.globalAlpha = 0.6;
     ctx.drawImage(front, -40, 0);
@@ -469,8 +474,8 @@ canvas.addEventListener("pointerdown", (e) => {
   ping = { x, y };
   pinged = performance.now() / 1000;
   if (!now || cross || split || busy) return;
-  const visual = game.hitAt(OVERLAYS, now.spots, x, y);
-  if (!visual || play.found.includes(visual)) return;
+  const visual = game.hitAt(OVERLAYS, now.spots.filter((v) => !play.found.includes(v)), x, y);
+  if (!visual) return;
   const before = game.unlocked(play);
   play = { ...play, found: [...play.found, visual] };
   keep();
