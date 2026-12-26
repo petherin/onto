@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/petherin/onto/internal/bootstrap"
@@ -123,4 +124,19 @@ func TestPlayers_NewTravellersAreRateLimited(t *testing.T) {
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusTooManyRequests, resp.StatusCode, "a cookie-less client can't make travellers without end")
+}
+
+// The scene is nobody's game, so it must answer where each has their own.
+func TestPlayers_SceneIsDescribedFromHome(t *testing.T) {
+	srv, lobby := playersServer(t, filepath.Join(t.TempDir(), "onto.db"))
+	defer func() { _ = lobby.Close() }()
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/scene?consensus=1")
+	require.NoError(t, err)
+	defer func() { _ = resp.Body.Close() }()
+	var scene struct{ Address string }
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&scene))
+	assert.Contains(t, scene.Address, "cons:1")
+	assert.Contains(t, scene.Address, lobby.Home().Location)
 }

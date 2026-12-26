@@ -18,6 +18,7 @@ type Lobby struct {
 	cfg   Config
 	store *persistence.Store
 	start string
+	home  universe.CoordinateVO
 }
 
 // ForgetAfter is how long a player can stay away before their game is
@@ -27,6 +28,14 @@ const ForgetAfter = 365 * 24 * time.Hour
 // NewLobby opens the database cfg names and returns a Lobby keeping every
 // player's game in it, forgetting players not seen for ForgetAfter.
 func NewLobby(cfg Config) (*Lobby, error) {
+	base, err := buildDefaultUniverse()
+	if err != nil {
+		return nil, err
+	}
+	if err := ensureStartLocation(base, cfg.StartLocation); err != nil {
+		return nil, err
+	}
+	home, _ := base.GetLocation(cfg.StartLocation)
 	store, err := persistence.OpenStore(cfg.DBFile)
 	if err != nil {
 		return nil, err
@@ -34,11 +43,14 @@ func NewLobby(cfg Config) (*Lobby, error) {
 	if n, err := store.Forget(time.Now().Add(-ForgetAfter)); err == nil && n > 0 {
 		log.Printf("Forgot %d travellers not seen for a year", n)
 	}
-	return &Lobby{cfg: cfg, store: store, start: cfg.StartLocation}, nil
+	return &Lobby{cfg: cfg, store: store, start: cfg.StartLocation, home: home.Coordinate}, nil
 }
 
 // Close closes the database.
 func (l *Lobby) Close() error { return l.store.Close() }
+
+// Home is where every player starts, in base reality.
+func (l *Lobby) Home() universe.CoordinateVO { return l.home }
 
 // New makes a new player.
 func (l *Lobby) New() (string, error) {

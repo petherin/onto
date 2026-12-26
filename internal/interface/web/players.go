@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/petherin/onto/internal/application/facade"
+	"github.com/petherin/onto/internal/domain/universe"
 )
 
 // Players keeps every player's game (bootstrap.Lobby is the real one): who
@@ -29,6 +30,8 @@ type Players interface {
 	Open(id string) (*facade.App, error)
 	// Keep saves a player's game (and their map, when it has changed).
 	Keep(id string, app *facade.App) error
+	// Home is where every player starts, in base reality.
+	Home() universe.CoordinateVO
 }
 
 // game is one player's game, and what the server holds for it.
@@ -65,6 +68,7 @@ func NewPlayersServer(players Players) *Server {
 	}
 	return &Server{
 		players:      players,
+		home:         players.Home(),
 		games:        map[string]*game{},
 		newPlayers:   newRateLimiter(perHour/3600, perHour),
 		auth:         newAuthLimiter(),

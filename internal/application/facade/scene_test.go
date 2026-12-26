@@ -40,5 +40,5 @@ func TestSceneAt_AddressIsOfTheRealityReachedFromHome(t *testing.T) {
 	home := universe.DefaultCoordinateVO()
 	home.Location = "Home"
 	scene := SceneAt(home, map[universe.TravelModeVO]int{universe.ConsensusShift: 2}, "", time.Time{})
-	assert.Equal(t, "onto://cons:2/Home", scene.Address)
+	assert.Equal(t, "onto://cons:2/Leeds/Home", scene.Address)
 }
