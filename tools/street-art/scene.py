@@ -1,13 +1,11 @@
 # Renders one view of the street with Blender's path tracer (pip install bpy).
 #   python3 scene.py VARIANT WIDTH HEIGHT SAMPLES OUT.png
-# VARIANT is home, q1 or flood; add _sign to render only the unloaded shop sign.
 # Also writes OUT.png.json: where the screen, sign, water and flowers landed.
 import bpy, bmesh, math, random, sys, os
 from mathutils import Vector, noise
 args=sys.argv[1:]; variant=args[0]; W=int(args[1]); H=int(args[2]); SPP=int(args[3]); out=os.path.abspath(args[4])
 FLOOD=variant.startswith("flood")
 Q1=variant.startswith("q1")
-SIGN=variant.endswith("_sign")
 random.seed(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
@@ -196,7 +194,7 @@ def text(s,x,y,z,size,m,ex=.012):
     cu=bpy.data.curves.new('t','FONT'); cu.body=s; cu.size=size; cu.align_x='CENTER'; cu.align_y='CENTER'; cu.extrude=ex; cu.bevel_depth=.003
     if fontp: cu.font=bpy.data.fonts.load(fontp)
     o=bpy.data.objects.new('t',cu); o.location=(x,y,z); o.rotation_euler.x=math.pi/2; cu.materials.append(m); sc.collection.objects.link(o)
-text("{{SHOP_NAME}}" if SIGN else "H LROYD'S   AKERY" if FLOOD else "HOLROYD'S BAKREY" if Q1 else "HOLROYD'S BAKERY",0,-.145,3.3,.4,gold)
+text("H LROYD'S   AKERY" if FLOOD else "HOLROYD'S BAKREY" if Q1 else "HOLROYD'S BAKERY",0,-.145,3.3,.4,gold)
 # shop window
 x0,x1,z0,z1=shop
 box(x0-.05,x1+.05,-.05,.2,0,z0,navy,.01)
@@ -513,15 +511,9 @@ def px(x,y,z):
     v=w2c(sc,co,Vector((x,y,z))); return [round(v.x,4),round(1-v.y,4)]
 c_=Vector((.05,sy,1.44)); sd=Vector((math.cos(TH),-math.sin(TH),0))*.495
 a=px(*(c_-sd+Vector((0,0,.66)))); b=px(*(c_+sd-Vector((0,0,.66))))
-quad=[px(x,-.145,z) for x in (-3.3,3.3) for z in (3.0,3.6)]
-box_=[min(q[0] for q in quad),min(q[1] for q in quad),max(q[0] for q in quad),max(q[1] for q in quad)]
 base=[px(-18+i*.5,0,.34) for i in range(110)]
-json.dump({'screen':[a[0],a[1],round(b[0]-a[0],4),round(b[1]-a[1],4)],'sign':box_,
- 'water':[q for q in base if -.1<q[0]<1.1],'flowers':[px(-3.0+i*.11,-.4,.62) for i in range(9)]},open(out+'.json','w'))
+json.dump({'screen':[a[0],a[1],round(b[0]-a[0],4),round(b[1]-a[1],4)], 'water':[q for q in base if -.1<q[0]<1.1],'flowers':[px(-3.0+i*.11,-.4,.62) for i in range(9)]},open(out+'.json','w'))
 if variant=='overlays':
     exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'overlays.py')).read())
     sys.exit(0)
-if SIGN:
-    R=sc.render; R.use_border=True; R.use_crop_to_border=True
-    R.border_min_x=box_[0]; R.border_max_x=box_[2]; R.border_min_y=1-box_[3]; R.border_max_y=1-box_[1]
 bpy.ops.render.render(write_still=True)

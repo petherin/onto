@@ -69,12 +69,14 @@ test("opens on the street, a game of spotting what changed", async ({ page }) =>
     const points = await page.evaluate(async () => {
       const path = "/street/overlays.js";
       const { OVERLAYS } = await import(path);
+      const drawn = "/street/drawn.js";
+      const { DRAWN } = await import(drawn);
       const c = /** @type {HTMLCanvasElement} */ (document.getElementById("street-picture"));
       const box = c.getBoundingClientRect(), cw = box.width, ch = box.height;
       const s = Math.min(cw / 900, ch / 1200);
       const spots = (document.getElementById("street-view").dataset.spots || "").split(" ").filter(Boolean);
       return spots.map((v) => {
-        const [x, y, w, h] = OVERLAYS[v].hit;
+        const [x, y, w, h] = (OVERLAYS[v] || DRAWN[v]).hit;
         return { x: box.left + (cw - 900 * s) / 2 + (x + w / 2) * s, y: box.top + ch - 1200 * s + (y + h / 2) * s };
       });
     });
