@@ -42,8 +42,10 @@ async function showMap(page) {
 // play the same traveller as the page.)
 
 test("opens on the street, a game of spotting what changed", async ({ page }) => {
+  test.setTimeout(60_000); // a long game
   const errors = watchErrors(page);
-  await page.goto("/");
+  // A clear day, so that the only found line in the notes is the count.
+  await page.goto("/?weather=clear");
   const view = page.locator("#street-view");
   await expect(view).toBeVisible();
   await expect(view).toHaveAttribute("data-picture", "home");
@@ -97,7 +99,8 @@ test("opens on the street, a game of spotting what changed", async ({ page }) =>
 
   // Another observer's eyes change the picture itself.
   await page.locator('.street-move[data-mode="observer"]').click();
-  await page.locator('[data-observer="bat"]').click();
+  await page.locator('input[aria-label="Observer"]').fill("bat");
+  await page.locator('input[aria-label="Observer"]').press("Enter");
   await expect(page.locator("#street-view")).toHaveAttribute("data-seeing", "echo");
   await page.waitForTimeout(1000);
   await page.locator("[data-home]").click();
