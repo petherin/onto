@@ -349,6 +349,10 @@ button.blocked-flash { animation: blocked-flash 0.4s ease-in-out; }
    reality now happens on the map itself, so these are all that is left. */
 .toolbar { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .toolbar button { flex: 0 0 auto; padding: 5px 9px; white-space: nowrap; }
+/* The view button names the view it goes to, at every width. */
+.view-mode { flex: 0 0 auto; white-space: nowrap; border-color: var(--accent); }
+/* It only parts off the map's own buttons. */
+body:not([data-active-view="map"]) .toolbar-sep { display: none; }
 .toolbar-sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 2px; }
 
 /* Console drawer along the foot of the map: the log, the home confirmation and
@@ -390,7 +394,7 @@ html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparen
   .say-touch { display: inline; }
   .say-mouse { display: none; }
   /* Bigger targets for fingers. */
-  .toolbar button, .mute, .theme, .labels, .help-btn, .console-toggle { min-height: 34px; }
+  .toolbar button, .view-mode, .mute, .theme, .labels, .help-btn, .console-toggle { min-height: 34px; }
 }
 
 /* Medium width (a laptop or a narrowed window): the address, cost/energy chips
@@ -415,7 +419,13 @@ html, body { touch-action: manipulation; -webkit-tap-highlight-color: transparen
   .cost-value { font-size: 15px; }
   .labels { display: none; }
   .objective { font-size: 11px; }
-  .hud-tools-row .toolbar { margin-left: 0; flex-wrap: wrap; }
+  /* The first line is the address and the page's own buttons; the game's
+     readouts go under it, and the toolbar's buttons share one even row. */
+  .hud-axes-row .brand { order: -3; }
+  .hud-axes-row > :is(.mute, .theme, .help-btn, .view-mode) { order: -2; }
+  .hud-axes-row::before { content: ""; order: -1; flex-basis: 100%; margin-top: -6px; }
+  .hud-tools-row .toolbar { margin-left: 0; flex: 1 0 100%; gap: 4px; }
+  .hud-tools-row .toolbar button { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; }
   .console { height: 40vh; }
 }
 
