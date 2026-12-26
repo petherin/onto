@@ -54,8 +54,8 @@ to the same game code the terminal version uses (via a small JSON API,
 time, which stays put while reality changes round it. It is a game of its own,
 apart from the walk and the other views: no energy, quest, artefacts or walking.
 You start with observer and consensus. Drift, then tap what has changed; every
-three finds unlock the next move. So far the seven consensus changes can be
-found, which unlocks simulation and quantum. A quantum shift splits the picture
+three finds unlock the next move. So far the consensus and quantum changes can
+be found, 15 in all. A quantum shift splits the picture
 so you can stay or cross, a simulation is entered through the set in the shop
 window, and other observers see it their own way (a bat by echoes). The street's
 reality and finds are kept in the browser; the server only describes a reality

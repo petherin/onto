@@ -8,15 +8,17 @@ import { OVERLAYS } from "./static/street/overlays.js";
 
 const home = { HubbleVolume: "Local", Quantum: "Q0", Universe: "Origin", Mathematics: "Classical", Time: "0001-01-01T00:00:00Z" };
 
-test("pictureFor picks the closest painted reality", () => {
-  assert.equal(pictureFor(home), "home");
-  assert.equal(pictureFor({ ...home, Quantum: "Q2" }), "q1");
-  assert.equal(pictureFor({ ...home, Quantum: "Q2", HubbleVolume: "H1" }), "flood");
+test("the flooded picture is only for a flooded street", () => {
+  assert.equal(pictureFor([]), "home");
+  assert.equal(pictureFor(["door-colour", "two-moons"]), "home");
+  assert.equal(pictureFor(["flooded"]), "flood");
 });
 
-test("unpainted names the axes with no picture", () => {
-  assert.deepEqual(unpainted(home), []);
-  assert.deepEqual(unpainted({ ...home, Universe: "U1", Mathematics: "M1", Time: "1850-01-01T00:00:00Z" }), ["universe", "mathematics", "time"]);
+test("unpainted names the axes nothing shows", () => {
+  assert.deepEqual(unpainted(home, []), []);
+  assert.deepEqual(unpainted({ ...home, HubbleVolume: "H1" }, ["two-moons"]), ["hubble"]);
+  assert.deepEqual(unpainted({ ...home, HubbleVolume: "H1" }, ["flooded"]), []);
+  assert.deepEqual(unpainted({ ...home, Universe: "U1", Mathematics: "M1", Time: "1850-01-01T00:00:00Z" }, []), ["universe", "mathematics", "time"]);
 });
 
 test("every picture has its files and a screen", () => {
@@ -68,6 +70,6 @@ test("a tap finds the smallest change under it", () => {
 });
 
 test("every overlay has its cut-out", () => {
-  assert.equal(Object.keys(OVERLAYS).length, 7);
+  assert.equal(Object.keys(OVERLAYS).length, 15);
   for (const v of Object.keys(OVERLAYS)) assert.ok(existsSync(new URL(`static/street/o_${v}.webp`, import.meta.url)), v);
 });

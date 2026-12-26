@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 mkdir -p out
 dest=../../internal/interface/web/static/street
-for v in home q1 flood; do
+for v in home flood; do
   for s in "" _sign; do
     python3 scene.py "$v$s" 900 1200 56 "out/$v$s.png"
   done
