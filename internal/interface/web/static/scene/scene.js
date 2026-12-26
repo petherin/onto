@@ -5,10 +5,10 @@
 // would find, and the way back down every axis you have left. If a map view
 // is present it sits in the corner as a minimap.
 //
-// The header's view button and V switch between it, the walkable world (the
-// default) and the map.
+// The header's view button and V switch between it, the other places' views
+// and the map.
 
-import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
+import { axisActive, effectSpec, escapeHtml, isPhysical, modeStyle, placeName, TRANSITIONS_BY_COST } from "../logic.js";
 import { runMove, state } from "../api.js";
 import { findView, on, registerView } from "../views.js";
 import { observerChips, typingFirst } from "../ui.js";
@@ -27,16 +27,6 @@ const pictureEl = document.getElementById("scene-picture");
 const picture = pictureEl ? createPicture(pictureEl) : null;
 
 // ── Rendering ────────────────────────────────────────────────────────────────
-
-// placeName drops the reality shells from a place's name ("Station (Q2)
-// (sim:1)" → "Station"): in the scene the notes already say which reality
-// you are in. Parenthesised text that is not a shell is part of the name.
-const SHELL = /^(?:[QHUM]\d+|consensus \d+|sim:\d+|observer .+|\d{4}-\d\d-\d\dT[\d:]+Z)$/;
-export function placeName(name) {
-  let s = String(name || "");
-  for (let m; (m = / \(([^()]*)\)$/.exec(s)) && SHELL.test(m[1]);) s = s.slice(0, m.index);
-  return s;
-}
 
 const chip = (mode, text) => {
   const st = modeStyle(mode);

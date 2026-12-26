@@ -1,0 +1,24 @@
+/* The street view (street/): the #street-view block in index.html; the shared
+   page is in ../style.css. A picture that fills the stage, with the moves
+   under it. It stays dark in either theme, to sit round the dusk pictures. */
+.street-view { position: absolute; inset: 0; display: flex; flex-direction: column; background: #0d0f1a; color: #eeeaf5; }
+.street-view[hidden] { display: none; }
+.street-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.street-stage canvas { display: block; width: 100%; height: 100%; }
+.street-view.away canvas { filter: brightness(0.3) blur(3px); }
+.street-notes { position: absolute; top: 8px; left: 8px; max-width: min(360px, 80%); max-height: 45%; overflow-y: auto; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.street-notes li { background: rgba(13, 15, 26, 0.85); border-radius: 8px; padding: 4px 8px; margin-bottom: 4px; }
+.street-away { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; padding: 16px; text-align: center; }
+.street-away[hidden], .street-split[hidden] { display: none; }
+.street-away h2, .street-away p { margin: 0; }
+.street-split { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; justify-content: center; gap: 24px; }
+.street-view button { flex: none; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+.street-view button small { display: block; color: #9a9bb8; font-size: 11px; }
+.street-split button { min-width: 96px; font-weight: 600; }
+.street-moves, .street-doors { display: flex; gap: 8px; overflow-x: auto; padding: 6px 8px; flex: none; }
+.street-doors:empty { display: none; }
+.street-moves button, .street-doors button { flex: none; }
+.street-move.sealed { opacity: 0.55; }
+.street-ask { flex: none; padding: 0 8px; max-height: 30%; overflow-y: auto; }
+.street-ask form { display: flex; gap: 8px; margin: 6px 0; }
+.street-ask input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 10px; }

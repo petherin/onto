@@ -31,7 +31,7 @@ on your own computer: see [clients/godot](clients/godot/README.md).
 | Command | What you get |
 |---|---|
 | `make cli` | **Terminal.** A text prompt where you type commands such as `where`, `travel park`, `shift` and `home`. |
-| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to walk about the place you are in, in 3D, as the current reality has changed it, with its ways on and its rifts into other realities. The view button (or V) switches to a picture of the place with its notes, then to a 3D map of every reality explored. |
+| `make web` | **Browser.** Starts a local server; open `http://localhost:8090` to see a rendered street corner by home change as you cross realities. The view button (or V) switches to a walk about the place you are in, in 3D, then to a picture of the place with its notes, then to a 3D map of every reality explored. |
 
 ```bash
 make cli    # terminal version  (same as: go run ./cmd/cli)
@@ -45,10 +45,20 @@ To use a different address for the browser version, set `ONTO_WEB_ADDR`
 
 ### Reality Map (browser)
 
-The browser version has three views, switched in turn with the header's view
+The browser version has four views, switched in turn with the header's view
 button or V (the choice is remembered). All are only displays: they send your commands
 to the same game code the terminal version uses (via a small JSON API,
 `/api/state` and `/api/execute`).
+
+**Street** (the default) — one street corner by home, path-traced ahead of
+time, which stays put while reality changes round it. A quantum shift splits
+the picture so you can stay or cross, a simulation is entered through the set
+in the shop window, and other observers see it their own way (a bat by
+echoes). Its buttons run the game's own commands. So far only that corner is
+painted, in three versions (home, another quantum branch, a distant Hubble
+volume); universe, structure and time show as a colour cast, and the scene
+notes on screen say what really differs. To re-render the art, see
+[tools/street-art](tools/street-art/README.md).
 
 **Scene** — the place you are in: a picture of it as the current
 reality has changed it (two moons, a flooded street, scan lines in a
@@ -56,7 +66,7 @@ simulation, the world as a bat would sense it), what is different here in
 words, the ways on by ordinary travel, and a rift for every reality move, each
 with a glimpse of what it would find. The map sits in the corner as a minimap.
 
-**Walk** (the default) — the same place in 3D, to walk about. W A S D or the arrow keys walk
+**Walk** — the same place in 3D, to walk about. W A S D or the arrow keys walk
 (shift hurries), dragging looks around, and clicking the ground walks you
 there; on a phone, drag to look (the view swings the opposite way to your
 finger, as if pushing the scene) and use the pad. Every place is its own kind, from its name and how

@@ -30,10 +30,10 @@
 // data-view="<id>" (for example the map's fit and find-me buttons) are only
 // shown while that view is active.
 
-// VIEW_KEY is where the chosen view is kept. It was renamed when the walk
+// VIEW_KEY is where the chosen view is kept. It was renamed when the street
 // became the default, so choices made before then are forgotten once and
-// everyone starts in the 3D world.
-const VIEW_KEY = "onto.view.v2";
+// everyone starts there.
+const VIEW_KEY = "onto.view.v3";
 
 const listeners = new Map();
 
