@@ -28,8 +28,6 @@
 .street-move.sealed { opacity: 0.55; }
 @media (max-width: 359px) { .street-moves { gap: 4px; padding: 6px 4px; } .street-moves b { font-size: 9.5px; } }
 @media (min-width: 900px) { .street-moves { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
-/* The street leaves little in the header, so it takes one row. */
-body[data-active-view="street"] #hud { flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; }
 .street-ask { flex: none; padding: 0 8px; max-height: 30%; overflow-y: auto; }
 .street-ask form { display: flex; gap: 8px; margin: 6px 0; }
 .street-ask input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 10px; }
@@ -38,8 +36,10 @@ body[data-active-view="street"] #hud { flex-direction: row; align-items: center;
    command box are put away. !important because the HUD sets some of these
    elements' display itself. */
 body[data-active-view="street"] :is(#brand, #axes, #cost, #budget, #collapse-chip, #credit, #debt, #objective,
-  #toolbar > :not(#view-mode), #console) { display: none !important; }
+  .hud-tools-row, #console) { display: none !important; }
 .street-hunt { color: #ffd98a; }
 .street-said { color: #8ff0c4; }
 .street-notes li.street-found { color: #9a9bb8; font-size: 12px; }
 .street-stage canvas { touch-action: manipulation; }
+/* With no address up there, the page's buttons stay in their corner. */
+body[data-active-view="street"] .hud-axes-row { justify-content: flex-end; }

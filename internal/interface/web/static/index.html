@@ -42,6 +42,9 @@
       <button id="theme" class="theme" type="button" title="Toggle light / dark colour scheme">🌙</button>
       <button id="labels" class="labels" type="button" title="Button labels">Aa🙂</button>
       <button id="help-btn" class="help-btn" type="button" title="What is all this? About Onto and how to play">?</button>
+      <!-- Switches to the next view when there is more than one (views.js).
+           It stays in the same corner, named, in every view. -->
+      <button id="view-mode" class="view-mode" type="button" title="Show the next view (V)" hidden><span class="btn-label">view</span><span class="btn-icon">👁</span></button>
     </div>
     <div class="hud-row hud-tools-row">
       <div id="objective" class="objective" title="Objective"></div>
@@ -53,8 +56,6 @@
         <button data-cmd="save" id="save-btn" class="save" title="Persist the current universe graph to disk"><span class="btn-label">save</span><span class="btn-icon">💾</span><span class="save-dot"></span></button>
         <button id="reset-map" class="reset-map" title="Remove every explored reality and return to the original built-in map (replacing the saved one)"><span class="btn-label">reset map</span><span class="btn-icon">⌫</span></button>
         <span class="toolbar-sep"></span>
-        <!-- Switches to the next view when there is more than one (views.js). -->
-        <button id="view-mode" class="view-mode" title="Show the next view (V)" hidden><span class="btn-label">view</span><span class="btn-icon">👁</span></button>
         <button id="moves-btn" data-view="map" class="moves-btn" title="Show / hide the reality moves around you (M)"><span class="btn-label">moves</span><span class="btn-icon">✧</span></button>
         <button id="view-fit" data-view="map" title="Keep the current angle but zoom and pan so every node fits on screen (.)"><span class="btn-label">fit</span><span class="btn-icon">⤢</span></button>
         <button id="view-locate" data-view="map" title="Fly the camera back to where you are (C)"><span class="btn-label">find me</span><span class="btn-icon">⌖</span></button>
