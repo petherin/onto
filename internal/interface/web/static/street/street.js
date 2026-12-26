@@ -417,9 +417,9 @@ function renderPage() {
     lines.push(`<li>${label}${escapeHtml(text)}</li>`);
   }
   const slid = drift(play.consensus);
-  if (slid) lines.push(`<li class="street-found">${slid}</li>`);
+  if (slid) lines.push(`<li class="street-deep">${slid}</li>`);
   const gone = breakdown(play.simulation);
-  if (gone) lines.push(`<li class="street-found">${gone}</li>`);
+  if (gone) lines.push(`<li class="street-deep">${gone}</li>`);
   if (here < spots.length) lines.push(`<li class="street-hunt">Tap what's different: ${here} of ${spots.length} found here.</li>`);
   else if (spots.length) lines.push('<li class="street-hunt">All found here. Drift again for more.</li>');
   else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');
