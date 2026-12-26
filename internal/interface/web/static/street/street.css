@@ -17,3 +17,7 @@
 .street-ask { flex: none; padding: 0 8px; max-height: 30%; overflow-y: auto; }
 .street-ask form { display: flex; gap: 8px; margin: 6px 0; }
 .street-ask input { flex: 1; min-width: 0; font: inherit; color: inherit; background: #171a2b; border: 1px solid #313654; border-radius: 10px; padding: 6px 10px; }
+
+/* The static view carries no quest: artefacts and expeditions belong to the walk.
+   !important because the HUD sets these elements' display itself. */
+body[data-active-view="street"] :is(#objective, #daily-btn, #quest-btn) { display: none !important; }

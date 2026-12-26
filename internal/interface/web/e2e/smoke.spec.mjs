@@ -76,6 +76,9 @@ test("opens on the street and makes moves from it", async ({ page }) => {
   await expect(page.locator("#axes .badge", { hasText: "observer" })).toHaveText("observer bat");
   await page.waitForTimeout(1200);
 
+  await expect(page.locator("#objective")).toBeHidden();
+  await expect(page.locator("#daily-btn")).toBeHidden();
+
   // It is a static view: reality moves only, nowhere to walk.
   await expect(page.locator('#street-view [data-command^="travel "]')).toHaveCount(0);
   expect(errors).toEqual([]);

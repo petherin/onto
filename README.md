@@ -55,7 +55,7 @@ time, which stays put while reality changes round it. A quantum shift splits
 the picture so you can stay or cross, a simulation is entered through the set
 in the shop window, and other observers see it their own way (a bat by
 echoes). It is a static view: its buttons make reality moves only (walking,
-searching and photographing are in the other views). So far only that corner is
+quests, artefacts, searching and photographing are not part of it). So far only that corner is
 painted, in three versions (home, another quantum branch, a distant Hubble
 volume); universe, structure and time show as a colour cast, and the scene
 notes on screen say what really differs. To re-render the art, see
