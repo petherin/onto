@@ -1,7 +1,10 @@
+import fs from "node:fs";
+import { SEEING } from "./static/seeing.js";
+import { SENSES } from "./static/street/senses.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { pictureFor, unpainted, weatherFor, WEATHERS, breakdown, decayed } from "./static/street/pick.js";
+import { pictureFor, unpainted, weatherFor, WEATHERS, breakdown, decayed, drift, drifted } from "./static/street/pick.js";
 import { KEYS, SCREENS } from "./static/street/layout.js";
 import * as game from "./static/street/game.js";
 import { OVERLAYS } from "./static/street/overlays.js";
@@ -102,4 +105,21 @@ test("the simulation stops being drawn the deeper it goes", () => {
   assert.ok(!gone(8, [[0, 0, 900, 1200]]).length, "what is to be found stays");
   assert.equal(breakdown(1), "");
   assert.notEqual(breakdown(2), breakdown(8));
+});
+
+test("consensus drifts further from the street the deeper it goes", () => {
+  assert.deepEqual(drifted(1), []);
+  for (let level = 1; level < 8; level++) {
+    assert.ok(drifted(level + 1).length > drifted(level).length, `more slides at ${level + 1}`);
+  }
+  assert.equal(drift(1), "");
+  assert.notEqual(drift(2), drift(8));
+});
+
+test("every observer the server can name looks different in the street", () => {
+  const lens = fs.readFileSync(new URL("../../domain/universe/lens.go", import.meta.url), "utf8");
+  const table = lens.slice(lens.indexOf("var observerSenses"), lens.indexOf("observerFallback ="));
+  const visuals = [...table.matchAll(/, "([a-z-]+)"\},/g)].map((m) => m[1]);
+  assert.ok(visuals.length > 10);
+  for (const v of visuals) assert.ok(v === "echo" || v in SEEING || v in SENSES, v);
 });

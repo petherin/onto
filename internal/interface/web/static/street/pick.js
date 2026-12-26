@@ -71,3 +71,40 @@ export function decayed(sim, w, h, keep = [], skyline = 240) {
   }
   return out;
 }
+
+// How the street stops agreeing with itself as consensus drifts: each entry
+// arrives at its level and stays. Boxes are [x, y, width, height] on the
+// 900×1200 picture.
+const DRIFT = [
+  // The shop sign reads backwards, unless it has been renamed altogether.
+  { level: 2, from: [180, 672, 430, 55], to: [180, 672, 430, 55], flip: "x", unless: "renamed" },
+  // A chimney where none was.
+  { level: 3, from: [98, 196, 100, 130], to: [270, 268, 100, 130] },
+  // The upper floor no longer sits over the lower one.
+  { level: 3, from: [0, 440, 900, 205], to: [75, 440, 900, 205] },
+  // A door where a window was.
+  { level: 4, from: [786, 804, 34, 142], to: [664, 798, 52, 150] },
+  // The bakery's front stands on its head.
+  { level: 5, from: [180, 745, 420, 230], to: [180, 745, 420, 230], flip: "y" },
+  // Upstairs windows hang upside down.
+  { level: 5, from: [216, 474, 94, 156], to: [216, 474, 94, 156], flip: "y" },
+  { level: 5, from: [388, 506, 76, 142], to: [388, 506, 76, 142], flip: "y" },
+  // The neighbours' houses change hands.
+  { level: 6, from: [640, 490, 260, 460], to: [640, 490, 260, 460], flip: "x" },
+  // A second street hangs in the sky.
+  { level: 7, from: [0, 190, 900, 520], to: [0, 0, 900, 420], flip: "y", alpha: 0.75 },
+  // Even next door is the wrong way round.
+  { level: 8, from: [0, 340, 160, 610], to: [0, 340, 160, 610], flip: "x" },
+];
+const SLID = [
+  [7, "There is another street overhead, and nobody minds."],
+  [5, "The houses are no longer the right way round."],
+  [2, "The street itself is sliding out of true."],
+];
+
+export const drifted = (level, visuals = []) => DRIFT.filter((d) => level >= d.level && !visuals.includes(d.unless));
+
+export function drift(level) {
+  const line = SLID.find(([from]) => level >= from);
+  return line ? line[1] : "";
+}

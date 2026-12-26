@@ -11,9 +11,10 @@ import { isActive, registerView } from "../views.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { lookFor, rng } from "../look.js";
 import { SEEING, seePixels } from "../seeing.js";
-import { pictureFor, unpainted, weatherFor, WEATHERS, DECAY_TILE, breakdown, decayed } from "./pick.js";
+import { SENSES } from "./senses.js";
+import { pictureFor, unpainted, weatherFor, WEATHERS, DECAY_TILE, breakdown, decayed, drift, drifted } from "./pick.js";
 import { drawWeather } from "./weather.js";
-import { FLOWERS, H, KEYS, SCREENS, W, WATER } from "./layout.js";
+import { H, KEYS, SCREENS, W, WATER } from "./layout.js";
 import { OVERLAYS } from "./overlays.js";
 import { DRAWN } from "./drawn.js";
 import * as game from "./game.js";
@@ -64,14 +65,15 @@ const ready = (img) => img.complete && img.naturalWidth > 0;
 const PLACES = { ...OVERLAYS, ...DRAWN };
 
 // shot is everything about the reality the picture depends on.
-function shot(sess, visuals) {
-  const L = lookFor(sess);
+function shot(sess, notes) {
+  const L = lookFor({ ...sess, Scene: notes });
+  const visuals = notes.flatMap((n) => n.Visuals || []);
   return {
     key: pictureFor(visuals),
     visuals,
     sim: (sess && sess.Simulation) || 0,
     consensus: (sess && sess.Consensus) || 0,
-    seeing: L.observer && L.observer in SEEING ? L.observer : null,
+    seeing: L.observer && (L.observer in SEEING || L.observer in SENSES) ? L.observer : null,
     other: unpainted(sess, visuals),
     spots: visuals.filter((v) => v in PLACES),
   };
@@ -84,6 +86,19 @@ function stamp(g, visual) {
   return ready(img);
 }
 
+// The further consensus drifts, the less the street agrees with itself. The
+// pieces come from the untouched picture, and cut-outs are stamped on after.
+function slide(g, img, level, visuals) {
+  for (const { from: [x, y, w, h], to: [tx, ty, tw, th], flip, alpha } of drifted(level, visuals)) {
+    g.save();
+    g.globalAlpha = alpha || 1;
+    g.translate(tx + (flip === "x" ? tw : 0), ty + (flip === "y" ? th : 0));
+    g.scale(flip === "x" ? -1 : 1, flip === "y" ? -1 : 1);
+    g.drawImage(img, x, y, w, h, 0, 0, tw, th);
+    g.restore();
+  }
+}
+
 // What is only there while someone is looking comes and goes; a still picture
 // (a bat's, or another creature's) holds it.
 const flickers = (v, visual) => visual === "unobserved" && !calm && !v.seeing;
@@ -92,7 +107,7 @@ const flickers = (v, visual) => visual === "unobserved" && !calm && !v.seeing;
 // and the observer's way of seeing it.
 const stills = new Map();
 function still(v) {
-  const id = [v.key, v.sim > 0, v.seeing, v.other.join(), v.visuals.join()].join("|");
+  const id = [v.key, v.sim > 0, v.consensus, v.seeing, v.other.join(), v.visuals.join()].join("|");
   let c = stills.get(id);
   if (c) return c;
   const img = image(`p_${v.key}`);
@@ -102,6 +117,7 @@ function still(v) {
   g.fillRect(0, 0, W, H);
   if (!ready(img)) return c;
   g.drawImage(img, 0, 0, W, H);
+  slide(g, img, v.consensus, v.visuals);
   let whole = true;
   for (const visual of v.spots) if (visual in OVERLAYS && !flickers(v, visual)) whole = stamp(g, visual) && whole;
   if (v.other.length) {
@@ -113,7 +129,7 @@ function still(v) {
     g.globalCompositeOperation = "source-over";
     g.globalAlpha = 1;
   }
-  if (v.seeing && v.seeing !== "echo") seePixels(g, SEEING[v.seeing]);
+  if (v.seeing && v.seeing !== "echo" && v.seeing in SEEING) seePixels(g, SEEING[v.seeing]);
   if (stills.size >= 6) stills.clear();
   if (whole) stills.set(id, c);
   return c;
@@ -150,14 +166,10 @@ function paint(g, v, t, screen) {
     g.globalAlpha = 1;
   }
   if (screen) g.drawImage(screen, set.x, set.y, set.w, set.h);
-  if (v.seeing === "ultraviolet" && !flood) {
-    for (const [x, y] of FLOWERS) {
-      const glow = g.createRadialGradient(x, y, 0, x, y, 22);
-      glow.addColorStop(0, "rgba(255,246,120,0.85)");
-      glow.addColorStop(1, "rgba(255,246,120,0)");
-      g.fillStyle = glow;
-      g.fillRect(x - 22, y - 22, 44, 44);
-    }
+  if (v.seeing && v.seeing in SENSES) {
+    g.save();
+    SENSES[v.seeing](g, src, calm ? 0 : t, image(`p_${v.key}`));
+    g.restore();
   }
   if (flood && !calm) {
     g.strokeStyle = "rgba(205,215,255,0.22)";
@@ -404,8 +416,10 @@ function renderPage() {
       : n.Text;
     lines.push(`<li>${label}${escapeHtml(text)}</li>`);
   }
+  const slid = drift(play.consensus);
+  if (slid) lines.push(`<li class="street-deep">${slid}</li>`);
   const gone = breakdown(play.simulation);
-  if (gone) lines.push(`<li class="street-found">${gone}</li>`);
+  if (gone) lines.push(`<li class="street-deep">${gone}</li>`);
   if (here < spots.length) lines.push(`<li class="street-hunt">Tap what's different: ${here} of ${spots.length} found here.</li>`);
   else if (spots.length) lines.push('<li class="street-hunt">All found here. Drift again for more.</li>');
   else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');
@@ -456,7 +470,7 @@ async function enter(next, animate = true) {
   scene = reply;
   said = "";
   keep();
-  const to = shot(game.asSession(play), (scene.Notes || []).flatMap((n) => n.Visuals || []));
+  const to = shot(game.asSession(play), scene.Notes || []);
   if (animate && now && isActive("street") && !calm) {
     const dive = Math.sign(to.sim - now.sim);
     cross = { from: now, at: performance.now(), ms: dive ? 2200 : 800, dive };
@@ -469,6 +483,7 @@ async function enter(next, animate = true) {
   rootEl.dataset.picture = to.key;
   rootEl.dataset.weather = weather;
   rootEl.dataset.spots = to.spots.join(" ");
+  rootEl.dataset.seeing = to.seeing || "";
   draw();
 }
 

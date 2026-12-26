@@ -39,7 +39,7 @@ body[data-active-view="street"] :is(#brand, #axes, #cost, #budget, #collapse-chi
   .hud-tools-row, #console) { display: none !important; }
 .street-hunt { color: #ffd98a; }
 .street-said { color: #8ff0c4; }
-.street-notes li.street-found { color: #9a9bb8; font-size: 12px; }
+.street-notes li.street-found, .street-notes li.street-deep { color: #9a9bb8; font-size: 12px; }
 .street-stage canvas { touch-action: manipulation; }
 /* With no address up there, the page's buttons stay in their corner. */
 body[data-active-view="street"] .hud-axes-row { justify-content: flex-end; }
