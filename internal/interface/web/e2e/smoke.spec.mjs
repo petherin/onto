@@ -76,11 +76,8 @@ test("opens on the street and makes moves from it", async ({ page }) => {
   await expect(page.locator("#axes .badge", { hasText: "observer" })).toHaveText("observer bat");
   await page.waitForTimeout(1200);
 
-  // Away from home there is no picture, and the walk is offered instead.
-  await page.locator('#street-doors [data-command^="travel "]').first().click();
-  await expect(page.locator("#street-away")).toBeVisible();
-  await page.locator("#street-away button").click();
-  await expect(page.locator("#world-view")).toBeVisible();
+  // It is a static view: reality moves only, nowhere to walk.
+  await expect(page.locator('#street-view [data-command^="travel "]')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 

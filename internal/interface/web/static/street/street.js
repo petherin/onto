@@ -7,12 +7,13 @@
 // own eyes. The buttons run the game's own commands, so costs, locks and
 // refusals are the same as everywhere else.
 //
-// Only the one corner is painted. Elsewhere the view says where you are and
-// offers the walk, and the server's scene notes always say what differs.
+// It is a static view: it offers reality moves only, never walking, searching or
+// photographing. The picture stays on the corner wherever the player is, and the
+// server's scene notes say what differs.
 
-import { axisActive, escapeHtml, isPhysical, modeStyle, placeName, TRANSITIONS_BY_COST } from "../logic.js";
+import { axisActive, escapeHtml, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
 import { runMove, state } from "../api.js";
-import { isActive, on, registerView, switchTo } from "../views.js";
+import { isActive, on, registerView } from "../views.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { lookFor, rng } from "../look.js";
 import { SEEING, seePixels } from "../seeing.js";
@@ -24,11 +25,9 @@ const rootEl = $("street-view");
 const canvas = /** @type {HTMLCanvasElement} */ ($("street-picture"));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 const notesEl = $("street-notes");
-const awayEl = $("street-away");
 const splitEl = $("street-split");
 const askEl = $("street-ask");
 const movesEl = $("street-moves");
-const doorsEl = $("street-doors");
 
 const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -312,9 +311,6 @@ function setSplit(on) {
 
 function renderPage(s) {
   const sess = s.session;
-  const nodes = new Map(((s.graph && s.graph.Nodes) || []).map((n) => [n.ID, n]));
-  const here = nodes.get(sess.Location) || {};
-  const name = placeName(here.Name) || sess.Location;
   const notes = sess.Scene || [];
 
   canvas.setAttribute("aria-label", ["A street corner by home", ...notes.map((n) => n.Text)].join(". "));
@@ -322,12 +318,6 @@ function renderPage(s) {
     const st = modeStyle(n.Mode);
     return `<li><b style="color:rgb(${st.rgb})">${escapeHtml(n.Label)}</b> ${escapeHtml(n.Text)}</li>`;
   }).join("");
-
-  const away = sess.Place !== "home";
-  awayEl.hidden = !away;
-  rootEl.classList.toggle("away", away);
-  const title = awayEl.querySelector("h2");
-  if (title) title.textContent = name;
 
   const locked = sess.Locked || [];
   const moves = TRANSITIONS_BY_COST.map((t) => {
@@ -342,15 +332,6 @@ function renderPage(s) {
     `<b>↩ ${escapeHtml(t.backCommand || "")}</b><small>toward home</small></button>`);
   movesEl.innerHTML = backs.join("") + moves.join("");
 
-  const edges = (s.graph && s.graph.Edges) || [];
-  const doors = edges.filter((e) => e.From === sess.Location && isPhysical(e.Mode) && nodes.get(e.To)?.Reachable)
-    .map((e) => `<button type="button" data-command="travel ${escapeHtml(e.To)}">${escapeHtml(placeName(nodes.get(e.To).Name) || e.To)}` +
-      `<small>${escapeHtml(e.Mode)} · ${Math.round(e.Cost)}</small></button>`);
-  if (((sess.Journal || {}).New || []).length) doors.unshift('<button type="button" data-command="photograph">📷 Photograph</button>');
-  if (sess.ArtefactHere || (sess.Shard && sess.Shard.Here)) {
-    doors.unshift(`<button type="button" data-command="search">🔍 Search<small>${Math.round(sess.SearchCost || 30)}</small></button>`);
-  }
-  doorsEl.innerHTML = doors.join("");
   askEl.innerHTML = "";
 }
 
@@ -388,7 +369,7 @@ movesEl.addEventListener("click", (e) => {
   if (!sealed && (mode === "observer" || mode === "time")) { askValue(mode, btn); return; }
   // A shift shows the other branch first. A sealed one goes straight to the
   // game, which says where its shard lies.
-  if (!sealed && mode === "quantum" && state && state.session.Place === "home") { setSplit(true); return; }
+  if (!sealed && mode === "quantum") { setSplit(true); return; }
   runMove(command || "", btn);
 });
 splitEl.addEventListener("click", (e) => {
@@ -397,11 +378,6 @@ splitEl.addEventListener("click", (e) => {
   setSplit(false);
   if (btn.dataset.choice === "cross") runMove("shift");
 });
-doorsEl.addEventListener("click", (e) => {
-  const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
-  if (btn) runMove(btn.dataset.command || "", btn);
-});
-awayEl.querySelector("button")?.addEventListener("click", () => switchTo("world"));
 canvas.addEventListener("pointerdown", (e) => {
   const box = canvas.getBoundingClientRect(), f = fit(box.width, box.height);
   ping = { x: (e.clientX - box.left - f.x) / f.s, y: (e.clientY - box.top - f.y) / f.s };
