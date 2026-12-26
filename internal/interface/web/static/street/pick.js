@@ -20,3 +20,15 @@ export function unpainted(sess, visuals) {
   if (Number.isFinite(t) && new Date(t).getUTCFullYear() > 1) out.push("time");
   return out;
 }
+
+export const WEATHERS = ["clear", "rain", "fog", "snow"];
+
+// weatherFor is a day's weather: the same all day, so that it can't be taken
+// for a change to spot. Snow falls only from November to March.
+export function weatherFor(date) {
+  const month = date.getMonth();
+  const choices = month >= 10 || month <= 2 ? WEATHERS : WEATHERS.filter((w) => w !== "snow");
+  let h = 2166136261;
+  for (const c of `${date.getFullYear()}-${month + 1}-${date.getDate()}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return choices[(h >>> 0) % choices.length];
+}

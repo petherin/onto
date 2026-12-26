@@ -57,7 +57,9 @@ You start with observer and consensus. Drift, then tap what has changed; every
 three finds unlock the next move. So far the consensus and quantum changes can
 be found, 15 in all. A quantum shift splits the picture
 so you can stay or cross, a simulation is entered through the set in the shop
-window, and other observers see it their own way (a bat by echoes). The street's
+window, and other observers see it their own way (a bat by echoes). The weather
+(clear, rain, fog or winter snow) changes daily and is drawn over the picture;
+`?weather=fog` tries one on. The street's
 reality and finds are kept in the browser; the server only describes a reality
 (`/api/scene`). To re-render the art, see
 [tools/street-art](tools/street-art/README.md).
