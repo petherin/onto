@@ -18,6 +18,7 @@ import { H, KEYS, SCREENS, W, WATER } from "./layout.js";
 import { OVERLAYS } from "./overlays.js";
 import { DRAWN } from "./drawn.js";
 import * as game from "./game.js";
+import { chime, drawFound } from "./mark.js";
 
 const SAVE_KEY = "onto.street.v1";
 
@@ -30,6 +31,7 @@ const rootEl = $("street-view");
 const canvas = /** @type {HTMLCanvasElement} */ ($("street-picture"));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 const notesEl = $("street-notes");
+const moreEl = $("street-more");
 const splitEl = $("street-split");
 const askEl = $("street-ask");
 const movesEl = $("street-moves");
@@ -65,12 +67,13 @@ const ready = (img) => img.complete && img.naturalWidth > 0;
 const PLACES = { ...OVERLAYS, ...DRAWN };
 
 // shot is everything about the reality the picture depends on.
-function shot(sess, notes) {
+function shot(sess, notes, journey) {
   const L = lookFor({ ...sess, Scene: notes });
   const visuals = notes.flatMap((n) => n.Visuals || []);
   return {
     key: pictureFor(visuals),
     visuals,
+    journey,
     sim: (sess && sess.Simulation) || 0,
     consensus: (sess && sess.Consensus) || 0,
     seeing: L.observer && (L.observer in SEEING || L.observer in SENSES) ? L.observer : null,
@@ -88,8 +91,8 @@ function stamp(g, visual) {
 
 // The further consensus drifts, the less the street agrees with itself. The
 // pieces come from the untouched picture, and cut-outs are stamped on after.
-function slide(g, img, level, visuals) {
-  for (const { from: [x, y, w, h], to: [tx, ty, tw, th], flip, alpha } of drifted(level, visuals)) {
+function slide(g, img, level, visuals, journey) {
+  for (const { from: [x, y, w, h], to: [tx, ty, tw, th], flip, alpha } of drifted(level, visuals, journey)) {
     g.save();
     g.globalAlpha = alpha || 1;
     g.translate(tx + (flip === "x" ? tw : 0), ty + (flip === "y" ? th : 0));
@@ -107,7 +110,7 @@ const flickers = (v, visual) => visual === "unobserved" && !calm && !v.seeing;
 // and the observer's way of seeing it.
 const stills = new Map();
 function still(v) {
-  const id = [v.key, v.sim > 0, v.consensus, v.seeing, v.other.join(), v.visuals.join()].join("|");
+  const id = [v.key, v.journey, v.sim > 0, v.consensus, v.seeing, v.other.join(), v.visuals.join()].join("|");
   let c = stills.get(id);
   if (c) return c;
   const img = image(`p_${v.key}`);
@@ -117,7 +120,7 @@ function still(v) {
   g.fillRect(0, 0, W, H);
   if (!ready(img)) return c;
   g.drawImage(img, 0, 0, W, H);
-  slide(g, img, v.consensus, v.visuals);
+  slide(g, img, v.consensus, v.visuals, v.journey);
   let whole = true;
   for (const visual of v.spots) if (visual in OVERLAYS && !flickers(v, visual)) whole = stamp(g, visual) && whole;
   if (v.other.length) {
@@ -236,7 +239,7 @@ function wire(src) {
 function decay(g, v, src, t) {
   // What can be spotted stays drawn, apart from the grid, which is the sky.
   const keep = v.spots.filter((s) => s !== "sky-grid").map((s) => PLACES[s].hit);
-  const tiles = decayed(v.sim, W, H, keep);
+  const tiles = decayed(v.sim, W, H, keep, undefined, v.journey);
   if (!tiles.length) return;
   const lines = wire(src), n = DECAY_TILE;
   tiles.forEach(([x, y], i) => {
@@ -376,8 +379,11 @@ function draw(ms = performance.now()) {
     ctx.restore();
   } else {
     ctx.drawImage(front, 0, 0);
+    drawFound(ctx, PLACES, now.spots.filter((v) => play.found.includes(v)), tapped.visual, t - tapped.at, calm);
   }
 }
+
+let tapped = { visual: "", at: 0 }; // the change last touched, and when
 
 function tick(ms) {
   draw(ms);
@@ -425,7 +431,7 @@ function renderPage() {
   else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');
   if (weather !== "clear") lines.push(`<li class="street-found">today: ${weather}</li>`);
   if (said) lines.push(`<li class="street-said">${escapeHtml(said)}</li>`);
-  lines.push(`<li class="street-found">found ${play.found.filter((v) => v in PLACES).length} of ${PAINTED} across all realities</li>`);
+  lines.push(`<li class="street-found street-count">found ${play.found.filter((v) => v in PLACES).length} of ${PAINTED} across all realities</li>`);
   notesEl.innerHTML = lines.join("");
   canvas.setAttribute("aria-label", "A street corner by home");
   const address = String(scene.Address || "onto://").replace(/^onto:\/\//, "");
@@ -470,7 +476,7 @@ async function enter(next, animate = true) {
   scene = reply;
   said = "";
   keep();
-  const to = shot(game.asSession(play), scene.Notes || []);
+  const to = shot(game.asSession(play), scene.Notes || [], play.journey);
   if (animate && now && isActive("street") && !calm) {
     const dive = Math.sign(to.sim - now.sim);
     cross = { from: now, at: performance.now(), ms: dive ? 2200 : 800, dive };
@@ -556,6 +562,11 @@ movesEl.addEventListener("click", (e) => {
   if (mode === "quantum") { setSplit(true); return; }
   enter(game.forward(play, mode));
 });
+moreEl.addEventListener("click", () => {
+  const open = notesEl.classList.toggle("open");
+  moreEl.setAttribute("aria-expanded", String(open));
+  moreEl.textContent = open ? "✕ less" : "ⓘ more";
+});
 homeEl.addEventListener("click", (e) => {
   const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
   if (!btn) return;
@@ -581,8 +592,22 @@ canvas.addEventListener("pointerdown", (e) => {
   ping = { x, y };
   pinged = performance.now() / 1000;
   if (!now || cross || split || busy) return;
-  const visual = game.hitAt(PLACES, now.spots.filter((v) => !play.found.includes(v)), x, y);
+  // Something new first; else one already found says what it was again.
+  const hidden = game.hitAt(PLACES, now.spots.filter((v) => !play.found.includes(v)), x, y);
+  const visual = hidden || game.hitAt(PLACES, now.spots, x, y);
   if (!visual) return;
+  tapped = { visual, at: performance.now() / 1000 };
+  chime(Boolean(hidden));
+  if (calm) {
+    // Nothing is moving to redraw it, or to take the flash away again.
+    draw();
+    setTimeout(() => draw(), 2100);
+  }
+  if (!hidden) {
+    said = scene.Changes[visual];
+    renderPage();
+    return;
+  }
   const before = game.unlocked(play);
   play = { ...play, found: [...play.found, visual] };
   keep();

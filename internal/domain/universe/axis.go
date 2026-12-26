@@ -63,7 +63,7 @@ type AxisSpec struct {
 	// lens describes how a place reads from inside the axis's reality at a
 	// coordinate (see SceneNotes and lens.go); peekPrompt stands in for a
 	// glimpse on the token axes, whose next value the traveller chooses.
-	lens       func(CoordinateVO) (string, []string)
+	lens       func(c CoordinateVO, journey string) (string, []string)
 	peekPrompt string
 
 	shellRe *regexp.Regexp // built from shellFormat for level axes

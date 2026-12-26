@@ -57,7 +57,8 @@ You start with observer and consensus. Drift, then tap what has changed; every
 three finds unlock the next move. So far the consensus, quantum and simulation
 changes can be found, 23 in all. A quantum shift splits the picture
 so you can stay or cross, deeper simulations draw less and less of the street,
-further consensus drift rearranges it, each observer sees it their own way, its onto
+further consensus drift rearranges it, each observer sees it their own way,
+each journey from home picks its own changes, its onto
 address is shown above it, **rewind**
 undoes the last change and **return home** rewinds all the way by itself, a simulation is entered through the set in the shop
 window, and other observers see it their own way (a bat by echoes). The weather
