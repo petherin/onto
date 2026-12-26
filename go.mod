@@ -1,6 +1,6 @@
 module github.com/petherin/onto
 
-go 1.26.11
+go 1.26.12
 
 // The front end's npm packages are not Go, though some carry Go files.
 ignore (
