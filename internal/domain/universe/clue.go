@@ -25,7 +25,7 @@ func Telltales(coord CoordinateVO, maxLevel int) []string {
 			if l == level {
 				continue
 			}
-			_, vs := a.lens(a.WithLevel(coord, l))
+			_, vs := a.lens(a.WithLevel(coord, l), "")
 			for _, v := range vs {
 				elsewhere[v] = true
 			}

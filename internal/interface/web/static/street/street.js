@@ -30,6 +30,7 @@ const rootEl = $("street-view");
 const canvas = /** @type {HTMLCanvasElement} */ ($("street-picture"));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 const notesEl = $("street-notes");
+const moreEl = $("street-more");
 const splitEl = $("street-split");
 const askEl = $("street-ask");
 const movesEl = $("street-moves");
@@ -426,7 +427,7 @@ function renderPage() {
   else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');
   if (weather !== "clear") lines.push(`<li class="street-found">today: ${weather}</li>`);
   if (said) lines.push(`<li class="street-said">${escapeHtml(said)}</li>`);
-  lines.push(`<li class="street-found">found ${play.found.filter((v) => v in PLACES).length} of ${PAINTED} across all realities</li>`);
+  lines.push(`<li class="street-found street-count">found ${play.found.filter((v) => v in PLACES).length} of ${PAINTED} across all realities</li>`);
   notesEl.innerHTML = lines.join("");
   canvas.setAttribute("aria-label", "A street corner by home");
   const address = String(scene.Address || "onto://").replace(/^onto:\/\//, "");
@@ -556,6 +557,11 @@ movesEl.addEventListener("click", (e) => {
   // A shift shows the other branch first.
   if (mode === "quantum") { setSplit(true); return; }
   enter(game.forward(play, mode));
+});
+moreEl.addEventListener("click", () => {
+  const open = notesEl.classList.toggle("open");
+  moreEl.setAttribute("aria-expanded", String(open));
+  moreEl.textContent = open ? "✕ less" : "ⓘ more";
 });
 homeEl.addEventListener("click", (e) => {
   const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));

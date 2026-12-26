@@ -70,9 +70,13 @@
       <!-- Street view (street/): one painted corner that reality changes. -->
       <div id="street-view" class="street-view">
         <div id="street-address" class="street-address" title="Current onto address">onto<span>://</span></div>
+        <!-- What is going on, kept off the picture so all of it can be tapped. -->
+        <div class="street-bar">
+          <ul id="street-notes" class="street-notes" aria-live="polite"></ul>
+          <button id="street-more" type="button" aria-controls="street-notes" aria-expanded="false">ⓘ more</button>
+        </div>
         <div class="street-stage">
           <canvas id="street-picture" role="img" aria-label="A street corner by home"></canvas>
-          <ul id="street-notes" class="street-notes" aria-live="polite"></ul>
           <div id="street-split" class="street-split" hidden>
             <button type="button" data-choice="stay">stay</button>
             <button type="button" data-choice="cross">cross</button>
