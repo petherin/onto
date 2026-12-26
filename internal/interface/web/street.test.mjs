@@ -24,7 +24,7 @@ test("unpainted names the axes nothing shows", () => {
 test("every picture has its files and a screen", () => {
   for (const k of KEYS) {
     assert.ok(SCREENS[k], k);
-    for (const f of [`p_${k}.jpg`, `s_${k}.jpg`]) assert.ok(existsSync(new URL(`static/street/${f}`, import.meta.url)), f);
+    for (const f of [`p_${k}.jpg`]) assert.ok(existsSync(new URL(`static/street/${f}`, import.meta.url)), f);
   }
 });
 
@@ -70,7 +70,7 @@ test("a tap finds the smallest change under it", () => {
 });
 
 test("every overlay has its cut-out", () => {
-  assert.equal(Object.keys(OVERLAYS).length, 15);
+  assert.equal(Object.keys(OVERLAYS).length, 21);
   for (const v of Object.keys(OVERLAYS)) assert.ok(existsSync(new URL(`static/street/o_${v}.webp`, import.meta.url)), v);
 });
 

@@ -13,8 +13,9 @@ import { lookFor, rng } from "../look.js";
 import { SEEING, seePixels } from "../seeing.js";
 import { pictureFor, unpainted, weatherFor, WEATHERS } from "./pick.js";
 import { drawWeather } from "./weather.js";
-import { FLOWERS, H, KEYS, SCREENS, SIGN, W, WATER } from "./layout.js";
+import { FLOWERS, H, KEYS, SCREENS, W, WATER } from "./layout.js";
 import { OVERLAYS } from "./overlays.js";
+import { DRAWN } from "./drawn.js";
 import * as game from "./game.js";
 
 const SAVE_KEY = "onto.street.v1";
@@ -57,6 +58,9 @@ const ready = (img) => img.complete && img.naturalWidth > 0;
 
 // ── What to draw ─────────────────────────────────────────────────────────────
 
+// Every change that can be found.
+const PLACES = { ...OVERLAYS, ...DRAWN };
+
 // shot is everything about the reality the picture depends on.
 function shot(sess, visuals) {
   const L = lookFor(sess);
@@ -67,7 +71,7 @@ function shot(sess, visuals) {
     consensus: (sess && sess.Consensus) || 0,
     seeing: L.observer && L.observer in SEEING ? L.observer : null,
     other: unpainted(sess, visuals),
-    spots: visuals.filter((v) => v in OVERLAYS),
+    spots: visuals.filter((v) => v in PLACES),
   };
 }
 
@@ -82,25 +86,22 @@ function stamp(g, visual) {
 // (a bat's, or another creature's) holds it.
 const flickers = (v, visual) => visual === "unobserved" && !calm && !v.seeing;
 
-// A still is the unmoving part of a shot, made once: the picture, the sim's
-// unloaded sign, and the observer's way of seeing it.
+// A still is the unmoving part of a shot, made once: the picture, its cut-outs,
+// and the observer's way of seeing it.
 const stills = new Map();
 function still(v) {
   const id = [v.key, v.sim > 0, v.seeing, v.other.join(), v.visuals.join()].join("|");
   let c = stills.get(id);
   if (c) return c;
   const img = image(`p_${v.key}`);
-  // The unloaded sign only when the notes say a sign reads placeholder.
-  const sign = v.visuals.includes("placeholder") ? image(`s_${v.key}`) : null;
   c = sheet(W, H);
   const g = context(c);
   g.fillStyle = "#0d0f1a";
   g.fillRect(0, 0, W, H);
-  if (!ready(img) || (sign && !ready(sign))) return c;
+  if (!ready(img)) return c;
   g.drawImage(img, 0, 0, W, H);
   let whole = true;
-  for (const visual of v.spots) if (!flickers(v, visual)) whole = stamp(g, visual) && whole;
-  if (sign) g.drawImage(sign, SIGN.x, SIGN.y, SIGN.w, SIGN.h);
+  for (const visual of v.spots) if (visual in OVERLAYS && !flickers(v, visual)) whole = stamp(g, visual) && whole;
   if (v.other.length) {
     // Not painted yet: a cast says something is off; the notes say what.
     g.globalCompositeOperation = "color";
@@ -169,12 +170,13 @@ function paint(g, v, t, screen) {
   }
   // A flooded street has its own rain.
   if (!flood) drawWeather(g, weather, calm ? 0 : t);
+  if (v.visuals.includes("texture-pop")) unsharpen(g, t);
   if (v.visuals.includes("sky-grid")) {
     g.strokeStyle = "rgba(110,255,220,0.22)";
     g.lineWidth = 1.5;
     g.beginPath();
-    for (let x = 0; x <= W; x += 60) { g.moveTo(x, 0); g.lineTo(x, 260); }
-    for (let y = 0; y <= 260; y += 52) { g.moveTo(0, y); g.lineTo(W, y); }
+    for (let x = 0; x <= W; x += 60) { g.moveTo(x, 0); g.lineTo(x, 200); }
+    for (let y = 0; y <= 200; y += 40) { g.moveTo(0, y); g.lineTo(W, y); }
     g.stroke();
   }
   if (v.sim > 0) {
@@ -187,6 +189,18 @@ function paint(g, v, t, screen) {
       }
     }
   }
+}
+
+// Faraway textures stay coarse, sharpening now and then.
+const coarse = sheet(10, 20);
+function unsharpen(g, t) {
+  const [x, y, w, h] = DRAWN["texture-pop"].hit;
+  context(coarse).drawImage(g.canvas, x, y, w, h, 0, 0, 10, 20);
+  g.imageSmoothingEnabled = false;
+  g.globalAlpha = calm ? 1 : Math.max(0, Math.min(1, 0.7 + Math.sin(t * 1.3) * 1.5));
+  g.drawImage(coarse, 0, 0, 10, 20, x, y, w, h);
+  g.globalAlpha = 1;
+  g.imageSmoothingEnabled = true;
 }
 
 // What the set shows: the next layer down.
@@ -342,7 +356,7 @@ let said = "";    // the line under the notes: a find, or what a lock needs
 let asked = 0;    // the latest scene asked for, so a slow reply can't undo it
 let busy = false; // a scene is on its way
 
-const PAINTED = Object.keys(OVERLAYS).length;
+const PAINTED = Object.keys(PLACES).length;
 
 function renderPage() {
   const spots = (now && now.spots) || [];
@@ -352,7 +366,7 @@ function renderPage() {
     const st = modeStyle(n.Mode);
     const label = `<b style="color:rgb(${st.rgb})">${escapeHtml(n.Label)}</b> `;
     // What can be spotted isn't told until it has been.
-    const spotting = (n.Visuals || []).some((v) => v in OVERLAYS);
+    const spotting = (n.Visuals || []).some((v) => v in PLACES);
     const text = spotting
       ? n.Visuals.filter((v) => play.found.includes(v)).map((v) => scene.Changes[v]).join(" ") || "Something has changed."
       : n.Text;
@@ -363,7 +377,7 @@ function renderPage() {
   else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');
   if (weather !== "clear") lines.push(`<li class="street-found">today: ${weather}</li>`);
   if (said) lines.push(`<li class="street-said">${escapeHtml(said)}</li>`);
-  lines.push(`<li class="street-found">found ${play.found.filter((v) => v in OVERLAYS).length} of ${PAINTED} across all realities</li>`);
+  lines.push(`<li class="street-found">found ${play.found.filter((v) => v in PLACES).length} of ${PAINTED} across all realities</li>`);
   notesEl.innerHTML = lines.join("");
   canvas.setAttribute("aria-label", "A street corner by home");
 
@@ -483,7 +497,7 @@ canvas.addEventListener("pointerdown", (e) => {
   ping = { x, y };
   pinged = performance.now() / 1000;
   if (!now || cross || split || busy) return;
-  const visual = game.hitAt(OVERLAYS, now.spots.filter((v) => !play.found.includes(v)), x, y);
+  const visual = game.hitAt(PLACES, now.spots.filter((v) => !play.found.includes(v)), x, y);
   if (!visual) return;
   const before = game.unlocked(play);
   play = { ...play, found: [...play.found, visual] };
@@ -502,7 +516,7 @@ registerView({
   icon: "🏘",
   root: rootEl,
   show: () => {
-    for (const k of KEYS) { image(`p_${k}`); image(`s_${k}`); }
+    for (const k of KEYS) image(`p_${k}`);
     for (const visual of Object.keys(OVERLAYS)) image(`o_${visual}`, "webp");
     if (!frame) frame = requestAnimationFrame(tick);
     enter(play, false);

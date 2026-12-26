@@ -25,3 +25,13 @@ func TestSceneAt_DriftingShowsEveryConsensusChange(t *testing.T) {
 	}
 	assert.Len(t, seen, 7)
 }
+
+func TestSceneAt_DescendingShowsEverySimulationGlitch(t *testing.T) {
+	seen := map[string]bool{}
+	for level := 1; level <= 12; level++ {
+		for visual := range SceneAt(map[universe.TravelModeVO]int{universe.SimulationDown: level}, "", time.Time{}).Changes {
+			seen[visual] = true
+		}
+	}
+	assert.Len(t, seen, 8)
+}

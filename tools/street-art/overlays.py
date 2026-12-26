@@ -1,5 +1,5 @@
 # The things another reality can put in the street (consensus drift, quantum
-# branches), one cut-out each, seen from the same camera. Run by scene.py (python3 scene.py overlays W H SPP DIR),
+# branches, simulations), one cut-out each, seen from the same camera. Run by scene.py (python3 scene.py overlays W H SPP DIR),
 # which has built the scene; OUT is a directory. For each thing it renders its
 # patch of the picture without and with it, for cutout.py to tell apart.
 # The names are the visuals in internal/domain/universe/lens.go.
@@ -150,6 +150,63 @@ def strange_dog():
     cyl((x,y+.4,.1),(x+.3,y+.5,.3),.05,fur,8,r1=.02)
     cyl((x,y-.1,.66),(x,y-.1,.69),.135,mat('lr_collar',(150,30,30),.4),20)
 
+# ---------- simulations: the street, not quite finished ----------
+def passer_by(x,y,coat,skin,legs,hat):
+    for dx,lean in ((-.09,-.16),(.09,.16)):
+        cyl((x+dx+lean,y,.04),(x+dx*.6,y,.86),.075,legs,10); blob((x+dx+lean,y-.05,.05),(.08,.14,.055),legs,0,3)
+    blob((x,y,1.18),(.24,.17,.42),coat,.04); cyl((x,y,.78),(x,y,1.05),.23,coat,20,r1=.19)
+    for dx in (-.27,.27): cyl((x+dx*.8,y,1.45),(x+dx*1.15,y-.04,.92),.055,coat,8)
+    blob((x,y,1.74),(.135,.135,.15),skin,0); cyl((x,y,1.84),(x,y,2.0),.13,hat,20); cyl((x,y,1.84),(x,y,1.86),.2,hat,24)
+
+def repeat_walker():
+    coat=mat('lr_coat',(190,150,40),.7,var=.15); skin=mat('lr_skin',(176,124,96),.6)
+    legs=mat('lr_legs',(34,36,48),.8); hat=mat('lr_hat',(60,34,30),.6)
+    for x in (1.25,3.75): passer_by(x,-2.05,coat,skin,legs,hat)
+
+def reflection_lag():
+    ghost=mat('lr_ghost',(190,214,240),.3)
+    b=ghost.node_tree.nodes['Principled BSDF']; b.inputs['Alpha'].default_value=.5
+    b.inputs['Emission Color'].default_value=lin((150,180,220)); b.inputs['Emission Strength'].default_value=.5
+    passer_by(-1.7,-.3,ghost,ghost,ghost,ghost)
+
+def brick_repeat():
+    pale=mat('lr_pale',(214,190,160),.8,var=.0); dim=mat('lr_dim',(92,48,36),.85)
+    for i in range(3):
+        for k in range(4):
+            x,z=5.55+i*.5,3.55+k*.36
+            box(x,x+.22,-.035,.01,z,z+.075,pale,.004); box(x+.23,x+.45,-.03,.01,z,z+.075,dim,.004); box(x+.11,x+.33,-.033,.01,z+.085,z+.16,pale,.004)
+
+def fan_hum():
+    x,z=3.0,5.3
+    metal=mat('lr_metal',(150,156,162),.35,.8,var=.2)
+    box(x-.42,x+.42,-.2,.02,z-.42,z+.42,metal,.02)
+    cyl((x,-.21,z),(x,-.19,z),.36,dark,36)
+    for i in range(5):
+        a=i*1.2566
+        blob((x+.17*math.cos(a),-.23,z+.17*math.sin(a)),(.13,.015,.085),metal,0,3)
+    blob((x,-.25,z),(.07,.04,.07),metal,0,3)
+    for r in (.12,.21,.3,.37):
+        for i in range(36):
+            a,b_=i*.1745,(i+1)*.1745
+            cyl((x+r*math.cos(a),-.27,z+r*math.sin(a)),(x+r*math.cos(b_),-.27,z+r*math.sin(b_)),.008,metal,5)
+
+def placeholder():
+    x,z=-3.9,2.75
+    box(x-.78,x+.78,-.12,-.04,z-.22,z+.22,mat('lr_board',(232,232,226),.5),.01)
+    text('PLACEHOLDER',x,-.135,z,.21,dark,.002)
+
+def missing_doors():
+    mort=mat('lr_mort',(120,108,98),.9)
+    reds=[mat(f'lr_brick{i}',c,.85,bump=.02,bscale=60,var=.25) for i,c in enumerate(((128,80,56),(146,96,66),(108,68,50)))]
+    x0,x1=6.92,8.18
+    box(x0,x1,-.1,.02,0,2.9,mort,0)
+    rg=random.Random(11); row=0; z=.01
+    while z<2.87:
+        x=x0-(.11 if row%2 else 0)
+        while x<x1:
+            box(max(x,x0),min(x+.215,x1),-.125,-.09,z,min(z+.065,2.9),rg.choice(reds),.004); x+=.225
+        z+=.075; row+=1
+
 R=sc.render; R.use_border=True; R.use_crop_to_border=True
 def green_box():
     return (*px(1.45,.1,2.22),*px(2.35,.1,.08))
@@ -167,7 +224,8 @@ bucket.clear()
 boxes={}
 ONLY=[n for n in os.environ.get('ONLY','').split(',') if n]
 for fn in (fountain,map_wrong,renamed,unobserved,mismatched_exit,always_been,plaque,
-           door_colour,sign_misspelt,extra_window,extra_tree,clock_fast,chairs_shifted,music,strange_dog):
+           door_colour,sign_misspelt,extra_window,extra_tree,clock_fast,chairs_shifted,music,strange_dog,
+           repeat_walker,reflection_lag,brick_repeat,fan_hum,placeholder,missing_doors):
     if ONLY and fn.__name__ not in ONLY: continue
     name=fn.__name__.replace('_','-')
     if fn in ALTERED:
