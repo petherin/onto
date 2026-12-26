@@ -1,34 +1,31 @@
 // @ts-check
 // Onto Reality Map — the street view (the default): one street corner by
 // home, path-traced ahead of time (tools/street-art/), which stays put while
-// reality changes round it. Each kind of move crosses over its own way: a
-// quantum shift splits the picture for you to choose, a simulation is entered
-// through the set in the shop window, and other observers see it with their
-// own eyes. The buttons run the game's own commands, so costs, locks and
-// refusals are the same as everywhere else.
-//
-// Only the one corner is painted. Elsewhere the view says where you are and
-// offers the walk, and the server's scene notes always say what differs.
+// reality changes round it. It is a game of its own, apart from the walk: no
+// energy, quest or walking. Drift and see what has changed, tap each change you
+// can find, and every few finds unlock another move (game.js). Its reality and
+// finds are kept in this browser; the server only describes a reality.
 
-import { axisActive, escapeHtml, isPhysical, modeStyle, placeName, TRANSITIONS_BY_COST } from "../logic.js";
-import { runMove, state } from "../api.js";
-import { isActive, on, registerView, switchTo } from "../views.js";
+import { escapeHtml, modeStyle, TRANSITIONS_BY_COST } from "../logic.js";
+import { isActive, registerView } from "../views.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { lookFor, rng } from "../look.js";
 import { SEEING, seePixels } from "../seeing.js";
 import { pictureFor, unpainted } from "./pick.js";
 import { FLOWERS, H, KEYS, SCREENS, SIGN, W, WATER } from "./layout.js";
+import { OVERLAYS } from "./overlays.js";
+import * as game from "./game.js";
+
+const SAVE_KEY = "onto.street.v1";
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const rootEl = $("street-view");
 const canvas = /** @type {HTMLCanvasElement} */ ($("street-picture"));
 const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 const notesEl = $("street-notes");
-const awayEl = $("street-away");
 const splitEl = $("street-split");
 const askEl = $("street-ask");
 const movesEl = $("street-moves");
-const doorsEl = $("street-doors");
 
 const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -41,12 +38,12 @@ const context = (c) => /** @type {CanvasRenderingContext2D} */ (c.getContext("2d
 // Loaded on first showing, so a player who prefers another view never
 // fetches them.
 const images = new Map();
-function image(name) {
+function image(name, type = "jpg") {
   let img = images.get(name);
   if (!img) {
     img = new Image();
     img.onload = () => { stills.clear(); paintedSet = null; draw(); };
-    img.src = `street/${name}.jpg`;
+    img.src = `street/${name}.${type}`;
     images.set(name, img);
   }
   return img;
@@ -55,8 +52,8 @@ const ready = (img) => img.complete && img.naturalWidth > 0;
 
 // ── What to draw ─────────────────────────────────────────────────────────────
 
-// shot is everything about the session the picture depends on.
-function shot(sess) {
+// shot is everything about the reality the picture depends on.
+function shot(sess, visuals) {
   const L = lookFor(sess);
   return {
     key: pictureFor(sess),
@@ -64,14 +61,26 @@ function shot(sess) {
     consensus: (sess && sess.Consensus) || 0,
     seeing: L.observer && L.observer in SEEING ? L.observer : null,
     other: unpainted(sess),
+    spots: visuals.filter((v) => v in OVERLAYS),
   };
 }
+
+// stamp draws a change's cut-out where it belongs.
+function stamp(g, visual) {
+  const img = image(`o_${visual}`, "webp"), p = OVERLAYS[visual];
+  if (ready(img)) g.drawImage(img, p.x, p.y, p.w, p.h);
+  return ready(img);
+}
+
+// What is only there while someone is looking comes and goes; a still picture
+// (a bat's, or another creature's) holds it.
+const flickers = (v, visual) => visual === "unobserved" && !calm && !v.seeing;
 
 // A still is the unmoving part of a shot, made once: the picture, the sim's
 // unloaded sign, and the observer's way of seeing it.
 const stills = new Map();
 function still(v) {
-  const id = [v.key, v.sim > 0, v.seeing, v.other.join()].join("|");
+  const id = [v.key, v.sim > 0, v.seeing, v.other.join(), v.spots.join()].join("|");
   let c = stills.get(id);
   if (c) return c;
   const img = image(`p_${v.key}`);
@@ -82,6 +91,8 @@ function still(v) {
   g.fillRect(0, 0, W, H);
   if (!ready(img) || (sign && !ready(sign))) return c;
   g.drawImage(img, 0, 0, W, H);
+  let whole = true;
+  for (const visual of v.spots) if (!flickers(v, visual)) whole = stamp(g, visual) && whole;
   if (sign) g.drawImage(sign, SIGN.x, SIGN.y, SIGN.w, SIGN.h);
   if (v.other.length) {
     // Not painted yet: a cast says something is off; the notes say what.
@@ -94,7 +105,7 @@ function still(v) {
   }
   if (v.seeing && v.seeing !== "echo") seePixels(g, SEEING[v.seeing]);
   if (stills.size >= 6) stills.clear();
-  stills.set(id, c);
+  if (whole) stills.set(id, c);
   return c;
 }
 
@@ -122,6 +133,12 @@ function paint(g, v, t, screen) {
     g.restore();
   }
   const set = SCREENS[v.key];
+  for (const visual of v.spots) {
+    if (!flickers(v, visual)) continue;
+    g.globalAlpha = Math.max(0, Math.min(1, 0.5 + Math.sin(t * 0.9) * 1.6));
+    stamp(g, visual);
+    g.globalAlpha = 1;
+  }
   if (screen) g.drawImage(screen, set.x, set.y, set.w, set.h);
   if (v.seeing === "ultraviolet" && !flood) {
     for (const [x, y] of FLOWERS) {
@@ -142,13 +159,6 @@ function paint(g, v, t, screen) {
       g.lineTo(x - 6, y + 26);
     }
     g.stroke();
-  }
-  if (v.consensus > 0 && !calm) {
-    // Drifting: nothing quite stays put, more so the further you go.
-    const amp = Math.min(v.consensus, 4) * 3;
-    for (let y = 0; y < H; y += 8) {
-      g.drawImage(g.canvas, 0, y, W, 8, Math.sin(t * 0.9 + y * 0.018) * amp, y, W, 8);
-    }
   }
   if (v.sim > 0) {
     g.strokeStyle = "rgba(110,255,220,0.22)";
@@ -176,7 +186,7 @@ function screenFor(v) {
   if (paintedSet !== id) {
     const g = context(setCanvas);
     g.setTransform(1 / 3, 0, 0, 1 / 3, 0, 0);
-    const next = { key: v.key, sim: v.sim + 1, consensus: 0, seeing: null, other: [] };
+    const next = { key: v.key, sim: v.sim + 1, consensus: 0, seeing: null, other: [], spots: [] };
     paint(g, next, 0, null);
     if (ready(image(`p_${v.key}`)) && ready(image(`s_${v.key}`))) paintedSet = id;
   }
@@ -229,11 +239,11 @@ function compose(target, v, t) {
   else paint(g, v, t, screenFor(v));
 }
 
-// fit places the picture in the canvas: it fills a tall screen, and sits
-// whole in the middle of a wide one.
+// fit places the whole picture in the canvas, so that no change to be found
+// is cut off. It sits at the foot, leaving any spare room above for the notes.
 function fit(cw, ch) {
-  const s = cw / ch > W / H ? ch / H : Math.max(cw / W, ch / H);
-  return { s, x: (cw - W * s) / 2, y: (ch - H * s) / 2 };
+  const s = Math.min(cw / W, ch / H);
+  return { s, x: (cw - W * s) / 2, y: ch - H * s };
 }
 
 function draw(ms = performance.now()) {
@@ -273,9 +283,11 @@ function draw(ms = performance.now()) {
       ctx.drawImage(inner, set.x, set.y, set.w, set.h);
       ctx.restore();
     } else {
-      ctx.drawImage(other, 0, 0);
-      ctx.globalAlpha = e;
-      ctx.drawImage(front, 0, 0);
+      // A blink: out to black and back, so no change is seen arriving.
+      ctx.drawImage(k < 0.5 ? other : front, 0, 0);
+      ctx.globalAlpha = 1 - Math.abs(2 * k - 1);
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, W, H);
       ctx.globalAlpha = 1;
     }
     if (k >= 1) cross = null;
@@ -310,122 +322,165 @@ function setSplit(on) {
 
 // ── The page round the picture ───────────────────────────────────────────────
 
-function renderPage(s) {
-  const sess = s.session;
-  const nodes = new Map(((s.graph && s.graph.Nodes) || []).map((n) => [n.ID, n]));
-  const here = nodes.get(sess.Location) || {};
-  const name = placeName(here.Name) || sess.Location;
-  const notes = sess.Scene || [];
+let saved = null;
+try { saved = localStorage.getItem(SAVE_KEY); } catch { /* private window */ }
+let play = game.restore(saved);
+let scene = { Notes: [], Changes: {} };
+let said = "";    // the line under the notes: a find, or what a lock needs
+let asked = 0;    // the latest scene asked for, so a slow reply can't undo it
+let busy = false; // a scene is on its way
 
-  canvas.setAttribute("aria-label", ["A street corner by home", ...notes.map((n) => n.Text)].join(". "));
-  notesEl.innerHTML = notes.map((n) => {
+const PAINTED = Object.keys(OVERLAYS).length;
+
+function renderPage() {
+  const spots = (now && now.spots) || [];
+  const hidden = spots.filter((v) => !play.found.includes(v)).length;
+  const lines = [];
+  for (const n of scene.Notes || []) {
     const st = modeStyle(n.Mode);
-    return `<li><b style="color:rgb(${st.rgb})">${escapeHtml(n.Label)}</b> ${escapeHtml(n.Text)}</li>`;
-  }).join("");
-
-  const away = sess.Place !== "home";
-  awayEl.hidden = !away;
-  rootEl.classList.toggle("away", away);
-  const title = awayEl.querySelector("h2");
-  if (title) title.textContent = name;
-
-  const locked = sess.Locked || [];
-  const moves = TRANSITIONS_BY_COST.map((t) => {
-    const sealed = locked.includes(t.mode);
-    const command = sealed && t.mode === "observer" ? "observe dog" : t.command;
-    return `<button type="button" class="street-move${sealed ? " sealed" : ""}" data-mode="${t.mode}" data-command="${escapeHtml(command)}"` +
-      `${sealed ? ' data-sealed="1"' : ""} title="${escapeHtml(t.what)}">` +
-      `<b>${sealed ? "🔒" : t.icon} ${escapeHtml(t.label)}</b><small>${sealed ? "not yet learned" : t.costValue}</small></button>`;
-  });
-  const backs = TRANSITIONS_BY_COST.filter((t) => t.backCommand && axisActive(t, sess[t.axis])).map((t) =>
-    `<button type="button" class="street-move back" data-command="${escapeHtml(t.backCommand || "")}">` +
-    `<b>↩ ${escapeHtml(t.backCommand || "")}</b><small>toward home</small></button>`);
-  movesEl.innerHTML = backs.join("") + moves.join("");
-
-  const edges = (s.graph && s.graph.Edges) || [];
-  const doors = edges.filter((e) => e.From === sess.Location && isPhysical(e.Mode) && nodes.get(e.To)?.Reachable)
-    .map((e) => `<button type="button" data-command="travel ${escapeHtml(e.To)}">${escapeHtml(placeName(nodes.get(e.To).Name) || e.To)}` +
-      `<small>${escapeHtml(e.Mode)} · ${Math.round(e.Cost)}</small></button>`);
-  if (((sess.Journal || {}).New || []).length) doors.unshift('<button type="button" data-command="photograph">📷 Photograph</button>');
-  if (sess.ArtefactHere || (sess.Shard && sess.Shard.Here)) {
-    doors.unshift(`<button type="button" data-command="search">🔍 Search<small>${Math.round(sess.SearchCost || 30)}</small></button>`);
+    const label = `<b style="color:rgb(${st.rgb})">${escapeHtml(n.Label)}</b> `;
+    // What can be spotted isn't told until it has been.
+    const spotting = (n.Visuals || []).some((v) => v in OVERLAYS);
+    const text = spotting
+      ? n.Visuals.filter((v) => play.found.includes(v)).map((v) => scene.Changes[v]).join(" ") || "Something has changed."
+      : n.Text;
+    lines.push(`<li>${label}${escapeHtml(text)}</li>`);
   }
-  doorsEl.innerHTML = doors.join("");
+  if (hidden) lines.push(`<li class="street-hunt">Tap what's different: ${hidden} to find here.</li>`);
+  else if (spots.length) lines.push('<li class="street-hunt">All found here. Look further.</li>');
+  else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');
+  if (said) lines.push(`<li class="street-said">${escapeHtml(said)}</li>`);
+  lines.push(`<li class="street-found">found ${play.found.filter((v) => v in OVERLAYS).length} of ${PAINTED}</li>`);
+  notesEl.innerHTML = lines.join("");
+  canvas.setAttribute("aria-label", "A street corner by home");
+
+  const open = game.unlocked(play);
+  const moves = TRANSITIONS_BY_COST.map((t) => {
+    const sealed = !open.includes(t.mode);
+    const next = sealed && t.mode === game.LADDER[open.length - game.OPEN.length];
+    return `<button type="button" class="street-move${sealed ? " sealed" : ""}" data-mode="${t.mode}" title="${escapeHtml(t.what)}">` +
+      `<b>${sealed ? "🔒" : t.icon} ${escapeHtml(t.label)}</b>` +
+      `${next ? `<small>${game.toNext(play)} more to find</small>` : ""}</button>`;
+  });
+  const backs = TRANSITIONS_BY_COST.filter((t) => game.active(play, t.mode)).map((t) =>
+    `<button type="button" class="street-move back" data-back="${t.mode}"><b>↩ ${escapeHtml(t.label)}</b></button>`);
+  if (backs.length) backs.unshift('<button type="button" class="street-move back" data-home><b>🏠 home</b></button>');
+  movesEl.innerHTML = moves.join("") + backs.join("");
+}
+
+function keep() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(play)); } catch { /* not kept */ }
+}
+
+// enter takes the street to the reality next describes, crossing over to it.
+async function enter(next, animate = true) {
+  const mine = ++asked;
+  busy = true;
+  let reply;
+  try {
+    const res = await fetch(`/api/scene?${game.query(next)}`);
+    if (!res.ok) throw new Error(res.statusText);
+    reply = await res.json();
+  } catch {
+    if (mine === asked) { busy = false; said = "Couldn't reach the server. Try again."; renderPage(); }
+    return;
+  }
+  if (mine !== asked) return;
+  busy = false;
+  play = { ...next, found: play.found };
+  scene = reply;
+  said = "";
+  keep();
+  const to = shot(game.asSession(play), (scene.Notes || []).flatMap((n) => n.Visuals || []));
+  if (animate && now && isActive("street") && !calm) {
+    const dive = Math.sign(to.sim - now.sim);
+    cross = { from: now, at: performance.now(), ms: dive ? 2200 : 800, dive };
+  }
+  now = to;
+  setSplit(false);
   askEl.innerHTML = "";
+  renderPage();
+  // What is on the canvas, for tests and debugging.
+  rootEl.dataset.picture = to.key;
+  rootEl.dataset.spots = to.spots.join(" ");
+  draw();
 }
 
 // askValue offers the observers, or a date, for the moves that need one.
-function askValue(mode, btn) {
+function askValue(mode) {
   const observer = mode === "observer";
   askEl.innerHTML =
-    (observer ? observerChips(state && state.session ? state.session.Observer : "Human") : "") +
+    (observer ? observerChips(play.observer || "Human") : "") +
     `<form>${observer
-      ? '<input name="v" placeholder="or type any observer" aria-label="Observer" autocomplete="off" required>'
+      ? '<input name="v" placeholder="or type any observer" aria-label="Observer" autocomplete="off" maxlength="40" required>'
       : '<input name="v" type="datetime-local" step="1" aria-label="Date and time" required>'}` +
     `<button type="submit">${observer ? "observe 👁" : "time ⏱"}</button></form>`;
   const form = /** @type {HTMLFormElement} */ (askEl.querySelector("form"));
   const input = /** @type {HTMLInputElement} */ (form.querySelector("input"));
   if (typingFirst()) input.focus();
+  const observe = (name) => enter({ ...play, observer: /^human$/i.test(name) ? "" : name });
   askEl.querySelectorAll("[data-observer]").forEach((b) => {
-    /** @type {HTMLElement} */ (b).onclick = () => runMove("observe " + /** @type {HTMLElement} */ (b).dataset.observer, btn);
+    /** @type {HTMLElement} */ (b).onclick = () => observe(/** @type {HTMLElement} */ (b).dataset.observer || "");
   });
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     const v = input.value.trim();
     if (!v) return;
-    if (observer) { runMove("observe " + v, btn); return; }
+    if (observer) { observe(v); return; }
     const d = new Date(v);
-    if (!isNaN(d.getTime())) runMove("time " + d.toISOString().replace(/\.\d{3}Z$/, "Z"), btn);
+    if (!isNaN(d.getTime())) enter({ ...play, time: d.toISOString().replace(/\.\d{3}Z$/, "Z") });
   });
   form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); askEl.innerHTML = ""; } });
 }
 
 movesEl.addEventListener("click", (e) => {
   const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
-  if (!btn || cross) return;
+  if (!btn || cross || busy) return;
   setSplit(false);
-  const { mode, command, sealed } = btn.dataset;
-  if (!sealed && (mode === "observer" || mode === "time")) { askValue(mode, btn); return; }
-  // A shift shows the other branch first. A sealed one goes straight to the
-  // game, which says where its shard lies.
-  if (!sealed && mode === "quantum" && state && state.session.Place === "home") { setSplit(true); return; }
-  runMove(command || "", btn);
+  askEl.innerHTML = "";
+  const { mode, back } = btn.dataset;
+  if (btn.hasAttribute("data-home")) { enter(game.home(play)); return; }
+  if (back) { enter(game.back(play, back)); return; }
+  if (!mode) return;
+  if (!game.unlocked(play).includes(mode)) {
+    const next = game.LADDER[game.unlocked(play).length - game.OPEN.length];
+    said = mode === next
+      ? `Find ${game.toNext(play)} more changes to unlock this.`
+      : "Unlock the moves before this one first.";
+    renderPage();
+    return;
+  }
+  if (mode === "observer" || mode === "time") { askValue(mode); return; }
+  // A shift shows the other branch first.
+  if (mode === "quantum") { setSplit(true); return; }
+  enter(game.forward(play, mode));
 });
 splitEl.addEventListener("click", (e) => {
   const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
   if (!btn) return;
   setSplit(false);
-  if (btn.dataset.choice === "cross") runMove("shift");
+  if (btn.dataset.choice === "cross") enter(game.forward(play, "quantum"));
 });
-doorsEl.addEventListener("click", (e) => {
-  const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button"));
-  if (btn) runMove(btn.dataset.command || "", btn);
-});
-awayEl.querySelector("button")?.addEventListener("click", () => switchTo("world"));
+
+// A tap on the picture: an echo for a bat, and a find if a change is there.
 canvas.addEventListener("pointerdown", (e) => {
   const box = canvas.getBoundingClientRect(), f = fit(box.width, box.height);
-  ping = { x: (e.clientX - box.left - f.x) / f.s, y: (e.clientY - box.top - f.y) / f.s };
+  const x = (e.clientX - box.left - f.x) / f.s, y = (e.clientY - box.top - f.y) / f.s;
+  ping = { x, y };
   pinged = performance.now() / 1000;
+  if (!now || cross || split || busy) return;
+  const visual = game.hitAt(OVERLAYS, now.spots, x, y);
+  if (!visual || play.found.includes(visual)) return;
+  const before = game.unlocked(play);
+  play = { ...play, found: [...play.found, visual] };
+  keep();
+  const gained = game.unlocked(play).find((m) => !before.includes(m));
+  const move = gained && TRANSITIONS_BY_COST.find((t) => t.mode === gained);
+  said = `Found: ${scene.Changes[visual]}${move ? ` You can now use ${move.label}.` : ""}`;
+  renderPage();
 });
 
 // ── The view ─────────────────────────────────────────────────────────────────
-
-on("state", ({ state: s, prev }) => {
-  if (!s || !s.session) return;
-  const next = shot(s.session);
-  if (prev && now && isActive("street") && !calm) {
-    const dive = Math.sign(next.sim - now.sim);
-    const changed = dive || next.key !== now.key || next.seeing !== now.seeing || next.consensus !== now.consensus;
-    if (changed) cross = { from: now, at: performance.now(), ms: dive ? 2200 : 800, dive };
-  }
-  now = next;
-  setSplit(false);
-  renderPage(s);
-  // What is on the canvas, for tests and debugging.
-  rootEl.dataset.picture = next.key;
-  draw();
-});
-on("reset", () => { cross = null; });
 
 registerView({
   id: "street",
@@ -434,7 +489,9 @@ registerView({
   root: rootEl,
   show: () => {
     for (const k of KEYS) { image(`p_${k}`); image(`s_${k}`); }
+    for (const visual of Object.keys(OVERLAYS)) image(`o_${visual}`, "webp");
     if (!frame) frame = requestAnimationFrame(tick);
+    enter(play, false);
   },
   hide: () => {
     cancelAnimationFrame(frame);

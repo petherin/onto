@@ -518,6 +518,9 @@ box_=[min(q[0] for q in quad),min(q[1] for q in quad),max(q[0] for q in quad),ma
 base=[px(-18+i*.5,0,.34) for i in range(110)]
 json.dump({'screen':[a[0],a[1],round(b[0]-a[0],4),round(b[1]-a[1],4)],'sign':box_,
  'water':[q for q in base if -.1<q[0]<1.1],'flowers':[px(-3.0+i*.11,-.4,.62) for i in range(9)]},open(out+'.json','w'))
+if variant=='overlays':
+    exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'overlays.py')).read())
+    sys.exit(0)
 if SIGN:
     R=sc.render; R.use_border=True; R.use_crop_to_border=True
     R.border_min_x=box_[0]; R.border_max_x=box_[2]; R.border_min_y=1-box_[3]; R.border_max_y=1-box_[1]
