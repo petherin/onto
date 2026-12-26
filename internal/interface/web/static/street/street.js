@@ -18,6 +18,7 @@ import { H, KEYS, SCREENS, W, WATER } from "./layout.js";
 import { OVERLAYS } from "./overlays.js";
 import { DRAWN } from "./drawn.js";
 import * as game from "./game.js";
+import { chime, drawFound } from "./mark.js";
 
 const SAVE_KEY = "onto.street.v1";
 
@@ -378,8 +379,11 @@ function draw(ms = performance.now()) {
     ctx.restore();
   } else {
     ctx.drawImage(front, 0, 0);
+    drawFound(ctx, PLACES, now.spots.filter((v) => play.found.includes(v)), tapped.visual, t - tapped.at, calm);
   }
 }
+
+let tapped = { visual: "", at: 0 }; // the change last touched, and when
 
 function tick(ms) {
   draw(ms);
@@ -588,8 +592,22 @@ canvas.addEventListener("pointerdown", (e) => {
   ping = { x, y };
   pinged = performance.now() / 1000;
   if (!now || cross || split || busy) return;
-  const visual = game.hitAt(PLACES, now.spots.filter((v) => !play.found.includes(v)), x, y);
+  // Something new first; else one already found says what it was again.
+  const hidden = game.hitAt(PLACES, now.spots.filter((v) => !play.found.includes(v)), x, y);
+  const visual = hidden || game.hitAt(PLACES, now.spots, x, y);
   if (!visual) return;
+  tapped = { visual, at: performance.now() / 1000 };
+  chime(Boolean(hidden));
+  if (calm) {
+    // Nothing is moving to redraw it, or to take the flash away again.
+    draw();
+    setTimeout(() => draw(), 2100);
+  }
+  if (!hidden) {
+    said = scene.Changes[visual];
+    renderPage();
+    return;
+  }
   const before = game.unlocked(play);
   play = { ...play, found: [...play.found, visual] };
   keep();
