@@ -553,6 +553,7 @@ registerView({
   label: "street",
   icon: "🏘",
   root: rootEl,
+  leave: "Leave the street and walk about in 3D? The walk is a separate game. Your street is kept.",
   show: () => {
     for (const k of KEYS) image(`p_${k}`);
     for (const visual of Object.keys(OVERLAYS)) image(`o_${visual}`, "webp");

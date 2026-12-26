@@ -95,6 +95,18 @@ test("opens on the street, a game of spotting what changed", async ({ page }) =>
   await expect(page.locator("#street-home")).toBeHidden({ timeout: 10000 });
   await expect(address).not.toContainText("cons:");
 
+  // Leaving for the walk asks first, and saying no stays put.
+  page.once("dialog", (d) => d.dismiss());
+  await page.locator("#view-mode").click();
+  await expect(page.locator("#street-view")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.locator("#view-mode").click();
+  await expect(page.locator("#world-view")).toBeVisible();
+  await page.locator("#view-mode").click(); // to the scene
+  await page.locator("#view-mode").click(); // to the map
+  await page.locator("#view-mode").click(); // and back to the street
+  await expect(page.locator("#street-view")).toBeVisible();
+
   // The finds are kept, and there is nowhere to walk.
   const found = await page.locator(".street-found").textContent();
   await page.reload();

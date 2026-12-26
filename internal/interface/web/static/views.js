@@ -21,6 +21,7 @@
 //   icon    the button's icon in icon-only mode
 //   root    the view's element: shown while it is active, hidden otherwise
 //   show / hide   optional, called as the view becomes active or inactive
+//   leave   optional question to confirm before the view button or V leaves it
 //   minimap optional: minimap(on) shows the view as a small inset while
 //           another view is active (the map offers this; the scene uses it)
 //
@@ -91,6 +92,7 @@ export function switchTo(id, remember = true) {
 export function nextView() {
   const list = availableViews();
   if (list.length < 2) return;
+  if (active && active.leave && !window.confirm(active.leave)) return;
   switchTo(list[(list.indexOf(active) + 1) % list.length].id);
 }
 
