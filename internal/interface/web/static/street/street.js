@@ -11,12 +11,17 @@ import { isActive, registerView } from "../views.js";
 import { observerChips, typingFirst } from "../ui.js";
 import { lookFor, rng } from "../look.js";
 import { SEEING, seePixels } from "../seeing.js";
-import { pictureFor, unpainted } from "./pick.js";
+import { pictureFor, unpainted, weatherFor, WEATHERS } from "./pick.js";
+import { drawWeather } from "./weather.js";
 import { FLOWERS, H, KEYS, SCREENS, SIGN, W, WATER } from "./layout.js";
 import { OVERLAYS } from "./overlays.js";
 import * as game from "./game.js";
 
 const SAVE_KEY = "onto.street.v1";
+
+// ?weather=rain tries a weather on, whatever the day's is.
+const asked_for = new URLSearchParams(location.search).get("weather");
+const weather = WEATHERS.includes(asked_for || "") ? String(asked_for) : weatherFor(new Date());
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 const rootEl = $("street-view");
@@ -162,6 +167,8 @@ function paint(g, v, t, screen) {
     }
     g.stroke();
   }
+  // A flooded street has its own rain.
+  if (!flood) drawWeather(g, weather, calm ? 0 : t);
   if (v.visuals.includes("sky-grid")) {
     g.strokeStyle = "rgba(110,255,220,0.22)";
     g.lineWidth = 1.5;
@@ -354,6 +361,7 @@ function renderPage() {
   if (here < spots.length) lines.push(`<li class="street-hunt">Tap what's different: ${here} of ${spots.length} found here.</li>`);
   else if (spots.length) lines.push('<li class="street-hunt">All found here. Drift again for more.</li>');
   else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');
+  if (weather !== "clear") lines.push(`<li class="street-found">today: ${weather}</li>`);
   if (said) lines.push(`<li class="street-said">${escapeHtml(said)}</li>`);
   lines.push(`<li class="street-found">found ${play.found.filter((v) => v in OVERLAYS).length} of ${PAINTED} across all realities</li>`);
   notesEl.innerHTML = lines.join("");
@@ -407,6 +415,7 @@ async function enter(next, animate = true) {
   renderPage();
   // What is on the canvas, for tests and debugging.
   rootEl.dataset.picture = to.key;
+  rootEl.dataset.weather = weather;
   rootEl.dataset.spots = to.spots.join(" ");
   draw();
 }

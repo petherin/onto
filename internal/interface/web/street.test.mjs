@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { pictureFor, unpainted } from "./static/street/pick.js";
+import { pictureFor, unpainted, weatherFor, WEATHERS } from "./static/street/pick.js";
 import { KEYS, SCREENS } from "./static/street/layout.js";
 import * as game from "./static/street/game.js";
 import { OVERLAYS } from "./static/street/overlays.js";
@@ -72,4 +72,11 @@ test("a tap finds the smallest change under it", () => {
 test("every overlay has its cut-out", () => {
   assert.equal(Object.keys(OVERLAYS).length, 15);
   for (const v of Object.keys(OVERLAYS)) assert.ok(existsSync(new URL(`static/street/o_${v}.webp`, import.meta.url)), v);
+});
+
+test("the weather holds all day, and snow keeps to winter", () => {
+  assert.equal(weatherFor(new Date(2026, 11, 26, 0, 1)), weatherFor(new Date(2026, 11, 26, 23, 59)));
+  const year = Array.from({ length: 365 }, (_, i) => new Date(2027, 0, 1 + i));
+  assert.deepEqual(new Set(year.map(weatherFor)), new Set(WEATHERS));
+  for (const d of year) if (d.getMonth() > 2 && d.getMonth() < 10) assert.notEqual(weatherFor(d), "snow");
 });
