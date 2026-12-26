@@ -29,7 +29,7 @@ func TestSceneAt_DriftingShowsEveryConsensusChange(t *testing.T) {
 func TestSceneAt_DescendingShowsEverySimulationGlitch(t *testing.T) {
 	seen := map[string]bool{}
 	for level := 1; level <= 12; level++ {
-		for visual := range SceneAt(map[universe.TravelModeVO]int{universe.SimulationDown: level}, "", time.Time{}).Changes {
+		for visual := range SceneAt(map[universe.TravelModeVO]int{universe.SimulationEntry: level}, "", time.Time{}).Changes {
 			seen[visual] = true
 		}
 	}
