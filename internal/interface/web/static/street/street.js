@@ -339,7 +339,7 @@ const PAINTED = Object.keys(OVERLAYS).length;
 
 function renderPage() {
   const spots = (now && now.spots) || [];
-  const hidden = spots.filter((v) => !play.found.includes(v)).length;
+  const here = spots.filter((v) => play.found.includes(v)).length;
   const lines = [];
   for (const n of scene.Notes || []) {
     const st = modeStyle(n.Mode);
@@ -351,11 +351,11 @@ function renderPage() {
       : n.Text;
     lines.push(`<li>${label}${escapeHtml(text)}</li>`);
   }
-  if (hidden) lines.push(`<li class="street-hunt">Tap what's different: ${hidden} to find here.</li>`);
-  else if (spots.length) lines.push('<li class="street-hunt">All found here. Look further.</li>');
+  if (here < spots.length) lines.push(`<li class="street-hunt">Tap what's different: ${here} of ${spots.length} found here.</li>`);
+  else if (spots.length) lines.push('<li class="street-hunt">All found here. Drift again for more.</li>');
   else if (!lines.length) lines.push('<li class="street-hunt">Drift with consensus, then tap what changed.</li>');
   if (said) lines.push(`<li class="street-said">${escapeHtml(said)}</li>`);
-  lines.push(`<li class="street-found">found ${play.found.filter((v) => v in OVERLAYS).length} of ${PAINTED}</li>`);
+  lines.push(`<li class="street-found">found ${play.found.filter((v) => v in OVERLAYS).length} of ${PAINTED} across all realities</li>`);
   notesEl.innerHTML = lines.join("");
   canvas.setAttribute("aria-label", "A street corner by home");
 
