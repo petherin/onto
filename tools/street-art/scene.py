@@ -5,6 +5,7 @@ import bpy, bmesh, math, random, sys, os
 from mathutils import Vector, noise
 args=sys.argv[1:]; variant=args[0]; W=int(args[1]); H=int(args[2]); SPP=int(args[3]); out=os.path.abspath(args[4])
 FLOOD=variant.startswith("flood")
+GAS=variant=="gaslight"   # the 1800s: nothing modern here, gaslight.py adds the rest
 Q1=variant.startswith("q1")
 random.seed(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -301,6 +302,7 @@ def house(x0,x1,m,top,yy,k):
     wall(cx,cx+.8,top+.5,top+2.0,yy+1.8,[],m); box(cx-.05,cx+.85,yy+1.75,yy+2.15,top+2.0,top+2.1,stone,.01)
     for i in (.2,.55): cyl((cx+i,yy+1.95,top+2.1),(cx+i,yy+1.95,top+2.45),.11,mat('pot',(150,84,58),.8,bump=.003),r1=.085)
     ax=x0+wid*random.uniform(.4,.8); az=top+2.2+random.random()*.6; ay=yy+2
+    if GAS: return
     cyl((ax,ay,top+1),(ax,ay,az),.02,iron,6); cyl((ax-.45,ay,az),(ax+.45,ay,az),.012,iron,6)
     for i in range(6): cyl((ax-.45+i*.18,ay-.2,az),(ax-.45+i*.18,ay+.2,az),.008,iron,5)
 x=-3.52
@@ -326,7 +328,7 @@ box(-24,56,-2.45,.3,-.3,-.06,dark,0)
 x=-24
 while x<56: box(x+.005,x+.9,-2.62,-2.41,-.3,.005,stone,.02,.003); x+=.91
 box(-60,90,-40,-2.6,-.4,-.12,road,0)
-for yy in (-2.82,-2.98): box(-30,60,yy-.04,yy+.04,-.13,-.116,mat('yl',(170,128,30),.6,bump=.004,bscale=110,var=.4,wet=True),0)
+for yy in () if GAS else (-2.82,-2.98): box(-30,60,yy-.04,yy+.04,-.13,-.116,mat('yl',(170,128,30),.6,bump=.004,bscale=110,var=.4,wet=True),0)
 # street lamp
 lx=3.15; ly=-2.05
 cyl((lx,ly,0),(lx,ly,.55),.13,iron,r1=.09); cyl((lx,ly,.55),(lx,ly,3.35),.06,iron,r1=.04)
@@ -360,7 +362,7 @@ if not FLOOD:
     o=box(-.22,.22,-.004,.004,.14,.72,chalk,0); o.location=(.55,-1.415,.0); o.rotation_euler.x=-.2
     text('FRESH\nBREAD',.55,-1.54,.5,.11,paint,.001)
 binm=mat('bin',(30,44,34),.42,bump=.002,bscale=40,var=.25)
-box(-4.55,-3.9,-.75,-.12,.08,1.05,binm,.05); box(-4.58,-3.87,-.8,-.1,1.05,1.13,binm,.03)
+if not GAS: box(-4.55,-3.9,-.75,-.12,.08,1.05,binm,.05); box(-4.58,-3.87,-.8,-.1,1.05,1.13,binm,.03)
 for i in range(160):
     x=random.uniform(-6,6); yy=random.uniform(-2.35,-.1)
     card((x,yy,.007),random.uniform(.008,.028),random.choice(leaf2))
@@ -378,8 +380,8 @@ if Q1:
 # a small set left on in the shop window, turned to face you
 TH=math.radians(38); sy=-.5 if FLOOD else .4
 def turned(o,x,y,z): o.location=(x,y,z); o.rotation_euler.z=-TH; return o
-turned(box(-.56,.56,0,.1,-.73,.72,iron,.02),.05,sy,1.44)
-turned(box(-.3,.3,0,.14,-.14,.0,iron,.01),.05,sy,.73)
+turned(box(-.56,.56,0,.1,-.73,.72,gold if GAS else iron,.02),.05,sy,1.44)
+turned(box(-.3,.3,0,.14,-.14,.0,wood if GAS else iron,.01),.05,sy,.73)
 turned(obj('scr',[(-.495,-.004,-.66),(.495,-.004,-.66),(.495,-.004,.66),(-.495,-.004,.66)],[(0,1,2,3)],emis((60,90,120),.6)),.05,sy,1.44)
 
 # ---------- wear and clutter ----------
@@ -394,23 +396,23 @@ if not FLOOD:
     scatter(500,-12,20,-2.95,-2.63,-.11,.012,.04,leaf2)        # banked in the gutter
     scatter(130,-9,12,-.35,-.02,.01,.01,.035,paper+leaf2)     # blown against the wall
     scatter(34,-8,9,-2.4,-.1,.012,.03,.075,paper)
-    for i in range(14):
+    for i in range(0 if GAS else 14):
         a=Vector((random.uniform(-7,8),random.uniform(-2.4,-.2),.035)); ang=random.random()*6.3
         cyl(a,a+Vector((math.cos(ang)*.12,math.sin(ang)*.12,0)),.033,random.choice(foil),10)
     for i in range(260):
         gx,gy=random.uniform(-6,8),random.uniform(-2.35,-.2); cyl((gx,gy,0),(gx,gy,.007),random.uniform(.012,.028),dark,8)
     milk=mat('milk',(216,216,204),.15)
-    for i in range(3):
+    for i in range(0 if GAS else 3):
         bx=1.45+i*.11; cyl((bx,-.24,.09),(bx,-.24,.27),.038,milk,14); cyl((bx,-.24,.27),(bx,-.24,.34),.038,milk,14,r1=.018)
     # stacked bread crates
-    crate=mat('nd9',(46,70,120),.5,var=.3)
+    crate=wood if GAS else mat('nd9',(46,70,120),.5,var=.3)
     for i in range(4):
         ox,oz=-3.6+random.uniform(-.03,.03),i*.2
         for dz in (0,.14): box(ox,ox+.62,-1.0,-.55,oz+dz,oz+dz+.04,crate,.008)
         for a in (0,.19,.39,.58):
             for b in (-1.0,-.59): box(ox+a,ox+a+.04,b,b+.04,oz,oz+.18,crate,.005)
 # bin bags and a flattened box
-bag=mat('bag',(20,20,22),.22,bump=.012,bscale=7,spec=.8)
+bag=mat('sack',(150,122,82),.95,bump=.006,bscale=60,var=.3) if GAS else mat('bag',(20,20,22),.22,bump=.012,bscale=7,spec=.8)
 for bx,by,sz in ((-4.6,-1.05,.34),(-4.15,-1.2,.27),(-4.9,-.7,.3),(4.3,-.55,.3)):
     blob((bx,by,sz*.55),(sz,sz*.9,sz*.95),bag,.22,5); blob((bx,by,sz*1.45),(.06,.06,.09),bag,.3,3)
 card_=mat('card',(150,112,74),.85,var=.3)
@@ -421,31 +423,34 @@ def ring(cx,cz,rr,th,m,y=-.3):
     for a,b in zip(pts,pts[1:]): cyl(a,b,th,m,6)
 bike=mat('iron',(36,60,58),.4,metal=.5); tyre=mat('nd8',(16,16,16),.8)
 bx=4.6
-for cx in (bx,bx+1.05):
-    ring(cx,.34,.32,.022,tyre); ring(cx,.34,.29,.008,iron)
-    for i in range(10): cyl((cx,-.3,.34),(cx+.29*math.cos(i*.628),-.3,.34+.29*math.sin(i*.628)),.002,iron,4)
-for a,b in (((0,.34),(.42,.3)),((.42,.3),(.3,.82)),((.3,.82),(0,.34)),((.3,.82),(.83,.8)),((.42,.3),(.86,.72)),((.83,.8),(1.05,.34)),((.83,.8),(.8,.98)),((.3,.82),(.27,.92))):
-    cyl((bx+a[0],-.3,a[1]),(bx+b[0],-.3,b[1]),.018,bike,8)
-box(bx+.17,bx+.38,-.34,-.26,.92,.96,tyre,.015); cyl((bx+.8,-.45,.98),(bx+.8,-.15,.98),.012,iron,8)
+if not GAS:
+    for cx in (bx,bx+1.05):
+        ring(cx,.34,.32,.022,tyre); ring(cx,.34,.29,.008,iron)
+        for i in range(10): cyl((cx,-.3,.34),(cx+.29*math.cos(i*.628),-.3,.34+.29*math.sin(i*.628)),.002,iron,4)
+    for a,b in (((0,.34),(.42,.3)),((.42,.3),(.3,.82)),((.3,.82),(0,.34)),((.3,.82),(.83,.8)),((.42,.3),(.86,.72)),((.83,.8),(1.05,.34)),((.83,.8),(.8,.98)),((.3,.82),(.27,.92))):
+        cyl((bx+a[0],-.3,a[1]),(bx+b[0],-.3,b[1]),.018,bike,8)
+    box(bx+.17,bx+.38,-.34,-.26,.92,.96,tyre,.015); cyl((bx+.8,-.45,.98),(bx+.8,-.15,.98),.012,iron,8)
 # posters, half torn, and a tag
-post=[mat(f'pp{i+5}',c,.75,var=.5,vscale=9) for i,c in enumerate(((206,188,70),(176,62,50),(188,184,170),(60,110,120)))]
+post=[mat(f'pp{i+5}',c,.75,var=.5,vscale=9) for i,c in enumerate(((198,180,136),(186,160,112),(188,184,170),(170,150,118)) if GAS else ((206,188,70),(176,62,50),(188,184,170),(60,110,120)))]
 def poster(x,y,z,w,h,m,t=None):
     o=box(-w/2,w/2,-.002,.002,-h/2,h/2,m,0,.006); o.location=(x,y,z); o.rotation_euler.y=random.uniform(-.09,.09)
     if t: text(t,x,y-.006,z+h*.12,w*.19,dark,.0005)
-for x,z,t in ((-4.3,1.55,'GIG\nFRIDAY'),(-4.95,1.6,'LOST\nCAT'),(-4.62,1.05,None),(5.6,1.5,'ROOMS\nTO LET'),(6.2,1.4,None)):
+for x,z,t in ((-4.3,1.55,'MUSIC\nHALL' if GAS else 'GIG\nFRIDAY'),(-4.95,1.6,'LOST\nHORSE' if GAS else 'LOST\nCAT'),(-4.62,1.05,None),(5.6,1.5,'ROOMS\nTO LET'),(6.2,1.4,None)):
     poster(x,-.012 if x<0 else -.01,z,.5,.68,random.choice(post),t)
     scatter(10,x-.3,x+.3,-.025,-.012,z-.3,.02,.06,paper)
 spray=mat('e_spray',(200,206,214),.35)
-text('SKOZ',-6.3,-.02,1.0,.5,spray,.0005); text('LS6',6.9,-.01,.8,.34,spray,.0005)
+if not GAS: text('SKOZ',-6.3,-.02,1.0,.5,spray,.0005); text('LS6',6.9,-.01,.8,.34,spray,.0005)
 # alarm box, meter cupboard, vent, satellite dish, cables, hanging sign
-box(2.75,3.15,-.09,.02,5.3,5.72,mat('nd7',(190,70,40),.5),.04); box(-3.3,-2.95,-.06,.02,5.1,5.4,paint,.02)
-box(2.78,3.2,-.09,.02,.25,.85,paint,.02); box(.95,1.2,-.1,.02,3.9,4.15,iron,.02)
-cyl((-3.0,-.3,5.55),(-2.96,-.42,5.57),.34,paint,24,r1=.3); cyl((-3.0,-.02,5.4),(-3.0,-.4,5.55),.02,iron)
+if not GAS:
+  box(2.75,3.15,-.09,.02,5.3,5.72,mat('nd7',(190,70,40),.5),.04); box(-3.3,-2.95,-.06,.02,5.1,5.4,paint,.02)
+  box(2.78,3.2,-.09,.02,.25,.85,paint,.02); box(.95,1.2,-.1,.02,3.9,4.15,iron,.02)
+  cyl((-3.0,-.3,5.55),(-2.96,-.42,5.57),.34,paint,24,r1=.3); cyl((-3.0,-.02,5.4),(-3.0,-.4,5.55),.02,iron)
 def cable(a,b,sag,rr=.008):
     a,b=Vector(a),Vector(b); pts=[a.lerp(b,i/14)+Vector((0,0,-sag*math.sin(math.pi*i/14))) for i in range(15)]
     for p,q in zip(pts,pts[1:]): cyl(p,q,rr,dark,5)
-cable((-18,-.06,3.9),(-3.3,-.14,4.0),.12); cable((-3.3,-.14,4.0),(3.3,-.14,3.9),.07); cable((3.4,-.1,3.9),(22,.0,4.1),.2)
-cable((-3.4,-.1,5.9),(-9,-7,7.6),.5,.006); cable((3.5,-.1,6.0),(9,-8,7.4),.6,.006); cable((3.2,-.1,5.3),(3.16,-.1,3.7),0)
+if not GAS:
+  cable((-18,-.06,3.9),(-3.3,-.14,4.0),.12); cable((-3.3,-.14,4.0),(3.3,-.14,3.9),.07); cable((3.4,-.1,3.9),(22,.0,4.1),.2)
+  cable((-3.4,-.1,5.9),(-9,-7,7.6),.5,.006); cable((3.5,-.1,6.0),(9,-8,7.4),.6,.006); cable((3.2,-.1,5.3),(3.16,-.1,3.7),0)
 cyl((3.0,-.08,4.0),(3.0,-.95,4.0),.022,iron); cyl((3.0,-.08,3.65),(3.0,-.7,4.0),.014,iron)
 box(2.97,3.03,-.9,-.28,3.18,3.88,navy,.02)
 cu=bpy.data.curves.new('hs','FONT'); cu.body='BREAD\n&\nCAKES'; cu.size=.14; cu.align_x='CENTER'; cu.align_y='CENTER'; cu.materials.append(gold)
@@ -454,7 +459,7 @@ o=bpy.data.objects.new('hs',cu); o.location=(2.962,-.59,3.53); o.rotation_euler=
 # drain cover and road patches
 box(.9,1.5,-2.3,-1.85,.001,.008,mat('iron',(44,40,36),.5,metal=.7,bump=.008,bscale=30),.004)
 patch=mat('road_patch',(26,26,30),.4,bump=.004,bscale=130,var=.3)
-for a,b,c,d in ((-3,-.6,-4.6,-3.5),(1.8,4.4,-6,-4.9),(5,9,-4,-3.3)): box(a,b,c,d,-.125,-.119,patch,0)
+for a,b,c,d in () if GAS else ((-3,-.6,-4.6,-3.5),(1.8,4.4,-6,-4.9),(5,9,-4,-3.3)): box(a,b,c,d,-.125,-.119,patch,0)
 
 # ---------- light, weather, water ----------
 w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True; n=w.node_tree.nodes; L=w.node_tree.links
@@ -516,4 +521,5 @@ json.dump({'screen':[a[0],a[1],round(b[0]-a[0],4),round(b[1]-a[1],4)], 'water':[
 if variant=='overlays':
     exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'overlays.py')).read())
     sys.exit(0)
+if GAS: exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'gaslight.py')).read())
 bpy.ops.render.render(write_still=True)

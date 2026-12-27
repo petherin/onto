@@ -8,6 +8,7 @@ import { pictureFor, unpainted, weatherFor, WEATHERS, breakdown, decayed, drift,
 import { KEYS, SCREENS } from "./static/street/layout.js";
 import * as game from "./static/street/game.js";
 import { OVERLAYS } from "./static/street/overlays.js";
+import { ERAS, FRONTS } from "./static/street/eras.js";
 
 const home = { HubbleVolume: "Local", Quantum: "Q0", Universe: "Origin", Mathematics: "Classical", Time: "0001-01-01T00:00:00Z" };
 
@@ -15,6 +16,29 @@ test("the flooded picture is only for a flooded street", () => {
   assert.equal(pictureFor([]), "home");
   assert.equal(pictureFor(["door-colour", "two-moons"]), "home");
   assert.equal(pictureFor(["flooded"]), "flood");
+  assert.equal(pictureFor(["flooded", "era-gaslight"]), "flood");
+});
+
+test("the 1800s have their own picture, and things to find in it", () => {
+  assert.equal(pictureFor(["era-gaslight", "door-colour"]), "gaslight");
+  assert.equal(pictureFor(["era-trams"]), "home");
+  assert.deepEqual(unpainted({ ...home, Time: "1860-01-01T00:00:00Z" }, ["era-gaslight"]), []);
+  assert.deepEqual(unpainted({ ...home, Time: "1860-01-01T00:00:00Z" }, ["era-gaslight", "flooded"]), ["time"]);
+  for (const [key, finds] of Object.entries(ERAS)) {
+    assert.ok(KEYS.includes(key), key);
+    for (const [name, { hit: [x, y, w, h], text }] of Object.entries(finds)) {
+      assert.ok(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 900 && y + h <= 1200, name);
+      assert.ok(text, name);
+      assert.ok(!(name in OVERLAYS), name);
+    }
+  }
+});
+
+test("what stands in front has its cut-out", () => {
+  for (const [k, onTop] of Object.entries(FRONTS)) {
+    assert.ok(KEYS.includes(k) && existsSync(new URL(`static/street/f_${k}.webp`, import.meta.url)), k);
+    for (const v of onTop) assert.ok(v in OVERLAYS, v);
+  }
 });
 
 test("unpainted names the axes nothing shows", () => {

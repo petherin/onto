@@ -3,11 +3,12 @@
 // tools/street-art/scene.py. Update these if the art is re-rendered from a
 // different camera.
 export const W = 900, H = 1200;
-export const KEYS = ["home", "flood"];
+export const KEYS = ["home", "flood", "gaslight"];
 // The set in the shop window, one per picture: the flooded one stands
 // in front of the boards.
 export const SCREENS = {
   home: {x: 373.9, y: 813.5, w: 80.4, h: 107.2},
+  gaslight: {x: 373.9, y: 813.5, w: 80.4, h: 107.2}, // a gilt frame, in the same place
   flood: {x: 417.2, y: 811.8, w: 84.7, h: 112.9},
 };
 // Where the flood meets the house fronts, left to right.

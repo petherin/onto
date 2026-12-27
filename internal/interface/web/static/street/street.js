@@ -17,6 +17,7 @@ import { drawWeather } from "./weather.js";
 import { H, KEYS, SCREENS, W, WATER } from "./layout.js";
 import { OVERLAYS } from "./overlays.js";
 import { DRAWN } from "./drawn.js";
+import { ERAS, ERA_FINDS, FRONTS } from "./eras.js";
 import * as game from "./game.js";
 import { chime, drawFound } from "./mark.js";
 
@@ -64,21 +65,25 @@ const ready = (img) => img.complete && img.naturalWidth > 0;
 // ── What to draw ─────────────────────────────────────────────────────────────
 
 // Every change that can be found.
-const PLACES = { ...OVERLAYS, ...DRAWN };
+const PLACES = { ...OVERLAYS, ...DRAWN, ...ERA_FINDS };
+
+// tell says what a change is: the server's words, or for a period's, its own.
+const tell = (visual) => scene.Changes[visual] || ERA_FINDS[visual]?.text || "";
 
 // shot is everything about the reality the picture depends on.
 function shot(sess, notes, journey) {
   const L = lookFor({ ...sess, Scene: notes });
   const visuals = notes.flatMap((n) => n.Visuals || []);
+  const key = pictureFor(visuals);
   return {
-    key: pictureFor(visuals),
+    key,
     visuals,
     journey,
     sim: (sess && sess.Simulation) || 0,
     consensus: (sess && sess.Consensus) || 0,
     seeing: L.observer && (L.observer in SEEING || L.observer in SENSES) ? L.observer : null,
     other: unpainted(sess, visuals),
-    spots: visuals.filter((v) => v in PLACES),
+    spots: [...visuals.filter((v) => v in PLACES), ...Object.keys(ERAS[key] || {})],
   };
 }
 
@@ -87,6 +92,16 @@ function stamp(g, visual) {
   const img = image(`o_${visual}`, "webp"), p = OVERLAYS[visual];
   if (ready(img)) g.drawImage(img, p.x, p.y, p.w, p.h);
   return ready(img);
+}
+
+// cover draws what stands nearer than the cut-outs back over them, and then
+// those that belong on top of it.
+function cover(g, v) {
+  const onTop = FRONTS[v.key];
+  if (!onTop) return true;
+  const img = image(`f_${v.key}`, "webp");
+  if (ready(img)) g.drawImage(img, 0, 0, W, H);
+  return onTop.filter((visual) => v.spots.includes(visual)).every((visual) => stamp(g, visual)) && ready(img);
 }
 
 // The further consensus drifts, the less the street agrees with itself. The
@@ -123,6 +138,7 @@ function still(v) {
   slide(g, img, v.consensus, v.visuals, v.journey);
   let whole = true;
   for (const visual of v.spots) if (visual in OVERLAYS && !flickers(v, visual)) whole = stamp(g, visual) && whole;
+  whole = cover(g, v) && whole;
   if (v.other.length) {
     // Not painted yet: a cast says something is off; the notes say what.
     g.globalCompositeOperation = "color";
@@ -167,6 +183,7 @@ function paint(g, v, t, screen) {
     g.globalAlpha = Math.max(0, Math.min(1, 0.5 + Math.sin(t * 0.9) * 1.6));
     stamp(g, visual);
     g.globalAlpha = 1;
+    cover(g, v);
   }
   if (screen) g.drawImage(screen, set.x, set.y, set.w, set.h);
   if (v.seeing && v.seeing in SENSES) {
@@ -418,7 +435,7 @@ function renderPage() {
     // What can be spotted isn't told until it has been.
     const spotting = (n.Visuals || []).some((v) => v in PLACES);
     const text = spotting
-      ? n.Visuals.filter((v) => play.found.includes(v)).map((v) => scene.Changes[v]).join(" ") || "Something has changed."
+      ? n.Visuals.filter((v) => play.found.includes(v)).map(tell).join(" ") || "Something has changed."
       : n.Text;
     lines.push(`<li>${label}${escapeHtml(text)}</li>`);
   }
@@ -604,7 +621,7 @@ canvas.addEventListener("pointerdown", (e) => {
     setTimeout(() => draw(), 2100);
   }
   if (!hidden) {
-    said = scene.Changes[visual];
+    said = tell(visual);
     renderPage();
     return;
   }
@@ -613,7 +630,7 @@ canvas.addEventListener("pointerdown", (e) => {
   keep();
   const gained = game.unlocked(play).find((m) => !before.includes(m));
   const move = gained && TRANSITIONS_BY_COST.find((t) => t.mode === gained);
-  said = `Found: ${scene.Changes[visual]}${move ? ` You can now use ${move.label}.` : ""}`;
+  said = `Found: ${tell(visual)}${move ? ` You can now use ${move.label}.` : ""}`;
   renderPage();
 });
 

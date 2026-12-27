@@ -55,7 +55,8 @@ time, which stays put while reality changes round it. It is a game of its own,
 apart from the walk and the other views: no energy, quest, artefacts or walking.
 You start with observer and consensus. Drift, then tap what has changed; every
 three finds unlock the next move. So far the consensus, quantum and simulation
-changes can be found, 23 in all. A quantum shift splits the picture
+changes can be found, and five things in the 1800s, 28 in all. Any date from
+1800 to 1899 shows the street by gaslight; other times only tint it. A quantum shift splits the picture
 so you can stay or cross, deeper simulations draw less and less of the street,
 further consensus drift rearranges it, each observer sees it their own way,
 each journey from home picks its own changes, its onto
