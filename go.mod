@@ -11,7 +11,7 @@ ignore (
 require (
 	github.com/chzyer/readline v1.5.1
 	github.com/stretchr/testify v1.12.1
-	modernc.org/sqlite v1.62.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
